@@ -3131,6 +3131,29 @@ M8 status (2026-10-14): the non-device parts are done.
   at its first run). That check's wallet holds no notes, and no device has
   run this: the device round is still to come.
 
+- **D-165 (owner, 2026-11-28): a bridge's payments spend the wallet's own
+  change from its second confirmation.** The deposit goes about 45 s after
+  the open fee's block. A fee paid from the wallet's only note leaves the
+  deposit nothing but that fee's change, which an ordinary send spends from
+  its third confirmation (`TRUSTED_CONFIRMATIONS`, upstream's): the deposit
+  waited `FundsPending` for two blocks after the fee's, about 50 s at NU7's
+  25 s spacing, on average 10 to 15 s more than the open's own depth asks
+  (D-160 left it so).
+  - **What changed.** The deposit and the fee propose as
+    `SendPurpose::SwapDeposit` (`SWAP_DEPOSIT_CONFIRMATIONS`, 2, as a Gift
+    Card claim's): the wallet's own change from its second confirmation,
+    external funds after six as before. Every other send keeps three. The
+    fee follows only because it shares the deposit's proposal: the accept
+    still requires the spendable balance, at three confirmations, to cover
+    the fee, the deposit and their network fees.
+  - **What it risks.** Every deposit is anchored one block below the tip
+    instead of two. A one-block reorg still cannot undo one; a two-block
+    reorg that does not bring back the same transactions can, and that
+    bridge then likely ends with its fee lost and the deposit never mined.
+  - **Tests.** The policy (change on its second confirmation, external funds
+    on their sixth), and against a wallet DB a deposit taking a change note
+    on its second confirmation where an ordinary send waits for its third.
+
 - **D-2 (M0.1 step 3): the throwaway worktree's workspace was narrowed** to
   `crates/zecswap-core`. Cargo resolves every member even for `-p`, and one
   member cannot coexist with `zakura-primitives`' `crypto-common
