@@ -253,6 +253,16 @@ fn main_address() -> orchard::Address {
         .address_at(0u32, Scope::External)
 }
 
+/// The main wallet's change address: a note paid to it is the wallet's own.
+fn change_address() -> orchard::Address {
+    UnifiedSpendingKey::from_seed(&NETWORK, &SEED, zip32::AccountId::ZERO)
+        .unwrap()
+        .to_unified_full_viewing_key()
+        .orchard()
+        .unwrap()
+        .address_at(0u32, Scope::Internal)
+}
+
 /// An Orchard-only unified address, the shape of a home address.
 fn home_ua() -> String {
     unified::Address::try_from_items(vec![unified::Receiver::Orchard(
@@ -407,6 +417,64 @@ fn a_swap_deposit_is_one_transaction_within_its_approved_total() {
     assert!(proposal_locks(&wallet.path) > 0);
     sync::discard_proposal(deposit.proposal_id, "deposit").unwrap();
     assert_eq!(proposal_locks(&wallet.path), 0);
+}
+
+/// A deposit, like the open fee before it, spends the wallet's own change
+/// from its second confirmation, a block before an ordinary send may: a fee
+/// paid from the wallet's only note leaves the deposit only change.
+#[test]
+fn a_swap_deposit_spends_change_from_its_second_confirmation() {
+    let mut chain = Chain::new();
+    let wallet = main_wallet(&chain);
+    // Blocks below the note, so an anchor two blocks down exists from the
+    // start: only the confirmations decide.
+    chain.grow(3);
+    chain.pay(change_address(), FUNDS);
+    chain.scan(&wallet.path, chain.start, chain.tip());
+    let joint_ua = joint_account(0).unified_address(NETWORK.network_type());
+    let deposit = || {
+        sync::propose_swap_deposit(
+            &wallet.path,
+            NETWORK,
+            &wallet.account,
+            "deposit",
+            &joint_ua,
+            500_000,
+            600_000,
+        )
+    };
+    let ordinary = || {
+        sync::propose_send_for_purpose(
+            &wallet.path,
+            NETWORK,
+            &wallet.account,
+            "ordinary",
+            &home_ua(),
+            500_000,
+            None,
+            sync::SendPurpose::Ordinary,
+        )
+    };
+    let next_block = |chain: &mut Chain| {
+        chain.empty();
+        chain.scan(&wallet.path, chain.tip(), chain.tip());
+    };
+
+    // Its first confirmation: nothing spends it yet.
+    assert!(matches!(
+        deposit(),
+        Err(sync::SwapDepositError::Unpayable(_))
+    ));
+    assert!(ordinary().is_err());
+
+    next_block(&mut chain);
+    let paid = deposit().unwrap();
+    sync::discard_proposal(paid.proposal_id, "deposit").unwrap();
+    assert!(ordinary().is_err(), "an ordinary send waits for the third");
+
+    next_block(&mut chain);
+    let sent = ordinary().unwrap();
+    sync::discard_proposal(sent.proposal_id, "ordinary").unwrap();
 }
 
 /// An open fee created but not yet kept, as an interruption between the

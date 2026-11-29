@@ -116,7 +116,8 @@ use crate::wallet::network_upgrade;
 use crate::wallet::sync_engine;
 use crate::wallet::sync_engine::enhancement::private_queries_active;
 use crate::wallet::{
-    confirmations_policy, joint_sweep_confirmations_policy, payment_link_claim_confirmations_policy,
+    confirmations_policy, joint_sweep_confirmations_policy,
+    payment_link_claim_confirmations_policy, swap_deposit_confirmations_policy,
 };
 
 mod gift_card_input;
@@ -140,6 +141,10 @@ pub(crate) enum SendPurpose {
     /// Sweeps a Private USD joint account home with the combined key. The
     /// maker holds the joint viewing key, so the sweep discards its OVK.
     JointSweep,
+    /// Pays a Private USD swap's deposit, or its open fee, the same way: each
+    /// spends the wallet's own change a confirmation sooner than an ordinary
+    /// send.
+    SwapDeposit,
 }
 
 impl SendPurpose {
@@ -148,12 +153,13 @@ impl SendPurpose {
             Self::Ordinary => confirmations_policy(),
             Self::PaymentLinkClaim => payment_link_claim_confirmations_policy(),
             Self::JointSweep => joint_sweep_confirmations_policy(),
+            Self::SwapDeposit => swap_deposit_confirmations_policy(),
         }
     }
 
     fn ovk_policy(self) -> StoredOvkPolicy {
         match self {
-            Self::Ordinary => StoredOvkPolicy::Sender,
+            Self::Ordinary | Self::SwapDeposit => StoredOvkPolicy::Sender,
             Self::PaymentLinkClaim | Self::JointSweep => StoredOvkPolicy::Discard,
         }
     }
@@ -1413,7 +1419,7 @@ pub(crate) fn propose_swap_deposit(
             send_flow_id,
             proposal,
             stored_tx_version,
-            SendPurpose::Ordinary,
+            SendPurpose::SwapDeposit,
         )
         .map_err(SwapDepositError::Wallet)?;
         Ok(SwapProposal {
@@ -1456,7 +1462,7 @@ pub(crate) fn estimate_swap_deposit_fee(
     }
 }
 
-/// A deposit of `deposit_zatoshi` to `joint_ua` as one ordinary send.
+/// A deposit of `deposit_zatoshi` to `joint_ua` as one send.
 fn propose_swap_deposit_request(
     db: &WalletDatabase,
     db_path: &str,
@@ -1478,7 +1484,7 @@ fn propose_swap_deposit_request(
             amount_zatoshi: deposit_zatoshi,
             memo_str: None,
         },
-        SendPurpose::Ordinary,
+        SendPurpose::SwapDeposit,
         context,
     )
     .map_err(|error| {

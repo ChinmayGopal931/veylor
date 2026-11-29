@@ -369,7 +369,11 @@ mainnet asks none yet, and a quote without it takes the old path unchanged.
   posted again as an unanswered one is, and the chain decides at the quote's
   end; a quote without a fee, accepted again, likewise (review, 2026-11-22).
 - A bridge that paid the fee waits for its change (`FundsPending`) rather
-  than fail its deposit. Its fee transaction folds into its row in Activity,
+  than fail its deposit. The deposit, and the fee before it, spend the
+  wallet's own change from its second confirmation
+  (`SendPurpose::SwapDeposit`), a block before other sends: anchored one
+  block below the tip, the deposit survives a one-block reorg (D-165). Its
+  fee transaction folds into its row in Activity,
   a paid or refunded bridge's details show the fee as not refunded (a
   refunded one's result says the maker keeps it), and a bridge that ended
   unstarted after its fee was mined keeps a row for the fee lost. A bridge

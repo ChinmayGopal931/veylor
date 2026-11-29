@@ -43,6 +43,11 @@ const PAYMENT_LINK_CLAIM_CONFIRMATIONS: u32 = 2;
 // A Private USD joint sweep spends every note of a swap's joint account,
 // trusted or not, once it has this many confirmations.
 const JOINT_SWEEP_CONFIRMATIONS: u32 = 2;
+// A Private USD deposit often spends the change of the swap's open fee, paid
+// just before it, so the deposit and the fee spend the wallet's own change from
+// its second confirmation. That anchors one block below the tip, so a one-block
+// reorg cannot invalidate them. External funds wait as for any send.
+const SWAP_DEPOSIT_CONFIRMATIONS: u32 = 2;
 
 /// The SDK's trusted depth for funds that need `confirmations`. It anchors
 /// that many blocks below the tip, so one fewer puts the anchor on the block
@@ -73,6 +78,15 @@ fn joint_sweep_confirmations_policy() -> ConfirmationsPolicy {
         .expect("sweep confirmations are symmetric")
 }
 
+fn swap_deposit_confirmations_policy() -> ConfirmationsPolicy {
+    ConfirmationsPolicy::new(
+        anchored_at(SWAP_DEPOSIT_CONFIRMATIONS),
+        NonZeroU32::new(UNTRUSTED_CONFIRMATIONS).expect("untrusted confirmations are nonzero"),
+        ALLOW_ZERO_CONFIRMATION_SHIELDING,
+    )
+    .expect("trusted confirmations do not exceed untrusted confirmations")
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -93,6 +107,15 @@ mod tests {
         // has its third confirmation at tip 102.
         let tip = 100 + TRUSTED_CONFIRMATIONS - 1;
         assert_eq!(tip - u32::from(confirmations_policy().trusted()), 100);
+    }
+
+    #[test]
+    fn a_swap_deposit_spends_change_on_its_second_confirmation() {
+        // Change mined at 100 has its second confirmation at tip 101.
+        let policy = swap_deposit_confirmations_policy();
+        let tip = 100 + SWAP_DEPOSIT_CONFIRMATIONS - 1;
+        assert_eq!(tip - u32::from(policy.trusted()), 100);
+        assert_eq!(policy.untrusted(), confirmations_policy().untrusted());
     }
 
     #[test]
