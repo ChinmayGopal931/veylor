@@ -168,6 +168,7 @@ void main() {
     '/onboarding/secret-passphrase',
     '/onboarding/set-passcode',
     '/add-account',
+    '/settings',
   ]) {
     testWidgets('root $location delegates back to its own PopScope', (
       tester,
@@ -586,13 +587,13 @@ void main() {
     (tester) async {
       var handledBacks = 0;
       final testRouter = _exitBackRouter(
-        initialLocation: '/settings',
+        initialLocation: '/activity',
         routes: [
           _placeholderRoute('/home', 'Home route'),
           GoRoute(
-            path: '/settings',
+            path: '/activity',
             builder: (_, _) => _RouteLevelBackHandler(
-              label: 'Settings route',
+              label: 'Activity route',
               onBack: () => handledBacks++,
             ),
           ),
@@ -604,9 +605,8 @@ void main() {
       expect(await testRouter.dispatcher.didPopRoute(), isTrue);
       await tester.pump();
 
-      // The delegate-first path is scoped to `/migration` and `/send`;
-      // everywhere else the root back press goes straight to the exit hint as
-      // before.
+      // The delegate-first path is scoped to the listed flows; everywhere
+      // else the root back press goes straight to the exit hint as before.
       expect(handledBacks, 0);
       expect(find.text(_exitHintMessage), findsOneWidget);
       _clearExitHint(testRouter);
