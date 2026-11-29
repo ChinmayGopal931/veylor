@@ -283,8 +283,12 @@ calls `deleteWallet`. A failure leaves the wallet until a reset.
 **The windows contract.** Swaps settle on zecSwap's windows contract, where
 at every moment one side at most may reveal its share, by the clock and the
 swap's stage; there are no locks. Testnet pins
-`0x459b0a69e0f736666b66a3ffe0fc17c11f05980d` (`MIN_WINDOW` 1800 s,
-`LATE_WINDOW` 3600 s, deployed at block 11958709). Mainnet pins
+`0x62ce626c5a30528b8ee33145d491785082a6cf8a` (`MIN_WINDOW` 1800 s,
+`LATE_WINDOW` 3600 s, deployed at block 12238947 on 2026-11-29). It took
+the place of `0x459b0a69e0f736666b66a3ffe0fc17c11f05980d` (block 11958709)
+and adds only `payoutTo`; like the lock contracts, the old one settles
+nothing in this build, and an index used there is never used again.
+Mainnet pins
 `0xeB3A00bcB6c9fF626fE57a5dBbDCf01730e7898f` (`MIN_WINDOW` 3600 s,
 `LATE_WINDOW` 86400 s, deployed at block 26250774 on 2026-10-22), where the
 relayer sends claims and refunds, and the maker its reveals, through
@@ -402,8 +406,8 @@ keep the tests that pin them, in `rust/src/wallet/private_usd/tests/` and
 - Derive the deposit address from the on-chain shares, never from the API.
 - Trust no swap read until the contract answers `MIN_WINDOW()` and
   `LATE_WINDOW()` as pinned and reverts `LOCK_DURATION()`. Refuse a maker or
-  relayer that names other windows. Skip a swap index a retired lock
-  contract shows in use.
+  relayer that names other windows. Skip a swap index a retired contract,
+  lock or windows, shows in use.
 - Reveal `z` only in its window, decided on one consistent read (the swap at
   the newest block's hash, with that block's number and time) of a fresh
   head, and again immediately before the post. A window opens by the block's

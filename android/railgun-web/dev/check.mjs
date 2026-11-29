@@ -24,7 +24,7 @@ const RPC_URL = process.env.RAILGUN_CHECK_RPC ?? 'https://ethereum-sepolia-rpc.p
 const POI_NODE = 'https://ppoi.fdi.network/';
 // A small file the page would fetch from the artifact mirror when the SDK's gateway fails.
 const MIRRORED_FILE = `${ARTIFACT_MIRROR}/ipfs/QmUsmnK4PFc7zDp2cmC4wBZxYLjNyRgWfs5GNcJJ2uLcpU/circuits/01x01/vkey.json`;
-const RELAYER_URL = process.env.RAILGUN_CHECK_RELAYER ?? 'https://zecswap-testnet.pepeman931.workers.dev/relayer';
+const RELAYER_URL = process.env.RAILGUN_CHECK_RELAYER ?? 'https://api-testnet.veylor.cash/relayer';
 const SEND_AMOUNT = 10_000n;
 const SPENDABLE_POLL_MS = 30_000;
 const SPENDABLE_TIMEOUT_MS = 30 * 60_000;
