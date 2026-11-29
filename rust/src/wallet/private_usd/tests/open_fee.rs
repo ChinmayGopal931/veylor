@@ -135,7 +135,7 @@ async fn a_fee_over_the_cap_or_payable_outside_orchard_is_refused_with_nothing_p
 
 /// Done when 2: the fee is paid at accept and the accept waits for a block
 /// to have it; answered `feeRequired` twice, the accept is posted again as
-/// the maker asks, the second wait paced to 12 s, and the swap then
+/// the maker asks, the second wait paced to 5 s, and the swap then
 /// completes. A deposit waits for the fee's change rather than fail.
 #[tokio::test]
 async fn an_accept_answered_fee_required_twice_then_accepted_completes_the_swap() {
@@ -181,11 +181,11 @@ async fn an_accept_answered_fee_required_twice_then_accepted_completes_the_swap(
         (paced.wait, accepts(&h)),
         (Some(ForwardWait::FeeAccepting), 2)
     );
-    assert_eq!(paced.next_poll, std::time::Duration::from_secs(12));
+    assert_eq!(paced.next_poll, std::time::Duration::from_secs(5));
     h.world.set().pass(3);
     assert_eq!(report().await.wait, Some(ForwardWait::FeeAccepting));
     assert_eq!(accepts(&h), 2);
-    h.world.set().pass(9);
+    h.world.set().pass(2);
     assert_eq!(h.advance().await.unwrap(), waiting(ForwardWait::Opening));
     assert_eq!(accepts(&h), 3);
     assert!(h.record().t0.is_some());
@@ -632,6 +632,26 @@ async fn a_deposit_after_the_fee_fits_its_approved_total_with_an_input_more() {
     let h = Harness::new();
     let quoted = h.quote().await.unwrap();
     assert_eq!(quoted.offer.deposit_fee_zatoshi, Some(DEPOSIT_FEE_ZAT));
+}
+
+/// The offer estimates the fee's own network fee as the fee is paid, its
+/// change one note (`open_fee_network_fee`), not as a deposit is, and
+/// approves the fee's payment by that estimate.
+#[tokio::test]
+async fn an_offer_estimates_the_open_fee_as_the_fee_is_paid() {
+    const FEE_NETWORK_ZAT: u64 = 2_000;
+    let h = asking(FEE, fee_address());
+    h.world.set().open_fee_network_fee = Some(FEE_NETWORK_ZAT);
+    let quoted = h.quote().await.unwrap();
+    assert_eq!(quoted.offer.open_fee_network_zatoshi, Some(FEE_NETWORK_ZAT));
+    assert_eq!(
+        quoted.offer.max_open_fee_total_zatoshi(),
+        Some(FEE + FEE_NETWORK_ZAT)
+    );
+    assert_eq!(
+        quoted.offer.deposit_fee_zatoshi,
+        Some(DEPOSIT_FEE_ZAT + crate::wallet::fees::LEGACY_MARGINAL_FEE)
+    );
 }
 
 /// Finding 8: the fee is a key step under the accept's call: one cancelled

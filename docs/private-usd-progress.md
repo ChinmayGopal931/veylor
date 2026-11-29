@@ -3154,6 +3154,37 @@ M8 status (2026-10-14): the non-device parts are done.
     on their sixth), and against a wallet DB a deposit taking a change note
     on its second confirmation where an ordinary send waits for its third.
 
+- **D-166 (owner, 2026-11-29): an open fee leaves its change as one note,
+  and an accept waiting on its fee is posted again every 5 s.**
+  - **The change.** The fee's change was split as an ordinary send's is,
+    into up to four notes of at least 0.1 ZEC. A wallet of one or two notes
+    that bridged all but about 0.1 to 0.2 ZEC, or used it all, got four
+    notes back, and its deposit then needed all four: more actions than the
+    one extra its approved total allows. The deposit was refused until
+    `DEPOSIT_WINDOW_MISSED`, and the fee was lost (Android review,
+    2026-11-23). The fee now proposes as `SendPurpose::OpenFee`: as a
+    deposit (D-165), but with one change output, as a Ledger account's
+    send has. The offer estimates the fee's network fee the same way
+    (`ForwardZcash::open_fee_network_fee`), two actions instead of five.
+    The deposit's change is still split, so the account still ends with
+    about four notes.
+  - **The pace.** From its second wait on, an accept answered `feeRequired`
+    waited at least 12 s (`FEE_PACE_SECONDS`, zecSwap's client's), for a
+    gateway that let each caller six accepts a minute. Both gateways now
+    count a paid forward accept among each caller's 60 requests a minute
+    (`OPEN_FEE = "1"`), and the maker asks 5 s and looks for fees at most
+    every 5 s: the floor is now 5 s, so a fee the maker's first pass missed
+    is seen up to 7 s sooner.
+  - **What it risks.** A wallet waiting on its fee posts up to 12 accepts a
+    minute, so five such wallets behind one address (a Tor exit, say) can
+    fill its minute and be told to wait 30 s; at 12 s it took twelve.
+  - **Tests.** Against wallet DBs: a one-note wallet's fee as created leaves
+    one change note; a wallet holding that change pays the deposit of all
+    but 0.1 ZEC within its approved total, and one holding the same change
+    split four ways (24,988,750 zatoshis each) is refused. The offer's
+    estimate of the fee's network fee, and the accept's waits, in the unit
+    and the engine tests.
+
 - **D-2 (M0.1 step 3): the throwaway worktree's workspace was narrowed** to
   `crates/zecswap-core`. Cargo resolves every member even for `-p`, and one
   member cannot coexist with `zakura-primitives`' `crypto-common

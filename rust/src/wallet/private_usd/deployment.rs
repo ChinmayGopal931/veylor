@@ -53,11 +53,12 @@ pub(crate) const OPEN_FEE_LEAST_REVIEW_SECONDS: u64 = 30;
 pub(crate) const OPEN_FEE_MAX_SCAN_LAG_BLOCKS: u64 = 3;
 /// How long an accept waits before it is posted again while the maker has
 /// not seen the open fee, where the maker names no wait; the least it waits
-/// where it does; the least from the second wait on (a gateway may let each
-/// caller only a few accepts a minute through); and the most any wait is.
+/// where it does; the least from the second wait on (the maker looks for a
+/// fee at most every 5 s, and its gateway counts a paid accept among each
+/// caller's 60 requests a minute); and the most any wait is.
 pub(crate) const FEE_WAIT_SECONDS: u64 = 5;
 pub(crate) const FEE_WAIT_MIN_SECONDS: u64 = 1;
-pub(crate) const FEE_PACE_SECONDS: u64 = 12;
+pub(crate) const FEE_PACE_SECONDS: u64 = 5;
 pub(crate) const FEE_WAIT_MAX_SECONDS: u64 = 30;
 /// How long an accept of a quote whose fee was paid waits before it is posted
 /// again after a `5xx` or no answer, where the maker names no wait.

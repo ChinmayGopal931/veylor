@@ -136,6 +136,7 @@ fn joint_account_round_trip(deposit_before_activation: bool) {
             &joint_ua,
             DEPOSIT_ZATOSHI,
             DEPOSIT_ZATOSHI + MAX_DEPOSIT_FEE_ZATOSHI,
+            sync::SendPurpose::SwapDeposit,
         )
         .expect("propose the deposit");
         let created = runtime

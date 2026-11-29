@@ -942,14 +942,15 @@ impl WalletZcash<'_> {
     }
 
     /// Proposes paying exactly `zatoshi` to `address` from the account, with
-    /// no memo, as one ordinary send costing at most `max_total_zatoshi` in
-    /// all, its inputs locked under `send_flow_id`; and its network fee.
+    /// no memo, as one send for `purpose` costing at most `max_total_zatoshi`
+    /// in all, its inputs locked under `send_flow_id`; and its network fee.
     fn propose_payment(
         &self,
         send_flow_id: String,
         address: &str,
         zatoshi: u64,
         max_total_zatoshi: u64,
+        purpose: sync::SendPurpose,
     ) -> Result<(DepositProposal, u64)> {
         let proposal = sync::propose_swap_deposit(
             self.main_db,
@@ -959,6 +960,7 @@ impl WalletZcash<'_> {
             address,
             zatoshi,
             max_total_zatoshi,
+            purpose,
         )
         .map_err(|error| match error {
             SwapDepositError::Unpayable(message) => {
@@ -1039,6 +1041,19 @@ impl ForwardZcash for WalletZcash<'_> {
             self.account_uuid,
             address,
             zatoshi,
+            sync::SendPurpose::SwapDeposit,
+        )
+        .map_err(wallet_error)
+    }
+
+    async fn open_fee_network_fee(&self, address: &str, zatoshi: u64) -> Result<Option<u64>> {
+        sync::estimate_swap_deposit_fee(
+            self.main_db,
+            self.network,
+            self.account_uuid,
+            address,
+            zatoshi,
+            sync::SendPurpose::OpenFee,
         )
         .map_err(wallet_error)
     }
@@ -1070,8 +1085,14 @@ impl ForwardZcash for WalletZcash<'_> {
         max_total_zatoshi: u64,
     ) -> Result<DepositProposal> {
         let send_flow_id = format!("private-usd-deposit:{}:{index}", self.account_uuid);
-        self.propose_payment(send_flow_id, address, zatoshi, max_total_zatoshi)
-            .map(|(proposal, _)| proposal)
+        self.propose_payment(
+            send_flow_id,
+            address,
+            zatoshi,
+            max_total_zatoshi,
+            sync::SendPurpose::SwapDeposit,
+        )
+        .map(|(proposal, _)| proposal)
     }
 
     async fn propose_open_fee(
@@ -1082,7 +1103,13 @@ impl ForwardZcash for WalletZcash<'_> {
         max_total_zatoshi: u64,
     ) -> Result<(DepositProposal, u64)> {
         let send_flow_id = format!("private-usd-open-fee:{}:{index}", self.account_uuid);
-        self.propose_payment(send_flow_id, address, zatoshi, max_total_zatoshi)
+        self.propose_payment(
+            send_flow_id,
+            address,
+            zatoshi,
+            max_total_zatoshi,
+            sync::SendPurpose::OpenFee,
+        )
     }
 
     async fn create_deposit(&self, proposal: DepositProposal) -> Result<ZcashTransaction> {

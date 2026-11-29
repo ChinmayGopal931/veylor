@@ -396,6 +396,7 @@ fn a_swap_deposit_is_one_transaction_within_its_approved_total() {
             to,
             amount,
             max_total,
+            sync::SendPurpose::SwapDeposit,
         )
     };
 
@@ -441,6 +442,7 @@ fn a_swap_deposit_spends_change_from_its_second_confirmation() {
             &joint_ua,
             500_000,
             600_000,
+            sync::SendPurpose::SwapDeposit,
         )
     };
     let ordinary = || {
@@ -477,6 +479,125 @@ fn a_swap_deposit_spends_change_from_its_second_confirmation() {
     sync::discard_proposal(sent.proposal_id, "ordinary").unwrap();
 }
 
+/// An open fee leaves its change as one note, so the deposit after it needs
+/// no more inputs than its estimate counted: a wallet of one note bridging all
+/// but 0.1 ZEC pays its deposit within the approved total. Split four ways, the
+/// fee's change made the deposit spend four notes, over that total, and the fee
+/// was lost.
+#[tokio::test]
+async fn an_open_fee_leaves_one_change_note_and_its_deposit_still_fits() {
+    const NOTE: u64 = 100_000_000;
+    const DEPOSIT: u64 = NOTE - 10_000_000;
+    const OPEN_FEE: u64 = 20_000;
+    let _route = lock_route_policy();
+    let mut chain = Chain::new();
+    let wallet = main_wallet(&chain);
+    chain.pay(main_address(), NOTE);
+    chain.grow(9);
+    chain.scan(&wallet.path, chain.start, chain.tip());
+    let joint_ua = joint_account(0).unified_address(NETWORK.network_type());
+    let fee_ua = joint_account(1).unified_address(NETWORK.network_type());
+    let estimate = |to: &str, zatoshi: u64, purpose: sync::SendPurpose| {
+        sync::estimate_swap_deposit_fee(
+            &wallet.path,
+            NETWORK,
+            &wallet.account,
+            to,
+            zatoshi,
+            purpose,
+        )
+        .unwrap()
+        .unwrap()
+    };
+    // As the quote approves them: the deposit's fee from the notes held now,
+    // with an action more, and the fee's own network fee.
+    let marginal = joint::sweep_marginal_fee(&wallet.path, NETWORK).unwrap();
+    let approved =
+        DEPOSIT + estimate(&joint_ua, DEPOSIT, sync::SendPurpose::SwapDeposit) + marginal;
+    let fee_network = estimate(&fee_ua, OPEN_FEE, sync::SendPurpose::OpenFee);
+
+    let lwd = CapturingLwd::start_with(vec![], u64::from(chain.tip()), |_| {}).await;
+    let fee = sync::propose_swap_deposit(
+        &wallet.path,
+        NETWORK,
+        &wallet.account,
+        "open-fee",
+        &fee_ua,
+        OPEN_FEE,
+        OPEN_FEE + fee_network,
+        sync::SendPurpose::OpenFee,
+    )
+    .unwrap();
+    assert_eq!(fee.fee_zatoshi, fee_network);
+    let created = sync::create_stored_proposal_transactions(
+        &wallet.path,
+        &lwd.url,
+        fee.proposal_id,
+        "open-fee",
+        SecretVec::new(SEED.to_vec()),
+        None,
+        None,
+    )
+    .await
+    .unwrap();
+    let change: Vec<u64> = rusqlite::Connection::open(&wallet.path)
+        .unwrap()
+        .prepare(
+            "SELECT ro.value FROM v_received_outputs ro
+             JOIN transactions t ON t.id_tx = ro.transaction_id
+             WHERE t.txid = ?1 AND ro.is_change = 1",
+        )
+        .unwrap()
+        .query_map([created[0].txid.as_ref()], |row| row.get(0))
+        .unwrap()
+        .collect::<rusqlite::Result<_>>()
+        .unwrap();
+    assert_eq!(change, [NOTE - OPEN_FEE - fee_network]);
+
+    // The wallet once the fee is mined: its change is all it holds.
+    let mut after = Chain::new();
+    let later = main_wallet(&after);
+    after.pay(change_address(), change[0]);
+    after.grow(9);
+    after.scan(&later.path, after.start, after.tip());
+    let deposit = sync::propose_swap_deposit(
+        &later.path,
+        NETWORK,
+        &later.account,
+        "deposit",
+        &joint_ua,
+        DEPOSIT,
+        approved,
+        sync::SendPurpose::SwapDeposit,
+    )
+    .unwrap();
+    sync::discard_proposal(deposit.proposal_id, "deposit").unwrap();
+
+    // The same change split four ways, as an open fee's was before (its
+    // payment then five actions): the deposit needs all four notes and goes
+    // over its approved total.
+    let mut split = Chain::new();
+    let split_wallet = main_wallet(&split);
+    for _ in 0..4 {
+        split.pay(change_address(), (NOTE - OPEN_FEE - 5 * marginal) / 4);
+    }
+    split.grow(9);
+    split.scan(&split_wallet.path, split.start, split.tip());
+    assert!(matches!(
+        sync::propose_swap_deposit(
+            &split_wallet.path,
+            NETWORK,
+            &split_wallet.account,
+            "deposit",
+            &joint_ua,
+            DEPOSIT,
+            approved,
+            sync::SendPurpose::SwapDeposit,
+        ),
+        Err(sync::SwapDepositError::Unpayable(_))
+    ));
+}
+
 /// An open fee created but not yet kept, as an interruption between the
 /// two leaves it, is withheld from the wallet's resubmission in its quote's
 /// last minute all the same: the account's sent transaction to the fee's
@@ -501,6 +622,7 @@ async fn a_fee_created_but_never_kept_is_withheld_near_its_quotes_end() {
         &to,
         20_000,
         100_000,
+        sync::SendPurpose::OpenFee,
     )
     .unwrap();
     let created = sync::create_stored_proposal_transactions(
@@ -571,6 +693,7 @@ async fn a_payment_due_by_a_deadline_expires_with_it_and_is_never_created_late()
             &to,
             20_000,
             100_000,
+            sync::SendPurpose::OpenFee,
         )
         .unwrap()
     };
@@ -634,6 +757,7 @@ async fn a_stored_deposit_is_found_and_followed_until_it_expires() {
         &joint_ua,
         500_000,
         600_000,
+        sync::SendPurpose::SwapDeposit,
     )
     .unwrap();
     let created = sync::create_stored_proposal_transactions(
