@@ -352,7 +352,7 @@ mainnet asks none yet, and a quote without it takes the old path unchanged.
 - The accept goes from the engine loop, only once Veylor's wallet shows the
   fee mined. `402 feeRequired`, a `5xx` or no answer post the same accept
   again after `Retry-After` (else 5 s, or 12 s unanswered; at least 1 s the
-  first time and 12 s after, at most 30 s), and never once `expiresAt` has
+  first time and 5 s after, at most 30 s), and never once `expiresAt` has
   passed. A refusal that says nothing opened ends the bridge, and the fee is
   lost; one that may follow an open is posted again until `expiresAt`. A
   quote that expires with the fee unseen ends `FEE_NOT_HONOURED`, once the
@@ -369,11 +369,13 @@ mainnet asks none yet, and a quote without it takes the old path unchanged.
   posted again as an unanswered one is, and the chain decides at the quote's
   end; a quote without a fee, accepted again, likewise (review, 2026-11-22).
 - A bridge that paid the fee waits for its change (`FundsPending`) rather
-  than fail its deposit. The deposit, and the fee before it, spend the
-  wallet's own change from its second confirmation
-  (`SendPurpose::SwapDeposit`), a block before other sends: anchored one
-  block below the tip, the deposit survives a one-block reorg (D-165). Its
-  fee transaction folds into its row in Activity,
+  than fail its deposit. The fee leaves that change as one note
+  (`SendPurpose::OpenFee`): split four ways, it made a deposit of nearly all
+  of a one-note wallet need more inputs than its approved total allowed, and
+  the fee was lost (D-166). The deposit, and the fee before it, spend the
+  wallet's own change from its second confirmation, a block before other
+  sends: anchored one block below the tip, the deposit survives a one-block
+  reorg (D-165). Its fee transaction folds into its row in Activity,
   a paid or refunded bridge's details show the fee as not refunded (a
   refunded one's result says the maker keeps it), and a bridge that ended
   unstarted after its fee was mined keeps a row for the fee lost. A bridge
