@@ -8305,6 +8305,7 @@ fn zip317_helper<DbT: InputSource>(
 fn change_split_policy(single_change: bool) -> SplitPolicy {
     if single_change {
         // The Ledger app rejects a second shielded change output during PCZT validation.
+        // An open fee's deposit spends its change, so that change must stay one note.
         SplitPolicy::single_output()
     } else {
         SplitPolicy::with_min_output_value(

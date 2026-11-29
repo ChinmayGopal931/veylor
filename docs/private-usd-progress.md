@@ -3178,10 +3178,11 @@ M8 status (2026-10-14): the non-device parts are done.
   - **What it risks.** A wallet waiting on its fee posts up to 12 accepts a
     minute, so five such wallets behind one address (a Tor exit, say) can
     fill its minute and be told to wait 30 s; at 12 s it took twelve.
-  - **Tests.** Against a wallet DB, a one-note wallet's fee as created
-    leaves one change note, and the deposit of all but 0.1 ZEC then fits its
-    approved total; with the fee's change split four ways (24,988,750
-    zatoshis each) that deposit is refused. The accept's waits, in the unit
+  - **Tests.** Against wallet DBs: a one-note wallet's fee as created leaves
+    one change note; a wallet holding that change pays the deposit of all
+    but 0.1 ZEC within its approved total, and one holding the same change
+    split four ways (24,988,750 zatoshis each) is refused. The offer's
+    estimate of the fee's network fee, and the accept's waits, in the unit
     and the engine tests.
 
 - **D-2 (M0.1 step 3): the throwaway worktree's workspace was narrowed** to

@@ -634,6 +634,26 @@ async fn a_deposit_after_the_fee_fits_its_approved_total_with_an_input_more() {
     assert_eq!(quoted.offer.deposit_fee_zatoshi, Some(DEPOSIT_FEE_ZAT));
 }
 
+/// The offer estimates the fee's own network fee as the fee is paid, its
+/// change one note (`open_fee_network_fee`), not as a deposit is, and
+/// approves the fee's payment by that estimate.
+#[tokio::test]
+async fn an_offer_estimates_the_open_fee_as_the_fee_is_paid() {
+    const FEE_NETWORK_ZAT: u64 = 2_000;
+    let h = asking(FEE, fee_address());
+    h.world.set().open_fee_network_fee = Some(FEE_NETWORK_ZAT);
+    let quoted = h.quote().await.unwrap();
+    assert_eq!(quoted.offer.open_fee_network_zatoshi, Some(FEE_NETWORK_ZAT));
+    assert_eq!(
+        quoted.offer.max_open_fee_total_zatoshi(),
+        Some(FEE + FEE_NETWORK_ZAT)
+    );
+    assert_eq!(
+        quoted.offer.deposit_fee_zatoshi,
+        Some(DEPOSIT_FEE_ZAT + crate::wallet::fees::LEGACY_MARGINAL_FEE)
+    );
+}
+
 /// Finding 8: the fee is a key step under the accept's call: one cancelled
 /// (a lock, the background) stops before the payment is saved or made.
 #[tokio::test]

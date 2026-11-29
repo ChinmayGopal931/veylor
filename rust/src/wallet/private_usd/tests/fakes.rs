@@ -299,6 +299,9 @@ pub(super) struct State {
     /// How many broadcasts were tried, sent or not.
     pub broadcast_attempts: u32,
     pub deposit_fee: Option<u64>,
+    /// What `open_fee_network_fee` estimates the fee's payment costs in
+    /// network fee.
+    pub open_fee_network_fee: Option<u64>,
     /// What a deposit built now costs in network fee, whatever was
     /// estimated: more once the open fee took a note it counted on.
     pub deposit_cost: u64,
@@ -442,6 +445,7 @@ impl State {
             broadcast_unreachable: false,
             broadcast_attempts: 0,
             deposit_fee: Some(DEPOSIT_FEE_ZAT),
+            open_fee_network_fee: Some(DEPOSIT_FEE_ZAT),
             deposit_cost: DEPOSIT_FEE_ZAT,
             unpayable: false,
             deposits: Vec::new(),
@@ -1217,7 +1221,7 @@ impl ForwardZcash for FakeZcash {
     }
 
     async fn open_fee_network_fee(&self, _address: &str, _zatoshi: u64) -> Result<Option<u64>> {
-        Ok(self.0.get().deposit_fee)
+        Ok(self.0.get().open_fee_network_fee)
     }
 
     /// Testnet's before NU7, at `ZCASH_HEIGHT`.

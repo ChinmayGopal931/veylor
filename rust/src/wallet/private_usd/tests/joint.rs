@@ -572,6 +572,30 @@ async fn an_open_fee_leaves_one_change_note_and_its_deposit_still_fits() {
     )
     .unwrap();
     sync::discard_proposal(deposit.proposal_id, "deposit").unwrap();
+
+    // The same change split four ways, as an open fee's was before (its
+    // payment then five actions): the deposit needs all four notes and goes
+    // over its approved total.
+    let mut split = Chain::new();
+    let split_wallet = main_wallet(&split);
+    for _ in 0..4 {
+        split.pay(change_address(), (NOTE - OPEN_FEE - 5 * marginal) / 4);
+    }
+    split.grow(9);
+    split.scan(&split_wallet.path, split.start, split.tip());
+    assert!(matches!(
+        sync::propose_swap_deposit(
+            &split_wallet.path,
+            NETWORK,
+            &split_wallet.account,
+            "deposit",
+            &joint_ua,
+            DEPOSIT,
+            approved,
+            sync::SendPurpose::SwapDeposit,
+        ),
+        Err(sync::SwapDepositError::Unpayable(_))
+    ));
 }
 
 /// An open fee created but not yet kept, as an interruption between the
