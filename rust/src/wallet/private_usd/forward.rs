@@ -210,6 +210,10 @@ pub(crate) trait ForwardZcash {
     /// The deposit's network fee from the wallet now, or `None` unless one
     /// transaction can pay it. Nothing is locked.
     async fn deposit_fee(&self, address: &str, zatoshi: u64) -> Result<Option<u64>>;
+    /// The open fee's network fee from the wallet now, its change one note as
+    /// `propose_open_fee` leaves it, or `None` unless one transaction can pay
+    /// it. Nothing is locked.
+    async fn open_fee_network_fee(&self, address: &str, zatoshi: u64) -> Result<Option<u64>>;
     /// One logical action's fee at the wallet's next target height (ZIP 317:
     /// 5,000 zatoshis before NU7, 1,000 from it).
     async fn marginal_fee(&self) -> Result<u64>;
@@ -226,7 +230,8 @@ pub(crate) trait ForwardZcash {
     ) -> Result<Self::Proposal>;
     /// Proposes the open fee's payment: exactly `zatoshi` to `address` with
     /// an empty memo, in one transaction costing at most `max_total_zatoshi`
-    /// in all, its inputs locked; with its network fee.
+    /// in all, its change one note and its inputs locked; with its network
+    /// fee.
     async fn propose_open_fee(
         &self,
         index: u32,
@@ -517,7 +522,9 @@ where
                 // review shows inside the most it may cost.
                 let slack = self.zcash.marginal_fee().await?;
                 deposit_fee_zatoshi = deposit_fee_zatoshi.and_then(|fee| fee.checked_add(slack));
-                self.zcash.deposit_fee(&fee.address, fee.zat).await?
+                self.zcash
+                    .open_fee_network_fee(&fee.address, fee.zat)
+                    .await?
             }
             None => None,
         };

@@ -132,7 +132,8 @@ use super::{
     StoredProposal, WalletDatabase, PROPOSAL_STORE,
 };
 
-/// Selects the confirmation and outgoing viewing key policies for a send.
+/// Selects the confirmation, outgoing viewing key and change policies for a
+/// send.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum SendPurpose {
     Ordinary,
@@ -141,10 +142,13 @@ pub(crate) enum SendPurpose {
     /// Sweeps a Private USD joint account home with the combined key. The
     /// maker holds the joint viewing key, so the sweep discards its OVK.
     JointSweep,
-    /// Pays a Private USD swap's deposit, or its open fee, the same way: each
-    /// spends the wallet's own change a confirmation sooner than an ordinary
-    /// send.
+    /// Pays a Private USD swap's deposit. It spends the wallet's own change a
+    /// confirmation sooner than an ordinary send.
     SwapDeposit,
+    /// Pays a Private USD swap's open fee as a deposit is paid, but leaves its
+    /// change as one note: the deposit spends that change, and split it would
+    /// need more inputs than the deposit's estimate counted.
+    OpenFee,
 }
 
 impl SendPurpose {
@@ -153,15 +157,21 @@ impl SendPurpose {
             Self::Ordinary => confirmations_policy(),
             Self::PaymentLinkClaim => payment_link_claim_confirmations_policy(),
             Self::JointSweep => joint_sweep_confirmations_policy(),
-            Self::SwapDeposit => swap_deposit_confirmations_policy(),
+            Self::SwapDeposit | Self::OpenFee => swap_deposit_confirmations_policy(),
         }
     }
 
     fn ovk_policy(self) -> StoredOvkPolicy {
         match self {
-            Self::Ordinary | Self::SwapDeposit => StoredOvkPolicy::Sender,
+            Self::Ordinary | Self::SwapDeposit | Self::OpenFee => StoredOvkPolicy::Sender,
             Self::PaymentLinkClaim | Self::JointSweep => StoredOvkPolicy::Discard,
         }
+    }
+
+    /// Whether the send's change is one note whatever the account
+    /// ([`change_split_policy`]).
+    fn single_change(self) -> bool {
+        self == Self::OpenFee
     }
 }
 
@@ -1367,11 +1377,11 @@ impl std::fmt::Display for SwapDepositError {
     }
 }
 
-/// Proposes a Private USD deposit from the account to a swap's joint address
-/// and stores it like any send: inputs locked, sender OVK kept so the account
-/// still recovers it. The deposit must be one transaction whose amount plus
-/// fee stays within the approved `max_total_zatoshi`; otherwise nothing is
-/// locked or stored.
+/// Proposes a Private USD deposit from the account to a swap's joint address,
+/// or with `SendPurpose::OpenFee` a swap's open fee, and stores it like any
+/// send: inputs locked, sender OVK kept so the account still recovers it. It
+/// must be one transaction whose amount plus fee stays within the approved
+/// `max_total_zatoshi`; otherwise nothing is locked or stored.
 pub(crate) fn propose_swap_deposit(
     db_path: &str,
     network: WalletNetwork,
@@ -1380,6 +1390,7 @@ pub(crate) fn propose_swap_deposit(
     joint_ua: &str,
     deposit_zatoshi: u64,
     max_total_zatoshi: u64,
+    purpose: SendPurpose,
 ) -> Result<SwapProposal, SwapDepositError> {
     if send_flow_id.is_empty() {
         return Err(SwapDepositError::Wallet(
@@ -1399,6 +1410,7 @@ pub(crate) fn propose_swap_deposit(
             account_id,
             joint_ua,
             deposit_zatoshi,
+            purpose,
             "creating a swap deposit",
         )?;
         let fee_zatoshi = proposal_fee_zatoshi(&proposal);
@@ -1419,7 +1431,7 @@ pub(crate) fn propose_swap_deposit(
             send_flow_id,
             proposal,
             stored_tx_version,
-            SendPurpose::SwapDeposit,
+            purpose,
         )
         .map_err(SwapDepositError::Wallet)?;
         Ok(SwapProposal {
@@ -1432,15 +1444,16 @@ pub(crate) fn propose_swap_deposit(
 }
 
 /// The network fee of a Private USD deposit of `deposit_zatoshi` from the
-/// account to `joint_ua`, were it proposed now: the quote screen's preview.
-/// `None` when it does not fit, or would need the Sapling proving parameters.
-/// Nothing is locked or stored.
+/// account to `joint_ua`, or with `SendPurpose::OpenFee` of an open fee, were
+/// it proposed now: the quote screen's preview. `None` when it does not fit,
+/// or would need the Sapling proving parameters. Nothing is locked or stored.
 pub(crate) fn estimate_swap_deposit_fee(
     db_path: &str,
     network: WalletNetwork,
     account_uuid: &str,
     joint_ua: &str,
     deposit_zatoshi: u64,
+    purpose: SendPurpose,
 ) -> Result<Option<u64>, String> {
     let db = open_wallet_db_for_read(db_path, network)?;
     let account_id = parse_account_uuid(account_uuid)?;
@@ -1452,6 +1465,7 @@ pub(crate) fn estimate_swap_deposit_fee(
         account_id,
         joint_ua,
         deposit_zatoshi,
+        purpose,
         "estimating a swap deposit fee",
     ) {
         Ok((proposal, _)) if !proposal_needs_sapling(&proposal) => {
@@ -1462,7 +1476,7 @@ pub(crate) fn estimate_swap_deposit_fee(
     }
 }
 
-/// A deposit of `deposit_zatoshi` to `joint_ua` as one send.
+/// A deposit, or an open fee, of `deposit_zatoshi` to `joint_ua` as one send.
 fn propose_swap_deposit_request(
     db: &WalletDatabase,
     db_path: &str,
@@ -1471,6 +1485,7 @@ fn propose_swap_deposit_request(
     account_id: AccountUuid,
     joint_ua: &str,
     deposit_zatoshi: u64,
+    purpose: SendPurpose,
     context: &str,
 ) -> Result<(Proposal<WalletFeeRule, ReceivedNoteId>, Option<TxVersion>), SwapDepositError> {
     let (proposal, tx_version) = propose_request(
@@ -1484,7 +1499,7 @@ fn propose_swap_deposit_request(
             amount_zatoshi: deposit_zatoshi,
             memo_str: None,
         },
-        SendPurpose::SwapDeposit,
+        purpose,
         context,
     )
     .map_err(|error| {
@@ -1745,7 +1760,7 @@ fn propose_request(
             &migration_locks,
             &spend_policy,
             tx_version,
-            purpose.confirmations_policy(),
+            purpose,
             change_memo.clone(),
         )?;
         // Keep payment and recovery record atomic. TEX/multi-step proposals must
@@ -5138,9 +5153,10 @@ fn propose_send_with_reserved_notes(
     migration_locks: &BTreeSet<(String, u32)>,
     spend_policy: &SpendPolicy,
     proposed_tx_version: Option<TxVersion>,
-    confirmations_policy: ConfirmationsPolicy,
+    purpose: SendPurpose,
     change_memo: Option<MemoBytes>,
 ) -> Result<Proposal<WalletFeeRule, ReceivedNoteId>, String> {
+    let confirmations_policy = purpose.confirmations_policy();
     let (target_height, anchor_height) = db
         .get_target_and_anchor_heights(confirmations_policy.trusted())
         .map_err(|e| format!("Read chain state for proposal: {e}"))?
@@ -5162,7 +5178,7 @@ fn propose_send_with_reserved_notes(
     let (change_strategy, input_selector) = zip317_helper::<ReservedInputSource<'_, WalletDatabase>>(
         ConservativeZip317FeeRule::for_target(&network, BlockHeight::from(target_height)),
         change_memo,
-        is_ledger,
+        is_ledger || purpose.single_change(),
     );
 
     input_selector
@@ -8263,7 +8279,7 @@ fn order_resubmittable_transactions(
 fn zip317_helper<DbT: InputSource>(
     fee_rule: WalletFeeRule,
     refund_memo: Option<MemoBytes>,
-    is_ledger: bool,
+    single_change: bool,
 ) -> (
     MultiOutputChangeStrategy<WalletFeeRule, DbT>,
     GreedyInputSelector<DbT>,
@@ -8277,17 +8293,17 @@ fn zip317_helper<DbT: InputSource>(
         refund_memo,
         pool,
         DustOutputPolicy::default(),
-        change_split_policy(is_ledger),
+        change_split_policy(single_change),
     );
     (change_strategy, GreedyInputSelector::new())
 }
 
-/// The change split of every send. A Ledger account gets one change output. Other
-/// accounts get up to four outputs of at least 0.1 ZEC each, so the account keeps
-/// about four spendable notes. Swap funding shares this, and only software accounts
-/// fund swaps.
-fn change_split_policy(is_ledger: bool) -> SplitPolicy {
-    if is_ledger {
+/// The change split of every send. A Ledger account gets one change output, and so
+/// does a Private USD open fee (`SendPurpose::OpenFee`). Other sends get up to four
+/// outputs of at least 0.1 ZEC each, so the account keeps about four spendable notes.
+/// Swap funding shares this, and only software accounts fund swaps.
+fn change_split_policy(single_change: bool) -> SplitPolicy {
+    if single_change {
         // The Ledger app rejects a second shielded change output during PCZT validation.
         SplitPolicy::single_output()
     } else {
