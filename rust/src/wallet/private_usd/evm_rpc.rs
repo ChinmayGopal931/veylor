@@ -871,8 +871,8 @@ impl<T: HttpTransport> ChainReader for EvmRpc<'_, T> {
 
     async fn used_before(&self, id: &[u8; 32], key: &[u8; 32]) -> Result<bool> {
         for contract in self.pins.retired_contracts {
-            // A lock contract's swap record is six words, its stage the
-            // second.
+            // A lock contract's swap record is six words and a windows
+            // contract's four, the stage the second in both.
             let record = self
                 .eth_call(contract, call_data(GET_SWAP, &[*id]), "latest")
                 .await?;
@@ -1503,10 +1503,11 @@ mod tests {
     }
 
     /// A real `Opened`, as a public Sepolia node's `eth_getLogs` returned it
-    /// from the pinned windows contract (block 11,958,747, transaction
-    /// `0x9e29f109…446a`): its topic is the event's signature, its four
-    /// topics and nine data words read, and its deadlines are the maker's,
-    /// `t1` an hour after `t0`. Another swap's id finds nothing.
+    /// from the windows contract before the pinned one (block 11,958,747,
+    /// transaction `0x9e29f109…446a`), given the pinned contract's address,
+    /// which emits the same event: its topic is the event's signature, its
+    /// four topics and nine data words read, and its deadlines are the
+    /// maker's, `t1` an hour after `t0`. Another swap's id finds nothing.
     #[tokio::test]
     async fn opened_deadlines_read_from_a_real_log() {
         let log: Value = serde_json::from_str(include_str!("tests/opened_log.json")).unwrap();

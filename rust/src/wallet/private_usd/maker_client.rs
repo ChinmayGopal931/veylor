@@ -179,7 +179,7 @@ mod tests {
     async fn classifies_the_makers_answers() {
         let _policy = lock_route_policy();
         let quote = format!(
-            r#"{{"quoteId":"{}","maker":"0x2bac02b5032e9092493814c705f156b49e288922","makerShare":"{}","makerProof":"{}","chainId":11155111,"contract":"0x459b0a69e0f736666b66a3ffe0fc17c11f05980d","token":"0x64c4a5cb09fe0b706d4cf24dc0a45fff275d727c","amount":"1000000","depositZat":202021,"expiresAt":1790000300,"later":true}}"#,
+            r#"{{"quoteId":"{}","maker":"0x2bac02b5032e9092493814c705f156b49e288922","makerShare":"{}","makerProof":"{}","chainId":11155111,"contract":"0x62ce626c5a30528b8ee33145d491785082a6cf8a","token":"0x64c4a5cb09fe0b706d4cf24dc0a45fff275d727c","amount":"1000000","depositZat":202021,"expiresAt":1790000300,"later":true}}"#,
             hex(32, 0x22),
             hex(64, 0x0a),
             hex(64, 0x06)

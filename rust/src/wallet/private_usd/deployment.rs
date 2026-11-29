@@ -198,9 +198,10 @@ pub(crate) struct Deployment {
     /// The windows contract swaps settle on; `None` where bridging is off,
     /// and quotes and swaps are refused.
     pub swaps: Option<SwapContract>,
-    /// Lock contracts swaps of this network settled on before, by rules this
-    /// build does not follow. An index used there is never used again: its
-    /// share may be public.
+    /// Contracts swaps of this network settled on before: the lock contract,
+    /// then on testnet the windows contract before `swaps`. This build
+    /// settles nothing there, but an index used there is never used again:
+    /// its share may be public.
     pub retired_contracts: &'static [[u8; 20]],
     pub token: [u8; 20],
     /// The dollar tokens the private USD balance counts, the swap token
@@ -378,16 +379,19 @@ const MAINNET: Deployment = Deployment {
 
 const TESTNET: Deployment = Deployment {
     network: PrivateUsdNetwork::Testnet,
-    maker_url: "https://zecswap-testnet.pepeman931.workers.dev/maker",
-    relayer_url: "https://zecswap-testnet.pepeman931.workers.dev/relayer",
+    maker_url: "https://api-testnet.veylor.cash/maker",
+    relayer_url: "https://api-testnet.veylor.cash/relayer",
     chain_id: 11_155_111,
-    // Deployed at block 11958709, in place of the lock contract.
+    // Deployed at block 12238947.
     swaps: Some(SwapContract {
-        address: address("0x459b0a69e0f736666b66a3ffe0fc17c11f05980d"),
+        address: address("0x62ce626c5a30528b8ee33145d491785082a6cf8a"),
         min_window: 30 * 60,
         late_window: 60 * 60,
     }),
-    retired_contracts: &[address("0xD75Efc6a157CC0A95f66962DA86DDf35d9F2617c")],
+    retired_contracts: &[
+        address("0xD75Efc6a157CC0A95f66962DA86DDf35d9F2617c"),
+        address("0x459b0a69e0f736666b66a3ffe0fc17c11f05980d"),
+    ],
     token: SEPOLIA_TEST_USD,
     usd_tokens: &[
         UsdToken {

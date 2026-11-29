@@ -387,7 +387,7 @@ const _sepolia = ApiDeployment(
   relayerRailgunAddress: '0zk1relayer',
   allowedHosts: ['ethereum-sepolia-rpc.publicnode.com'],
   rpcHosts: ['ethereum-sepolia-rpc.publicnode.com'],
-  swapContract: '0x459b0a69e0f736666b66a3ffe0fc17c11f05980d',
+  swapContract: '0x62ce626c5a30528b8ee33145d491785082a6cf8a',
   explorerTxPrefix: 'https://sepolia.etherscan.io/tx/',
   railscanTxPrefix: 'https://railscan.io/tx/',
   zcashConfirmations: 2,
