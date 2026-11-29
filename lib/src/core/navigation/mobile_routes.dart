@@ -987,11 +987,28 @@ final List<_MobileTab> _allMobileTabs = [
       screen: switch (mobileDestinations[i].path) {
         '/home' => const MobileHomeScreen(),
         '/activity' => const MobileActivityScreen(),
-        '/settings' => const MobileSettingsScreen(),
+        '/settings' => const _BackToHome(child: MobileSettingsScreen()),
         _ => throw StateError('Missing mobile destination screen'),
       },
     ),
 ];
+
+/// A tab whose back goes to Home, the tab bar's first item, rather than
+/// offering to leave the app (`MobileExitBackDispatcher`).
+class _BackToHome extends StatelessWidget {
+  const _BackToHome({required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => PopScope(
+    canPop: false,
+    onPopInvokedWithResult: (didPop, _) {
+      if (!didPop) context.go('/home');
+    },
+    child: child,
+  );
+}
 
 class _MobileTabShell extends ConsumerStatefulWidget {
   const _MobileTabShell({required this.navigationShell, required this.tabs});

@@ -234,6 +234,24 @@ void main() {
     expect(find.byType(MobileSettingsScreen), findsOneWidget);
   }, variant: TargetPlatformVariant.only(TargetPlatform.android));
 
+  testWidgets('Android system Back on the Settings tab goes to Home', (
+    tester,
+  ) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(393, 852);
+    addTearDown(tester.view.reset);
+    final router = _router(initialLocation: '/settings');
+    addTearDown(router.dispose);
+    await tester.pumpWidget(_app(router));
+    await tester.pumpAndSettle();
+    expect(find.byType(MobileSettingsScreen), findsOneWidget);
+
+    expect(await tester.binding.handlePopRoute(), isTrue);
+    await tester.pumpAndSettle();
+    expect(mobileVisiblePath(router), '/home');
+    expect(find.byType(MobileHomeScreen), findsOneWidget);
+  }, variant: TargetPlatformVariant.only(TargetPlatform.android));
+
   testWidgets('the wide layout sidebar shows a short catch-up without a '
       'percentage', (tester) async {
     tester.view.devicePixelRatio = 1;

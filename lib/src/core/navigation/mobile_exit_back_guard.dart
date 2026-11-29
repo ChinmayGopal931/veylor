@@ -187,6 +187,7 @@ class MobileExitBackDispatcher extends RootBackButtonDispatcher {
   /// durable account setup.
   /// Restored swap receipts can also be the only route; their scope returns
   /// to the explicit origin rather than offering to exit from a detail page.
+  /// The Settings tab's scope goes to Home, the tab bar's first item.
   static const _rootBackFlowPrefixes = [
     '/migration',
     '/send',
@@ -196,6 +197,7 @@ class MobileExitBackDispatcher extends RootBackButtonDispatcher {
     '/onboarding/set-passcode',
     '/add-account',
     '/activity/swap',
+    '/settings',
   ];
 
   static bool _routeLayerHandlesRootBack(String location) {
