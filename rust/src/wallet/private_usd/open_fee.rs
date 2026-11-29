@@ -470,16 +470,22 @@ mod tests {
     }
 
     /// Waits follow `Retry-After`, five seconds where a `402` names none and
-    /// twelve after no answer, at least a second the first time and twelve
-    /// after, at most thirty, and never past the quote's end.
+    /// twelve after no answer, at least a second the first time and five
+    /// after, at most thirty, and never past the quote's end: a `402` asks
+    /// five seconds, and is answered every five.
     #[test]
     fn an_accept_waits_as_the_maker_asks_paced_after_the_first_wait() {
         assert_eq!(accept_wait(Some(1), FEE_WAIT_SECONDS, 0, 300), 1);
         assert_eq!(accept_wait(None, FEE_WAIT_SECONDS, 0, 300), 5);
         assert_eq!(accept_wait(Some(0), FEE_WAIT_SECONDS, 0, 300), 1);
-        assert_eq!(accept_wait(Some(1), FEE_WAIT_SECONDS, 1, 300), 12);
+        assert_eq!(accept_wait(Some(1), FEE_WAIT_SECONDS, 1, 300), 5);
+        assert_eq!(accept_wait(Some(5), FEE_WAIT_SECONDS, 4, 300), 5);
         assert_eq!(
             accept_wait(None, UNANSWERED_ACCEPT_WAIT_SECONDS, 0, 300),
+            12
+        );
+        assert_eq!(
+            accept_wait(None, UNANSWERED_ACCEPT_WAIT_SECONDS, 2, 300),
             12
         );
         assert_eq!(accept_wait(Some(600), FEE_WAIT_SECONDS, 3, 300), 30);

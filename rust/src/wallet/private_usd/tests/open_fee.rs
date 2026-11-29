@@ -135,7 +135,7 @@ async fn a_fee_over_the_cap_or_payable_outside_orchard_is_refused_with_nothing_p
 
 /// Done when 2: the fee is paid at accept and the accept waits for a block
 /// to have it; answered `feeRequired` twice, the accept is posted again as
-/// the maker asks, the second wait paced to 12 s, and the swap then
+/// the maker asks, the second wait paced to 5 s, and the swap then
 /// completes. A deposit waits for the fee's change rather than fail.
 #[tokio::test]
 async fn an_accept_answered_fee_required_twice_then_accepted_completes_the_swap() {
@@ -181,11 +181,11 @@ async fn an_accept_answered_fee_required_twice_then_accepted_completes_the_swap(
         (paced.wait, accepts(&h)),
         (Some(ForwardWait::FeeAccepting), 2)
     );
-    assert_eq!(paced.next_poll, std::time::Duration::from_secs(12));
+    assert_eq!(paced.next_poll, std::time::Duration::from_secs(5));
     h.world.set().pass(3);
     assert_eq!(report().await.wait, Some(ForwardWait::FeeAccepting));
     assert_eq!(accepts(&h), 2);
-    h.world.set().pass(9);
+    h.world.set().pass(2);
     assert_eq!(h.advance().await.unwrap(), waiting(ForwardWait::Opening));
     assert_eq!(accepts(&h), 3);
     assert!(h.record().t0.is_some());
