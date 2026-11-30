@@ -34,6 +34,7 @@
 //! steps that need no key (pricing, going ahead, submitting a proof, a rescue
 //! check) live on [`ReverseView`].
 
+use std::ops::RangeInclusive;
 use std::path::Path;
 use std::time::Duration;
 
@@ -688,7 +689,8 @@ where
     /// it) and the relayer's funding fee come off it, for a fresh index,
     /// which counts as spent from here on, and keeps the verified quote as a
     /// `QUOTED` draft, replacing any earlier draft. Nothing is accepted or
-    /// paid; the draft is not under way.
+    /// paid; the draft is not under way. `AmountOutOfRange`, with no index
+    /// spent, when what is left is a size the maker does not quote.
     pub(crate) async fn quote(
         &self,
         store: &mut SwapStore,
@@ -708,12 +710,11 @@ where
         swap::require_none_under_way(store, self.account)?;
         swap::check_maker(&self.maker, self.pins, self.makers, true).await?;
         let contracts = [(self.chain, self.pins.maker)];
-        // The relayer's terms, the index and the joint account's birthday (any
-        // height before the maker's deposit) don't wait on each other: all
-        // three are asked at once.
-        let (relayer, index, birthday) = tokio::join!(
+        // The relayer's terms and the joint account's birthday (any height
+        // before the maker's deposit) are asked at once. The index waits for
+        // the terms: no index is spent on an escrow the maker would not quote.
+        let (relayer, birthday) = tokio::join!(
             pinned_relayer_terms(&self.view.relayer, self.pins),
-            indices::take_index(store, &contracts, self.keys, self.account),
             self.zcash.chain_height(),
         );
         let relayer = relayer?;
@@ -724,10 +725,12 @@ where
             u128::from(unshield_basis_points),
             sponsored.fee.0,
         )?;
+        self.pins.require_swap_size(requested.0)?;
         // A refund pays out less the relayer's fee: one it would take all of
         // could never come back.
         require_payout_fee(requested, payout_fee)?;
-        let (index, birthday) = (index?, birthday?);
+        let birthday = birthday?;
+        let index = indices::take_index(store, &contracts, self.keys, self.account).await?;
         let user = self.keys.auth_address(index)?;
         let note = self.keys.note(index)?.commitment();
         let quote = self
@@ -1788,7 +1791,7 @@ fn within_cap(sponsored: Sponsored) -> Result<Sponsored> {
 /// The most whole cents a debit of at most `total` puts in escrow: Railgun's
 /// unshield fee comes off the debit, as the page's `fundingAmounts` takes it
 /// (the escrow and the relayer's `funding_fee` get `total × (10000 − bps) /
-/// 10000` at most), then the funding fee. `AmountUnquotable` when the fees
+/// 10000` at most), then the funding fee. `AmountOutOfRange` when the fees
 /// take it all.
 pub(crate) fn escrow_for(
     total: u128,
@@ -1803,10 +1806,70 @@ pub(crate) fn escrow_for(
     {
         Some(escrow) if escrow > 0 => Ok(Amount(escrow)),
         _ => fail(
-            ErrorCode::AmountUnquotable,
+            ErrorCode::AmountOutOfRange,
             "the fees take all of this amount",
         ),
     }
+}
+
+/// The least and the most whole-cent debit whose escrow ([`escrow_for`]) is
+/// a swap size the maker quotes. `AmountOutOfRange` when no debit is.
+pub(crate) fn debit_range(
+    swap_units: &RangeInclusive<u32>,
+    unshield_basis_points: u128,
+    funding_fee: u128,
+) -> Result<(Amount, Amount)> {
+    let cent = u128::from(CENT_UNITS);
+    let most_cents = u128::from(u32::MAX) / cent;
+    let escrow = |cents: u128| {
+        escrow_for(cents * cent, unshield_basis_points, funding_fee).map_or(0, |escrow| escrow.0)
+    };
+    // The fewest cents whose escrow is above `bound`, or one more than a
+    // quote can name: an escrow never falls as the debit grows.
+    let fewest_above = |bound: u128| {
+        let (mut low, mut high) = (1, most_cents + 1);
+        while low < high {
+            let middle = low + (high - low) / 2;
+            if escrow(middle) > bound {
+                high = middle;
+            } else {
+                low = middle + 1;
+            }
+        }
+        low
+    };
+    let least = fewest_above(u128::from(*swap_units.start()).saturating_sub(1));
+    let most = fewest_above(u128::from(*swap_units.end())) - 1;
+    if least > most {
+        return fail(
+            ErrorCode::AmountOutOfRange,
+            "no debit funds a swap the maker quotes",
+        );
+    }
+    Ok((Amount(least * cent), Amount(most * cent)))
+}
+
+/// [`debit_range`] at the pinned relayer's funding fee now. No key, record
+/// or swap index.
+pub(crate) async fn quotable_debits<T: HttpTransport>(
+    transport: &T,
+    network: PrivateUsdNetwork,
+    unshield_basis_points: u32,
+) -> Result<(Amount, Amount)> {
+    if u128::from(unshield_basis_points) >= BPS_MAX {
+        return fail(ErrorCode::Other, "an unshield fee of the whole amount");
+    }
+    let pins = deployment::deployment(network);
+    let relayer = RelayerClient::new(transport, pins.relayer_url);
+    let sponsored = within_cap(sponsorship(
+        pins,
+        pinned_relayer_terms(&relayer, pins).await?,
+    )?)?;
+    debit_range(
+        &pins.swap_units,
+        u128::from(unshield_basis_points),
+        sponsored.fee.0,
+    )
 }
 
 /// [`escrow_for`]'s amount as the maker's quote names it.

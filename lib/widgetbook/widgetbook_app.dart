@@ -740,12 +740,27 @@ class WidgetbookApp extends StatelessWidget {
                       builder: buildMobilePrivateUsdConvertInsufficientUseCase,
                     ),
                     WidgetbookUseCase(
+                      name: 'Under the smallest swap',
+                      builder:
+                          buildMobilePrivateUsdConvertBelowSwapSizesUseCase,
+                    ),
+                    WidgetbookUseCase(
+                      name: 'Past the largest swap',
+                      builder:
+                          buildMobilePrivateUsdConvertAboveSwapSizesUseCase,
+                    ),
+                    WidgetbookUseCase(
                       name: 'While syncing',
                       builder: buildMobilePrivateUsdConvertSyncingUseCase,
                     ),
                     WidgetbookUseCase(
                       name: 'To ZEC',
                       builder: buildMobilePrivateUsdConvertReverseUseCase,
+                    ),
+                    WidgetbookUseCase(
+                      name: 'To ZEC, past one bridge',
+                      builder:
+                          buildMobilePrivateUsdConvertReverseAboveSwapSizesUseCase,
                     ),
                   ],
                 ),

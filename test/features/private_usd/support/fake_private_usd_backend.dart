@@ -110,6 +110,15 @@ class FakePrivateUsdBackend implements PrivateUsdSwapBackend {
 
   ApiForwardQuote Function(int units)? onQuote;
   ApiAcceptResult Function(int index)? onAccept;
+
+  /// Answers a reverse quote for the total it names.
+  ApiReverseQuote Function(int total)? onReverseQuote;
+
+  /// The total each reverse quote named.
+  final reverseTotals = <int>[];
+
+  /// What [reverseRange] answers.
+  ApiReverseRange? reverseRangeAnswer;
   Object? acceptError;
 
   /// The relayer-claims choice each accept was given.
@@ -247,13 +256,22 @@ class FakePrivateUsdBackend implements PrivateUsdSwapBackend {
     PrivateUsdSecretReader secret, {
     required int total,
     required int unshieldBasisPoints,
-  }) => throw UnimplementedError();
+  }) async {
+    await _secret(secret);
+    reverseTotals.add(total);
+    return onReverseQuote!(total);
+  }
 
   @override
   Future<ApiReverseCostRequest> reverseCostRequest(
     String accountUuid, {
     required int index,
   }) => throw UnimplementedError();
+
+  @override
+  Future<ApiReverseRange> reverseRange({
+    required int unshieldBasisPoints,
+  }) async => reverseRangeAnswer!;
 
   @override
   Future<ApiReverseRecord> reverseSetCost(

@@ -394,6 +394,9 @@ const _sepolia = ApiDeployment(
   escrowConfirmations: 2,
   screeningSeconds: 3600,
   maxRelayerFee: '2000000',
+  minSwapUnits: 5000000,
+  maxSwapUnits: 50000000,
+  railgunFeeBps: 25,
   usdTokens: [],
   bridgeAvailable: true,
 );

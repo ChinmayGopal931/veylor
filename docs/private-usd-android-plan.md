@@ -950,12 +950,12 @@ Then, with the owner's go-ahead, run the regtest test once (M2.7b; done 2026-10-
 6. A "Private USD" section in AGENTS.md: §3.5, §7.3, foreground-only, and the separate DBs. Also correct AGENTS.md's description of the Android preparation worker and `android_jni.rs`, which do not exist (D9). Done: they were removed in `459a8565b` (progress D-106).
 7. Turn `VIZOR_PRIVATE_USD_ENABLED` on for release builds only after the owner signs off.
 
-**Done when.** The checklist passes on mainnet with the beta limits (`maxSwapUsdc` 50).
+**Done when.** The checklist passes on mainnet with the swap sizes (5 to 50 USDC).
 
 **Traps.**
 
 - **Build release with all the defines:** `fvm flutter build apk --release --dart-define=VIZOR_FORM_FACTOR=mobile --dart-define=VIZOR_PRIVATE_USD_ENABLED=true --dart-define-from-file=<rpc json>`.
-- **The beta limits are enforced by the server.** Test with more than 50 USDC; never hard-code the limit.
+- **The swap sizes are the maker's, pinned per network** (`Deployment::swap_units`, 5 to 50 USDC): test both edges both ways, and change the pin with the maker's config.
 
 ### M9. Deposits: public USDC into private USD
 

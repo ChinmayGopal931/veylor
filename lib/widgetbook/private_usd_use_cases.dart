@@ -507,6 +507,7 @@ PrivateUsdConvertState previewPrivateUsdConvertState({
   int? syncPercent,
   PrivateUsdConvertStep step = PrivateUsdConvertStep.amount,
   DateTime? now,
+  PrivateUsdText? quoteError,
   PrivateUsdText? startError,
 }) => PrivateUsdConvertState(
   now: now ?? previewPrivateUsdNow,
@@ -514,6 +515,7 @@ PrivateUsdConvertState previewPrivateUsdConvertState({
   quote: quote,
   quoting: quoting,
   step: step,
+  quoteError: quoteError,
   startError: startError,
   holdings: PrivateUsdZecHoldings(
     spendable: spendable ?? BigInt.from(143120000),
@@ -624,6 +626,33 @@ Widget buildMobilePrivateUsdConvertInsufficientUseCase(BuildContext context) =>
         spendable: BigInt.from(143120000),
       ),
     );
+
+/// Less ZEC than the smallest swap: the least to enter, and what that swap
+/// delivers.
+Widget buildMobilePrivateUsdConvertBelowSwapSizesUseCase(
+  BuildContext context,
+) => _convertPreview(
+  previewPrivateUsdConvertState(
+    amountText: '0.01',
+    quoteError: (l10n) =>
+        l10n.privateUsdConvertBelowSwapSizes('0.0717 ZEC', r'$5.00', r'$4.48'),
+  ),
+);
+
+/// More ZEC than the largest swap takes: the most to enter, and the rest
+/// after this bridge.
+Widget buildMobilePrivateUsdConvertAboveSwapSizesUseCase(
+  BuildContext context,
+) => _convertPreview(
+  previewPrivateUsdConvertState(
+    amountText: '1',
+    quoteError: (l10n) => l10n.privateUsdConvertAboveSwapSizes(
+      '0.7183 ZEC',
+      r'$50.00',
+      r'$49.37',
+    ),
+  ),
+);
 
 /// The wallet still catching up: the line says so and Max waits.
 Widget buildMobilePrivateUsdConvertSyncingUseCase(BuildContext context) =>

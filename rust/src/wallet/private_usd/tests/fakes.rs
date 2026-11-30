@@ -43,7 +43,7 @@ use crate::wallet::routed_http::{RoutedError, RoutedRequest, RoutedResponse};
 
 pub(super) const NOW: u64 = 1_790_000_000;
 pub(super) const DEPOSIT_ZAT: u64 = 202_021;
-pub(super) const AMOUNT: u128 = 1_000_000;
+pub(super) const AMOUNT: u128 = 10_000_000;
 pub(super) const RELAYER_FEE: u128 = 20_000;
 pub(super) const DEPOSIT_FEE_ZAT: u64 = 10_000;
 pub(super) const ZCASH_HEIGHT: u64 = 4_200_000;
@@ -61,7 +61,7 @@ pub(super) const REVERSE_DEPOSIT_ZAT: u64 = 100_000;
 pub(super) const UNSHIELD_BPS: u128 = 25;
 /// What a conversion to ZEC is asked for: the least whole cents whose debit
 /// funds an escrow of [`AMOUNT`] at [`FUNDING_FEE`] and [`UNSHIELD_BPS`].
-pub(super) const REVERSE_TOTAL: u32 = 1_260_000;
+pub(super) const REVERSE_TOTAL: u32 = 10_280_000;
 
 pub(super) fn pins() -> &'static Deployment {
     deployment::deployment(NETWORK)
@@ -1588,7 +1588,9 @@ impl Harness {
     }
 
     pub(super) async fn quote(&self) -> Result<Quoted> {
-        self.forward().quote(&mut self.store(), 1).await
+        self.forward()
+            .quote(&mut self.store(), u32::try_from(AMOUNT).unwrap())
+            .await
     }
 
     /// A quote accepted, and the swap opened on chain.
@@ -1670,6 +1672,10 @@ impl Harness {
 
     pub(super) fn paths(&self) -> Vec<String> {
         self.world.get().paths.clone()
+    }
+
+    pub(super) fn services(&self) -> &FakeServices {
+        &self.services
     }
 
     pub(super) fn confirming(&self) -> ForwardStep {

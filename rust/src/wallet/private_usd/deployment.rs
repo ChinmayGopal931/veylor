@@ -1,6 +1,7 @@
 //! The pinned swap deployments and the driver's constants. A service that
 //! disagrees with a pin is refused, never followed.
 
+use std::ops::RangeInclusive;
 use std::time::Duration;
 
 use super::{fail, ErrorCode, PrivateUsdError, PrivateUsdNetwork, Result};
@@ -198,6 +199,9 @@ pub(crate) struct Deployment {
     /// The windows contract swaps settle on; `None` where bridging is off,
     /// and quotes and swaps are refused.
     pub swaps: Option<SwapContract>,
+    /// The swap sizes the maker quotes, either way, in token base units (its
+    /// `unit` is one). Any other is refused before a swap index is spent.
+    pub swap_units: RangeInclusive<u32>,
     /// Contracts swaps of this network settled on before: the lock contract,
     /// then the windows contract before `swaps`. This build settles nothing
     /// there, but an index used there is never used again: its share may be
@@ -319,6 +323,8 @@ const MAINNET: Deployment = Deployment {
         min_window: 60 * 60,
         late_window: 24 * 60 * 60,
     }),
+    // 5 to 50 USDC.
+    swap_units: 5_000_000..=50_000_000,
     retired_contracts: &[
         address("0x4708D7d36992b7e33Ad97a1ab0A31c3ac6C4fe6D"),
         address("0xeB3A00bcB6c9fF626fE57a5dBbDCf01730e7898f"),
@@ -391,6 +397,8 @@ const TESTNET: Deployment = Deployment {
         min_window: 30 * 60,
         late_window: 60 * 60,
     }),
+    // 5 to 50 tUSD.
+    swap_units: 5_000_000..=50_000_000,
     retired_contracts: &[
         address("0xD75Efc6a157CC0A95f66962DA86DDf35d9F2617c"),
         address("0x459b0a69e0f736666b66a3ffe0fc17c11f05980d"),
@@ -505,6 +513,21 @@ impl Deployment {
         self.swaps.as_ref().ok_or_else(|| {
             PrivateUsdError::new(ErrorCode::Unavailable, "bridging is off on this network")
         })
+    }
+
+    /// `AmountOutOfRange` for a swap of `units` the maker does not quote.
+    pub(crate) fn require_swap_size(&self, units: u128) -> Result<()> {
+        if !u32::try_from(units).is_ok_and(|units| self.swap_units.contains(&units)) {
+            return fail(
+                ErrorCode::AmountOutOfRange,
+                format!(
+                    "{units} units is outside the maker's range, {} to {}",
+                    self.swap_units.start(),
+                    self.swap_units.end()
+                ),
+            );
+        }
+        Ok(())
     }
 
     /// Whether `contract` is this deployment's windows contract.

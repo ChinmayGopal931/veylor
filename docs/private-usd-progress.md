@@ -3199,6 +3199,35 @@ M8 status (2026-10-14): the non-device parts are done.
   checked against `/v1/info`, `/v1/terms` and the chain. Each old contract
   joins `retired_contracts`, whose stage the existing read already finds in a
   windows contract's four-word record. Nothing Veylor sends uses `payoutTo`.
+- **D-168 (owner, 2026-11-29): swap sizes of 5 to 50 USDC each way.**
+  - **The sizes.** The maker quotes 5 to 50 USDC a swap, both ways, and
+    refuses any other size when it quotes (`400`, `rejected`); testnet did so
+    first, in tUSD. Until then mainnet's only cap was 50 USDC, with no floor,
+    and the app had no range of its own: the plan's rule was to leave the
+    limit to the server. That rule broke with a floor. Every ZEC → USD search
+    began with a one-dollar price probe, which a $5 floor refuses, so no
+    forward quote could be had, and each refusal spent a swap index. The
+    sizes are now pinned beside each network's contract
+    (`Deployment::swap_units`), the probe is a quote of the smallest swap,
+    and no size outside them is quoted or spends an index: Rust refuses it
+    first (`AmountOutOfRange`). Released builds keep the one-dollar probe,
+    but they bridge nothing since the contracts moved (D-167).
+  - **What a user sees.** A size is the maker's escrow, which is not what
+    the user types: a ZEC → USD size is before the relayer's fee and
+    Railgun's 0.25 % (a $5 swap delivers about $4.48 at a $0.50 fee), and a
+    USD → ZEC size is the typed total less Railgun's unshield fee and the
+    funding fee ($5.52 to $50.63 typed at a $0.50 fee). The refusals say
+    those, worked out from the quote that prices the search, or from the
+    relayer's funding fee now (`private_usd_reverse_range`). Use it all and
+    Max fill in the most one bridge takes. A smallest ZEC → USD bridge
+    leaves less than the least a conversion to ZEC takes.
+  - **Tests.** Rust: a size or a total just outside the range is refused
+    with the maker never asked and the next quote at index 0, the edges are
+    quoted, and the debit range holds to `escrow_for` across fees. Dart: the
+    search's refusals name the edge's ZEC to the zatoshi, Use it all asks for
+    the largest, a refinement under the floor is refused unasked, and the
+    reverse flow names the range and quotes Max at its most. The harness's
+    amounts moved from $1 to $10 to stay inside the range.
 
 - **D-2 (M0.1 step 3): the throwaway worktree's workspace was narrowed** to
   `crates/zecswap-core`. Cargo resolves every member even for `-p`, and one

@@ -132,8 +132,22 @@ PrivateUsdReverseConvertState previewPrivateUsdReverseConvertState({
 );
 
 /// USD → ZEC with a priced quote: the ledger and its countdown.
-Widget buildMobilePrivateUsdConvertReverseUseCase(BuildContext context) {
-  final state = previewPrivateUsdReverseConvertState();
+Widget buildMobilePrivateUsdConvertReverseUseCase(BuildContext context) =>
+    _reverseConvertPreview(previewPrivateUsdReverseConvertState());
+
+/// USD → ZEC past one bridge: the most to enter, fees included.
+Widget buildMobilePrivateUsdConvertReverseAboveSwapSizesUseCase(
+  BuildContext context,
+) => _reverseConvertPreview(
+  PrivateUsdReverseConvertState(
+    now: previewPrivateUsdNow,
+    amountText: '60',
+    available: BigInt.from(1250400000),
+    quoteError: (l10n) => l10n.privateUsdReverseAboveSwapSizes(r'$50.63'),
+  ),
+);
+
+Widget _reverseConvertPreview(PrivateUsdReverseConvertState state) {
   return PrivateUsdPreviewFrame(
     child: PrivateUsdPreviewControllers(
       texts: [state.amountText],

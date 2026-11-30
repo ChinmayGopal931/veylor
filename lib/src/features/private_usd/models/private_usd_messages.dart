@@ -78,7 +78,10 @@ String? privateUsdErrorMessage(
   ApiPrivateUsdErrorCode.quoteExpired => l10n.privateUsdConvertQuoteRanOut,
   ApiPrivateUsdErrorCode.makerUnavailable => l10n.privateUsdConvertErrorMaker,
   ApiPrivateUsdErrorCode.makerBusy => l10n.privateUsdConvertErrorMakerBusy,
-  ApiPrivateUsdErrorCode.amountRefused =>
+  // The maker refused the amount, or Rust did before asking, as a size the
+  // maker does not quote; the convert flows name the sizes where they can.
+  ApiPrivateUsdErrorCode.amountRefused ||
+  ApiPrivateUsdErrorCode.amountOutOfRange =>
     l10n.privateUsdConvertErrorAmountRefused,
   ApiPrivateUsdErrorCode.storeUnreadable => l10n.privateUsdConvertErrorStore,
   ApiPrivateUsdErrorCode.routeBlocked => l10n.privateUsdRouteBlocked,
@@ -185,8 +188,10 @@ String? privateUsdReverseQuoteMessage(
 ) => switch (code) {
   ApiPrivateUsdErrorCode.unavailable =>
     l10n.privateUsdReverseErrorFundingUnavailable,
-  // The fees took all of the total, or the maker refused what is left.
-  ApiPrivateUsdErrorCode.amountRefused =>
+  // What is left once the fees come off is a size the maker does not
+  // quote, or the maker refused it.
+  ApiPrivateUsdErrorCode.amountRefused ||
+  ApiPrivateUsdErrorCode.amountOutOfRange =>
     l10n.privateUsdReverseErrorAmountRefused,
   _ => privateUsdErrorMessage(l10n, code),
 };

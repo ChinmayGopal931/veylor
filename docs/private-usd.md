@@ -300,6 +300,33 @@ deposits, send and withdraw. The reveal rules are `swap::claim_window`, `swap::m
 `swap::may_refund`, held to the vectors of zecSwap's port oracle
 (`rust/src/wallet/private_usd/tests/windows_vectors.json`).
 
+**Swap sizes.** The maker quotes 5 to 50 USDC (tUSD on testnet) a swap,
+either way, and refuses any other amount when it quotes, never at accept
+(`400`, `rejected`). Each network pins the sizes beside its windows contract
+(`Deployment::swap_units`; `ApiDeployment.minSwapUnits` and `maxSwapUnits`),
+and no size outside them is quoted or spends a swap index: Rust refuses one
+before it takes the index (`AmountOutOfRange`).
+
+- ZEC → USD: the size is what the maker pays into escrow, before the
+  relayer's fee and Railgun's 0.25 %, so a $5 swap delivers about $4.48 at a
+  $0.50 relayer fee. The quote search prices with a quote of the smallest
+  swap, then checks the size a typed total buys before asking for it;
+  outside the sizes it says the least ZEC that buys the smallest swap, or
+  the most that buys no more than the largest, and what that swap delivers.
+  "Use it all" past the largest swap fills in what the largest costs.
+- USD → ZEC: the size is the escrow, the typed total less Railgun's unshield
+  fee and the relayer's funding fee (`escrow_for`), so Rust checks it once
+  the relayer's terms are read. Dart then asks `private_usd_reverse_range`
+  for the totals one bridge may debit at the funding fee now: $5.52 to
+  $50.63 at $0.50. Max fills in the balance, or the most where that is less.
+- A smallest ZEC → USD bridge leaves about $4.48, under the least a
+  conversion to ZEC takes: it can be sent or withdrawn, or bridged once more
+  is added.
+- The maker is to name its sizes in `/v1/info` (`minUnits`, `maxUnits`).
+  Until Veylor reads them there, the pins and the maker's config must agree:
+  a narrower maker refuses what the app lets through, with the generic
+  refusal and an index spent; a wider one goes unused until a release.
+
 **The open fee (zecSwap's `docs/open-fee.md`).** A ZEC → USD quote may carry
 `openFee {zat, address}`: the maker's gas for opening the swap (and for
 cancelling it if no deposit follows), paid in ZEC before the maker opens it
@@ -483,6 +510,8 @@ keep the tests that pin them, in `rust/src/wallet/private_usd/tests/` and
   at a time per wallet (the spend guard).
 - The chain is the only evidence; the maker's status API never is.
 - Never quote per keystroke. Every quote spends a swap index.
+- Never ask a quote for a size outside the pinned swap sizes: the maker
+  refuses it, and its index is spent all the same.
 - Trust a quick sync's source for nothing the chain or the wallet's own
   keys don't prove. Never store a commitment record that fails
   `commitment-check.js`, never keep a note that doesn't hash to its leaf,

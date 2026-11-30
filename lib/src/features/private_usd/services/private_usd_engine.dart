@@ -1103,6 +1103,17 @@ class PrivateUsdEngine {
     return _backend.reverseCostRequest(accountUuid, index: index);
   }
 
+  /// The least and the most a conversion to ZEC may debit now, at Railgun's
+  /// unshield fee [unshieldBasisPoints]: a read, off the queue.
+  Future<rust.ApiReverseRange> reverseRange({
+    required int unshieldBasisPoints,
+  }) {
+    if (_disposed || _quiesceDepth > 0) {
+      return Future.error(const PrivateUsdEngineUnavailableException());
+    }
+    return _backend.reverseRange(unshieldBasisPoints: unshieldBasisPoints);
+  }
+
   /// Keeps the page's price for [index].
   Future<rust.ApiReverseRecord> reverseSetCost(
     String accountUuid, {
