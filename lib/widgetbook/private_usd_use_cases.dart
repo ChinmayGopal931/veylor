@@ -654,6 +654,15 @@ Widget buildMobilePrivateUsdConvertAboveSwapSizesUseCase(
   ),
 );
 
+Widget buildMobilePrivateUsdConvertDeploymentMismatchUseCase(
+  BuildContext context,
+) => _convertPreview(
+  previewPrivateUsdConvertState(
+    amountText: '0.05',
+    quoteError: (l10n) => l10n.privateUsdConvertErrorDeployment,
+  ),
+);
+
 /// The wallet still catching up: the line says so and Max waits.
 Widget buildMobilePrivateUsdConvertSyncingUseCase(BuildContext context) =>
     _convertPreview(

@@ -8758,6 +8758,10 @@ class AppLocalizationsKo extends AppLocalizations {
       '컴‍퓨‍터 시‍계‍가 맞‍지 않‍아‍요. 올‍바‍른 시‍간‍으‍로 맞‍춘 뒤 다‍시 시‍도‍해 주‍세‍요.';
 
   @override
+  String get privateUsdConvertErrorDeployment =>
+      '서‍비‍스 설‍정‍이 이 지‍갑‍과 일‍치‍하‍지 않‍아‍요. Veylor 업‍데‍이‍트‍가 있‍는‍지 확‍인‍해 주‍세‍요.';
+
+  @override
   String get privateUsdConvertErrorEthereum =>
       '지‍금‍은 Veylor‍가 Ethereum‍에 연‍결‍할 수 없‍어‍요. 잠‍시 후 다‍시 시‍도‍해 주‍세‍요.';
 

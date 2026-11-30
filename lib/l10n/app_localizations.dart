@@ -14566,6 +14566,12 @@ abstract class AppLocalizations {
   /// **'Your computer\'s clock is off. Set it to the right time, then try again.'**
   String get privateUsdConvertErrorClockLinux;
 
+  /// Shown when a service or Ethereum node answers with settings that differ from the deployment pinned in this version of Veylor.
+  ///
+  /// In en, this message translates to:
+  /// **'The service settings don\'t match this wallet. Check for a Veylor update.'**
+  String get privateUsdConvertErrorDeployment;
+
   /// Error on the bridge screens when Veylor cannot reach Ethereum (or its node is behind); nothing was sent.
   ///
   /// In en, this message translates to:

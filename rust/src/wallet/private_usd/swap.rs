@@ -349,14 +349,29 @@ pub(crate) fn serves(pins: &Deployment, quote: &SwapQuote) -> bool {
         && quote.maker.0 == pins.maker
 }
 
-/// A quote's error: the maker turning the amount down is `AmountRefused`.
+/// A maker that answered can refuse the amount or fail to produce a quote.
 pub(crate) fn quote_error(error: SwapHttpError) -> PrivateUsdError {
-    match error.code() {
-        Some(SwapErrorCode::Rejected | SwapErrorCode::InvalidRequest) => {
-            PrivateUsdError::new(ErrorCode::AmountRefused, error.to_string())
-        }
-        _ => error.into(),
+    if matches!(
+        error.code(),
+        Some(SwapErrorCode::Rejected | SwapErrorCode::InvalidRequest)
+    ) {
+        return PrivateUsdError::new(ErrorCode::AmountRefused, error.to_string());
     }
+    maker_read_error(error)
+}
+
+/// Both info and quote are reads. A reply that cannot be used still proves
+/// that the maker was reachable.
+fn maker_read_error(error: SwapHttpError) -> PrivateUsdError {
+    let received_reply = matches!(
+        error,
+        SwapHttpError::Refused(_) | SwapHttpError::Unreadable { .. }
+    );
+    let mut problem = PrivateUsdError::from(error);
+    if received_reply && problem.code == ErrorCode::MakerUnavailable {
+        problem.code = ErrorCode::Other;
+    }
+    problem
 }
 
 /// Whether the windows and contract kind a service names, where it names
@@ -387,7 +402,7 @@ pub(crate) async fn check_maker<T: HttpTransport>(
         return Ok(());
     }
     let contract = pins.swap_contract()?;
-    let info = maker.info().await?;
+    let info = maker.info().await.map_err(maker_read_error)?;
     let serves = info.api_version == MAKER_API_VERSION
         && info.maker.0 == pins.maker
         && info.chain_id == pins.chain_id

@@ -25,6 +25,8 @@ void main() {
     int? fee = feeZat,
     int? cost,
     int relayerFee = 0,
+    int? openFee,
+    int? openFeeNetwork,
   }) {
     final depositZat = BigInt.from((units + (cost ?? 0)) * zatPerUnit);
     final fees = fee == null ? null : BigInt.from(fee);
@@ -34,10 +36,14 @@ void main() {
       amount: '$units',
       networkCost: cost == null ? null : '$cost',
       relayerFee: '$relayerFee',
-      receives: '$units',
+      receives: '${(units - relayerFee) - (units - relayerFee) * 25 ~/ 10000}',
       depositZat: depositZat,
       depositFeeZat: fees,
       maxTotalZat: fees == null ? null : depositZat + fees,
+      openFeeZat: openFee == null ? null : BigInt.from(openFee),
+      openFeeNetworkZat: openFeeNetwork == null
+          ? null
+          : BigInt.from(openFeeNetwork),
     );
   }
 
@@ -52,7 +58,6 @@ void main() {
       },
       minUnits: minUnits,
       maxUnits: maxUnits,
-      railgunFeeBps: 25,
       nowSeconds: () => clock,
     );
   });
@@ -177,7 +182,22 @@ void main() {
         receives: 49875000,
       ),
     );
-    expect(asked, [minUnits]);
+    expect(asked, [minUnits, maxUnits]);
+  });
+
+  test('a maximum without a wallet fee cannot supply a ZEC ceiling', () async {
+    answer = (units) => quoteFor(units, fee: units == maxUnits ? null : feeZat);
+    await expectLater(
+      quotes.quote(BigInt.from(10 * oneZec)),
+      throwsA(
+        isA<ApiPrivateUsdError>().having(
+          (e) => e.code,
+          'code',
+          ApiPrivateUsdErrorCode.depositUnpayable,
+        ),
+      ),
+    );
+    expect(asked, [minUnits, maxUnits]);
   });
 
   test('the ZEC a refusal names is the edge: one zatoshi past it is '
@@ -220,21 +240,68 @@ void main() {
     );
   });
 
-  test('a smaller quote that would be under the smallest swap is refused, '
-      'not asked for', () async {
-    answer = (units) =>
-        quoteFor(units, fee: asked.length == 1 ? feeZat : 25000);
+  test(
+    'typing the full cost of the largest swap uses its own deposit and open fees',
+    () async {
+      answer = (units) => quoteFor(
+        units,
+        fee: units == maxUnits ? 25000 : feeZat,
+        openFee: 20000,
+        openFeeNetwork: units == maxUnits ? 15000 : feeZat,
+      );
+      final total = BigInt.from(maxUnits * zatPerUnit + 25000 + 20000 + 15000);
 
-    await expectLater(
-      quotes.quote(BigInt.from(minUnits * zatPerUnit + feeZat)),
-      outOfRange(
-        tooLittle: true,
-        units: minUnits,
-        zat: minUnits * zatPerUnit + 25000,
-        receives: 4987500,
-      ),
+      final typed = await quotes.quote(total);
+      expect(typed.requestedUnits, maxUnits);
+      expect(typed.totalZat, total);
+      expect(asked, [minUnits, maxUnits]);
+
+      final max = await quotes.quote(total, most: true);
+      expect(max.totalZat, typed.totalZat);
+      expect(max.requestedUnits, typed.requestedUnits);
+    },
+  );
+
+  test('a cached larger fee does not rule out an affordable minimum', () async {
+    answer = (units) =>
+        quoteFor(units, fee: units == minUnits ? feeZat : 25000);
+    await quotes.quote(BigInt.from(10 * oneZec), most: true);
+    final total = BigInt.from(minUnits * zatPerUnit + feeZat);
+
+    expect((await quotes.quote(total)).totalZat, total);
+    expect(asked, [minUnits, maxUnits, minUnits]);
+  });
+
+  test('a cheaper deposit fee can put the maximum back in reach', () async {
+    answer = (units) =>
+        quoteFor(units, fee: units == minUnits ? 25000 : feeZat);
+    final total = BigInt.from(maxUnits * zatPerUnit + feeZat);
+
+    final quote = await quotes.quote(total);
+    expect(quote.requestedUnits, maxUnits);
+    expect(quote.totalZat, total);
+    expect(asked, [minUnits, maxUnits - 5000, maxUnits]);
+  });
+
+  test(
+    'a refinement below the floor checks whether the minimum still fits',
+    () async {
+      answer = (units) =>
+          quoteFor(units, fee: units == minUnits ? feeZat : 25000);
+      final total = BigInt.from(minUnits * zatPerUnit + feeZat + 3);
+
+      final quote = await quotes.quote(total);
+      expect(quote.requestedUnits, minUnits);
+      expect(asked, [minUnits, minUnits + 1, minUnits]);
+    },
+  );
+
+  test('the minimum price probe can itself be reviewed', () async {
+    final quote = await quotes.quote(
+      BigInt.from(minUnits * zatPerUnit + feeZat),
     );
-    expect(asked, [minUnits, minUnits]);
+    expect(quote.index, 1);
+    expect(asked, [minUnits]);
   });
 
   test(

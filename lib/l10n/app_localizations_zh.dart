@@ -8226,6 +8226,10 @@ class AppLocalizationsZh extends AppLocalizations {
   String get privateUsdConvertErrorClockLinux => '电脑的时间不准确。请将其调整为正确时间，然后重试。';
 
   @override
+  String get privateUsdConvertErrorDeployment =>
+      '服务设置与此钱包不匹配。请检查 Veylor 是否有更新。';
+
+  @override
   String get privateUsdConvertErrorEthereum => 'Veylor 目前无法连接 Ethereum，请稍后重试。';
 
   @override

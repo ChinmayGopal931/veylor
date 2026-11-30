@@ -310,8 +310,8 @@ before it takes the index (`AmountOutOfRange`).
 - ZEC → USD: the size is what the maker pays into escrow, before the
   relayer's fee and Railgun's 0.25 %, so a $5 swap delivers about $4.48 at a
   $0.50 relayer fee. The quote search prices with a quote of the smallest
-  swap, then checks the size a typed total buys before asking for it;
-  outside the sizes it says the least ZEC that buys the smallest swap, or
+  swap, then uses the quote at each boundary to check its wallet fees and payout.
+  Outside the sizes it says the least ZEC that buys the smallest swap, or
   the most that buys no more than the largest, and what that swap delivers.
   "Use it all" past the largest swap fills in what the largest costs.
 - USD → ZEC: the size is the escrow, the typed total less Railgun's unshield

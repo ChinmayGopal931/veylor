@@ -61,10 +61,10 @@ String? privateUsdErrorMessage(
   ApiPrivateUsdErrorCode code,
 ) => switch (code) {
   ApiPrivateUsdErrorCode.cancelled => null,
-  // A service serving another deployment reads as the relayer being
-  // unreachable.
-  ApiPrivateUsdErrorCode.relayerUnreachable ||
-  ApiPrivateUsdErrorCode.wrongDeployment => l10n.privateUsdConvertErrorRelayer,
+  ApiPrivateUsdErrorCode.relayerUnreachable =>
+    l10n.privateUsdConvertErrorRelayer,
+  ApiPrivateUsdErrorCode.wrongDeployment =>
+    l10n.privateUsdConvertErrorDeployment,
   ApiPrivateUsdErrorCode.relayerRefused =>
     l10n.privateUsdConvertErrorRelayerRefused,
   // At quote, Rust refuses a fee above the cap.

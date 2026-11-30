@@ -172,6 +172,34 @@ mod tests {
         }
     }
 
+    #[tokio::test]
+    async fn quote_failures_distinguish_a_reply_from_a_connection_failure() {
+        use crate::wallet::private_usd::{swap::quote_error, ErrorCode};
+
+        let _policy = lock_route_policy();
+        let server = TestServer::start(vec![
+            Reply::json(400, r#"{"code":"rejected","error":"size"}"#),
+            Reply::json(503, r#"{"code":"unavailable","error":"busy"}"#),
+            Reply::json(500, r#"{"code":"internal","error":"internal error"}"#),
+            Reply::json(500, "{}"),
+            Reply::json(200, "{}"),
+            Reply::Hangup,
+        ]);
+        let transport = RoutedHttp::new();
+        let maker = MakerClient::new(&transport, &server.url);
+        for expected in [
+            ErrorCode::AmountRefused,
+            ErrorCode::MakerBusy,
+            ErrorCode::Other,
+            ErrorCode::Other,
+            ErrorCode::Other,
+            ErrorCode::MakerUnavailable,
+        ] {
+            let error = maker.quote(50_000_000, [4; 20], [5; 32]).await.unwrap_err();
+            assert_eq!(quote_error(error).code, expected);
+        }
+    }
+
     /// Refusals carry the status, the code and what the service attached; a
     /// dropped connection is no answer, and a success that does not read is
     /// unreadable.

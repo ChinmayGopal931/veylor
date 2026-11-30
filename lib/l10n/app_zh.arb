@@ -2398,6 +2398,7 @@
   "privateUsdConvertErrorClock": "手机时间不准确。请将其调整为正确时间，然后重试。",
   "privateUsdConvertErrorClockDesktop": "Mac 的时间不准确。请将其调整为正确时间，然后重试。",
   "privateUsdConvertErrorClockLinux": "电脑的时间不准确。请将其调整为正确时间，然后重试。",
+  "privateUsdConvertErrorDeployment": "服务设置与此钱包不匹配。请检查 Veylor 是否有更新。",
   "privateUsdConvertErrorEthereum": "Veylor 目前无法连接 Ethereum，请稍后重试。",
   "privateUsdConvertErrorFeeCap": "目前中继者手续费超过 2 USDC 的上限，因此未发送任何内容。请稍后重试。",
   "privateUsdConvertErrorGeneric": "无法获取报价，请稍后重试。",

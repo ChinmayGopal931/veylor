@@ -383,7 +383,7 @@ void main() {
   );
 
   // The maker quotes 5 to 50 tUSD: an amount outside them spends no swap
-  // index past the price probe, and says what to enter instead.
+  // index for an unsupported size. The boundary quote says what to enter.
   convertTest(
     'an amount short of the smallest swap names the least ZEC to enter and '
     'what that swap delivers',
@@ -397,13 +397,56 @@ void main() {
         testL10n.privateUsdConvertBelowSwapSizes(
           '0.1501 ZEC',
           '\$5.00',
-          '\$4.52',
+          '\$4.85',
         ),
       );
       expect(state().canReview, isFalse);
       expect(asked, [_sepolia.minSwapUnits]);
     },
   );
+
+  convertTest('typing the maximum and Use it all both review the largest '
+      "swap at the wallet's fee for that swap", (tester) async {
+    const maxFee = 25000;
+    final total = _sepolia.maxSwapUnits * zatPerUnit + maxFee;
+    await start(tester, holdings: spendable(total));
+    final quote = backend.onQuote!;
+    backend.onQuote = (units) {
+      nextFee = units == _sepolia.maxSwapUnits ? maxFee : feeZat;
+      return quote(units);
+    };
+
+    await type(tester, formatZecAmount(BigInt.from(total)));
+    expect(state().canReview, isTrue);
+    expect(state().message(testL10n), isNull);
+    expect(state().quote!.requestedUnits, _sepolia.maxSwapUnits);
+    notifier().onMax();
+    await settle(tester);
+    expect(state().canReview, isTrue);
+    expect(state().quote!.totalZat, BigInt.from(total));
+  });
+
+  convertTest('Use it all distinguishes a deployment mismatch from a maker '
+      'that cannot be reached', (tester) async {
+    await start(tester, holdings: spendable(10 * oneZec));
+    for (final (code, message) in [
+      (
+        ApiPrivateUsdErrorCode.wrongDeployment,
+        testL10n.privateUsdConvertErrorDeployment,
+      ),
+      (
+        ApiPrivateUsdErrorCode.makerUnavailable,
+        testL10n.privateUsdConvertErrorMaker,
+      ),
+    ]) {
+      backend.onQuote = (_) =>
+          throw ApiPrivateUsdError(code: code, message: '');
+      notifier().onMax();
+      await settle(tester);
+      expect(state().canReview, isFalse);
+      expect(state().message(testL10n), message);
+    }
+  });
 
   convertTest('the maximum past the largest swap fills in what the largest '
       'costs', (tester) async {

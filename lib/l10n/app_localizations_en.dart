@@ -8885,6 +8885,10 @@ class AppLocalizationsEn extends AppLocalizations {
       'Your computer\'s clock is off. Set it to the right time, then try again.';
 
   @override
+  String get privateUsdConvertErrorDeployment =>
+      'The service settings don\'t match this wallet. Check for a Veylor update.';
+
+  @override
   String get privateUsdConvertErrorEthereum =>
       'Veylor can\'t reach Ethereum right now. Try again in a moment.';
 

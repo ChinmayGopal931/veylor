@@ -750,6 +750,11 @@ class WidgetbookApp extends StatelessWidget {
                           buildMobilePrivateUsdConvertAboveSwapSizesUseCase,
                     ),
                     WidgetbookUseCase(
+                      name: 'Service settings changed',
+                      builder:
+                          buildMobilePrivateUsdConvertDeploymentMismatchUseCase,
+                    ),
+                    WidgetbookUseCase(
                       name: 'While syncing',
                       builder: buildMobilePrivateUsdConvertSyncingUseCase,
                     ),

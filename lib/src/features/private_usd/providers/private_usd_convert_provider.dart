@@ -580,7 +580,6 @@ class PrivateUsdConvertNotifier
           ref.read(privateUsdEngineProvider).quote(this.account!, units: units),
       minUnits: deployment?.minSwapUnits ?? 0,
       maxUnits: deployment?.maxSwapUnits ?? 0,
-      railgunFeeBps: deployment?.railgunFeeBps ?? 0,
       nowSeconds: () => clock().millisecondsSinceEpoch ~/ 1000,
       leastFeeZat: () => ref.read(privateUsdLeastFeeZatProvider),
     );

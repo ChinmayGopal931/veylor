@@ -11377,6 +11377,10 @@
   "@privateUsdConvertErrorClockLinux": {
     "description": "In the Linux and Windows apps: the error on the bridge screens when a step was refused because the computer's clock runs minutes ahead of Ethereum's; nothing was sent."
   },
+  "privateUsdConvertErrorDeployment": "The service settings don't match this wallet. Check for a Veylor update.",
+  "@privateUsdConvertErrorDeployment": {
+    "description": "Shown when a service or Ethereum node answers with settings that differ from the deployment pinned in this version of Veylor."
+  },
   "privateUsdConvertErrorEthereum": "Veylor can't reach Ethereum right now. Try again in a moment.",
   "@privateUsdConvertErrorEthereum": {
     "description": "Error on the bridge screens when Veylor cannot reach Ethereum (or its node is behind); nothing was sent."

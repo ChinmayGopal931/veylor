@@ -95,7 +95,6 @@ class PrivateUsdZecQuoteSearch {
     this._quote, {
     required this.minUnits,
     required this.maxUnits,
-    required this.railgunFeeBps,
     int Function()? nowSeconds,
     BigInt Function()? leastFeeZat,
   }) : _nowSeconds =
@@ -115,9 +114,6 @@ class PrivateUsdZecQuoteSearch {
   final int minUnits;
   final int maxUnits;
 
-  /// Railgun's shield fee, which comes off what a swap delivers.
-  final int railgunFeeBps;
-
   static const maxQuotes = 3;
 
   /// The dearest quote within [totalZat]; [requestedUnits] goes first when
@@ -129,59 +125,73 @@ class PrivateUsdZecQuoteSearch {
     int? requestedUnits,
     bool most = false,
   }) async {
-    var units = requestedUnits ?? await _firstUnits(totalZat, most: most);
-    for (var attempt = 0; attempt < maxQuotes; attempt++) {
+    final latest = _latest;
+    final needsProbe =
+        requestedUnits == null &&
+        (latest == null || latest.expiresAt <= _nowSeconds());
+    final minimum = BigInt.from(minUnits);
+    final maximum = BigInt.from(maxUnits);
+    int bounded(BigInt estimate, int upper) {
+      if (estimate <= minimum) return minUnits;
+      if (estimate >= BigInt.from(upper)) return upper;
+      return estimate.toInt();
+    }
+
+    var units = requestedUnits ?? minUnits;
+    if (requestedUnits == null && !needsProbe) {
+      units = bounded(_unitsFor(totalZat, latest!, _leastFeeZat()), maxUnits);
+    }
+
+    final limit = maxQuotes + (needsProbe ? 1 : 0);
+    for (var attempt = 0; attempt < limit; attempt++) {
       final quote = await _quote(units);
       _latest = quote;
+      final leastFee = _leastFeeZat();
+      final estimate = _unitsFor(totalZat, quote, leastFee);
+
+      // The wallet can need different notes (and fees) at each size.
+      // Only the quote at the boundary can say what that boundary costs.
+      if (units == minUnits) {
+        final leastZat = quote.depositZat + _feesZat(quote, leastFee);
+        if (totalZat < leastZat) {
+          throw PrivateUsdZecOutOfRangeException(
+            tooLittle: true,
+            units: units,
+            zat: leastZat,
+            receives: BigInt.parse(quote.receives),
+          );
+        }
+        if (attempt == 0 && requestedUnits == null && estimate > minimum) {
+          units = bounded(estimate, maxUnits);
+          continue;
+        }
+      }
+      // A lower fee than the price probe's can put the largest swap in
+      // reach. Leave one request to refine if its own fee is higher.
+      if (requestedUnits == null &&
+          units < maxUnits &&
+          estimate >= maximum &&
+          attempt + 2 < limit) {
+        units = maxUnits;
+        continue;
+      }
       final payable = _payable(quote, units);
+      if (units == maxUnits &&
+          requestedUnits == null &&
+          !most &&
+          estimate > maximum) {
+        throw PrivateUsdZecOutOfRangeException(
+          tooLittle: false,
+          units: units,
+          zat: _zatFor(maxUnits + 1, quote, leastFee) - BigInt.one,
+          receives: payable.receives,
+        );
+      }
+
       if (payable.totalZat <= totalZat) return payable;
-      units = _sized(
-        _unitsFor(totalZat, quote, _leastFeeZat(), lessThan: units),
-        quote,
-      );
+      units = bounded(estimate, units - 1);
     }
     throw const PrivateUsdNoQuoteFitsException();
-  }
-
-  // What [totalZat] buys at the latest quote's price, or a probe's.
-  Future<int> _firstUnits(BigInt totalZat, {required bool most}) async {
-    final basis = await _basis();
-    return _sized(
-      _unitsFor(totalZat, basis, _leastFeeZat()),
-      basis,
-      most: most,
-    );
-  }
-
-  // The latest quote while it holds; otherwise one for the smallest swap.
-  Future<rust.ApiForwardQuote> _basis() async {
-    final latest = _latest;
-    if (latest != null && latest.expiresAt > _nowSeconds()) return latest;
-    return _latest = await _quote(minUnits);
-  }
-
-  // [units] as a swap size the maker quotes: with [most], more is the
-  // largest; otherwise a size outside them is refused, with what buys the
-  // edge at [basis]'s price, before any quote is asked for it.
-  int _sized(BigInt units, rust.ApiForwardQuote basis, {bool most = false}) {
-    if (units > BigInt.from(maxUnits)) {
-      if (most) return maxUnits;
-      throw PrivateUsdZecOutOfRangeException(
-        tooLittle: false,
-        units: maxUnits,
-        zat: _zatFor(maxUnits + 1, basis) - BigInt.one,
-        receives: _receives(maxUnits, basis),
-      );
-    }
-    if (units < BigInt.from(minUnits)) {
-      throw PrivateUsdZecOutOfRangeException(
-        tooLittle: true,
-        units: minUnits,
-        zat: _zatFor(minUnits, basis),
-        receives: _receives(minUnits, basis),
-      );
-    }
-    return units.toInt();
   }
 
   // What [basis]'s price buys with [totalZat], less [basis]'s fee or the
@@ -191,25 +201,23 @@ class PrivateUsdZecQuoteSearch {
   static BigInt _unitsFor(
     BigInt totalZat,
     rust.ApiForwardQuote basis,
-    BigInt leastFeeZat, {
-    int? lessThan,
-  }) {
+    BigInt leastFeeZat,
+  ) {
     if (basis.depositZat <= BigInt.zero) {
       throw const PrivateUsdNoQuoteFitsException();
     }
     final (amount, cost) = _priced(basis);
     var depositZat = totalZat - _feesZat(basis, leastFeeZat);
     if (depositZat < BigInt.zero) depositZat = BigInt.zero;
-    var priced = depositZat * (amount + cost) ~/ basis.depositZat - cost;
-    if (lessThan != null) {
-      final below = BigInt.from(lessThan) - BigInt.one;
-      if (below < priced) priced = below;
-    }
-    return priced;
+    return depositZat * (amount + cost) ~/ basis.depositZat - cost;
   }
 
   // The least total that [_unitsFor] prices at [units] or more.
-  BigInt _zatFor(int units, rust.ApiForwardQuote basis) {
+  static BigInt _zatFor(
+    int units,
+    rust.ApiForwardQuote basis,
+    BigInt leastFee,
+  ) {
     final (amount, cost) = _priced(basis);
     final depositZat =
         ((BigInt.from(units) + cost) * basis.depositZat +
@@ -217,15 +225,7 @@ class PrivateUsdZecQuoteSearch {
             cost -
             BigInt.one) ~/
         (amount + cost);
-    return depositZat + _feesZat(basis, _leastFeeZat());
-  }
-
-  // What a swap of [units] delivers, less the relayer's fee at [basis] and
-  // Railgun's, as Rust works out a quote's.
-  BigInt _receives(int units, rust.ApiForwardQuote basis) {
-    final paid = BigInt.from(units) - BigInt.parse(basis.relayerFee);
-    if (paid <= BigInt.zero) return BigInt.zero;
-    return paid - paid * BigInt.from(railgunFeeBps) ~/ BigInt.from(10000);
+    return depositZat + _feesZat(basis, leastFee);
   }
 
   // [basis]'s amount and the maker's network cost on top of it.
