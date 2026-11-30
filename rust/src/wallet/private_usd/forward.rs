@@ -467,10 +467,12 @@ where
     /// Quotes `units` of the token for a fresh index, which counts as spent
     /// from here on: a shared `z` would hand that swap to its maker. The
     /// offer stays in memory until accepted or expired; it is never
-    /// persisted.
+    /// persisted. `AmountOutOfRange`, with no index spent, for a size the
+    /// maker does not quote.
     pub(crate) async fn quote(&self, store: &mut SwapStore, units: u32) -> Result<Quoted> {
         let session = engine::session();
         self.pins.swap_contract()?;
+        self.pins.require_swap_size(u128::from(units))?;
         swap::require_none_under_way(store, self.account)?;
         swap::check_maker(&self.maker, self.pins, self.makers, false).await?;
         let contracts = [(self.chain, self.pins.maker)];

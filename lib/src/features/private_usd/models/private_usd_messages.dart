@@ -61,10 +61,10 @@ String? privateUsdErrorMessage(
   ApiPrivateUsdErrorCode code,
 ) => switch (code) {
   ApiPrivateUsdErrorCode.cancelled => null,
-  // A service serving another deployment reads as the relayer being
-  // unreachable.
-  ApiPrivateUsdErrorCode.relayerUnreachable ||
-  ApiPrivateUsdErrorCode.wrongDeployment => l10n.privateUsdConvertErrorRelayer,
+  ApiPrivateUsdErrorCode.relayerUnreachable =>
+    l10n.privateUsdConvertErrorRelayer,
+  ApiPrivateUsdErrorCode.wrongDeployment =>
+    l10n.privateUsdConvertErrorDeployment,
   ApiPrivateUsdErrorCode.relayerRefused =>
     l10n.privateUsdConvertErrorRelayerRefused,
   // At quote, Rust refuses a fee above the cap.
@@ -78,7 +78,10 @@ String? privateUsdErrorMessage(
   ApiPrivateUsdErrorCode.quoteExpired => l10n.privateUsdConvertQuoteRanOut,
   ApiPrivateUsdErrorCode.makerUnavailable => l10n.privateUsdConvertErrorMaker,
   ApiPrivateUsdErrorCode.makerBusy => l10n.privateUsdConvertErrorMakerBusy,
-  ApiPrivateUsdErrorCode.amountRefused =>
+  // The maker refused the amount, or Rust did before asking, as a size the
+  // maker does not quote; the convert flows name the sizes where they can.
+  ApiPrivateUsdErrorCode.amountRefused ||
+  ApiPrivateUsdErrorCode.amountOutOfRange =>
     l10n.privateUsdConvertErrorAmountRefused,
   ApiPrivateUsdErrorCode.storeUnreadable => l10n.privateUsdConvertErrorStore,
   ApiPrivateUsdErrorCode.routeBlocked => l10n.privateUsdRouteBlocked,
@@ -115,6 +118,10 @@ String privateUsdProblemMessage(
 ) => switch (code) {
   ApiPrivateUsdErrorCode.relayerUnreachable =>
     l10n.privateUsdConvertProblemRelayer,
+  // A service or node with another deployment's settings: no retry mends
+  // it, an update may.
+  ApiPrivateUsdErrorCode.wrongDeployment =>
+    l10n.privateUsdConvertErrorDeployment,
   ApiPrivateUsdErrorCode.relayerRefused =>
     l10n.privateUsdConvertProblemRelayerRefused,
   ApiPrivateUsdErrorCode.relayerFee => l10n.privateUsdConvertProblemRelayerFee,
@@ -185,8 +192,10 @@ String? privateUsdReverseQuoteMessage(
 ) => switch (code) {
   ApiPrivateUsdErrorCode.unavailable =>
     l10n.privateUsdReverseErrorFundingUnavailable,
-  // The fees took all of the total, or the maker refused what is left.
-  ApiPrivateUsdErrorCode.amountRefused =>
+  // What is left once the fees come off is a size the maker does not
+  // quote, or the maker refused it.
+  ApiPrivateUsdErrorCode.amountRefused ||
+  ApiPrivateUsdErrorCode.amountOutOfRange =>
     l10n.privateUsdReverseErrorAmountRefused,
   _ => privateUsdErrorMessage(l10n, code),
 };
@@ -234,6 +243,7 @@ String privateUsdReverseProblemMessage(
   ApiPrivateUsdErrorCode.relayerUnreachable =>
     l10n.privateUsdReverseProblemRelayer,
   ApiPrivateUsdErrorCode.relayerRefused ||
+  ApiPrivateUsdErrorCode.wrongDeployment ||
   ApiPrivateUsdErrorCode.relayerFee ||
   ApiPrivateUsdErrorCode.ethereumUnreachable ||
   ApiPrivateUsdErrorCode.chainLagging ||

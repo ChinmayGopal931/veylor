@@ -146,6 +146,9 @@ pub(crate) enum ErrorCode {
     /// answers date them: a reveal is refused, as on a lagging node, but the
     /// clock is what to fix.
     ClockOff,
+    /// A swap size the maker does not quote (the deployment's `swap_units`):
+    /// refused before a swap index is spent.
+    AmountOutOfRange,
 }
 
 #[derive(Clone, PartialEq, Eq)]

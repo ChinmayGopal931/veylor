@@ -80,6 +80,10 @@ pub enum ApiPrivateUsdErrorCode {
     /// This device's clock runs minutes ahead of the Ethereum node's: a step
     /// that reveals a share waits until the clock is right.
     ClockOff,
+    /// A swap size the maker does not quote (`ApiDeployment`'s swap units; a
+    /// conversion to ZEC's totals are `private_usd_reverse_range`'s): no
+    /// swap index was spent.
+    AmountOutOfRange,
 }
 
 /// A Private USD failure. Its Dart `toString()` is the message.
@@ -137,6 +141,7 @@ fn api_code(code: ErrorCode) -> ApiPrivateUsdErrorCode {
         ErrorCode::OpenFeeRefused => Api::OpenFeeRefused,
         ErrorCode::WalletSyncing => Api::WalletSyncing,
         ErrorCode::ClockOff => Api::ClockOff,
+        ErrorCode::AmountOutOfRange => Api::AmountOutOfRange,
     }
 }
 
@@ -174,6 +179,10 @@ pub struct ApiDeployment {
     /// The windows contract swaps settle on, `0x` lowercase; `None` where
     /// bridging is off.
     pub swap_contract: Option<String>,
+    /// The least and the most one swap may be, either way, in token base
+    /// units: the maker quotes no other size.
+    pub min_swap_units: u32,
+    pub max_swap_units: u32,
     pub explorer_tx_prefix: String,
     pub railscan_tx_prefix: String,
     pub zcash_confirmations: u32,
@@ -240,6 +249,8 @@ pub fn private_usd_deployment(network: String) -> Option<ApiDeployment> {
             .map(|host| (*host).to_owned())
             .collect(),
         swap_contract: pins.swaps.map(|swaps| hex0x(&swaps.address)),
+        min_swap_units: *pins.swap_units.start(),
+        max_swap_units: *pins.swap_units.end(),
         explorer_tx_prefix: pins.explorer_tx_prefix.into(),
         railscan_tx_prefix: pins.railscan_tx_prefix.into(),
         zcash_confirmations: pins.zcash_confirmations,
@@ -651,7 +662,8 @@ pub struct ApiForwardAdvance {
 
 /// Quotes `units` (token base units) for a fresh swap index, which counts as
 /// spent from here on. The offer stays in Rust until it expires or the
-/// wallet locks. `Busy` while a conversion is under way.
+/// wallet locks. `Busy` while a conversion is under way; `AmountOutOfRange`,
+/// with no index spent, for a size the maker does not quote.
 pub fn private_usd_forward_quote(
     db_path: String,
     network: String,
@@ -1044,8 +1056,9 @@ pub struct ApiReverseAdvance {
 /// index, which counts as spent from here on, and keeps the verified quote as
 /// a `QUOTED` draft, replacing any earlier draft. Price it next: the page's
 /// `reverseCost` with `cost_request`, then `private_usd_reverse_set_cost`.
-/// `Busy` while a conversion is under way; `AmountUnquotable` when the fees
-/// take it all.
+/// `Busy` while a conversion is under way; `AmountOutOfRange`, with no index
+/// spent, when what is left is a size the maker does not quote
+/// (`private_usd_reverse_range` says which totals are).
 pub fn private_usd_reverse_quote(
     db_path: String,
     network: String,
@@ -1101,6 +1114,35 @@ pub fn private_usd_reverse_cost_request(
             async |view, store| view.price(store, index).await,
         ))?;
         Ok(api_cost_request(&no_such_conversion(price)?))
+    })
+}
+
+/// The totals a conversion to ZEC may debit, token base units in whole
+/// cents.
+pub struct ApiReverseRange {
+    pub least_total: String,
+    pub most_total: String,
+}
+
+/// The least and the most a conversion to ZEC may debit now: the totals
+/// whose escrow, once Railgun's unshield fee (`unshield_basis_points`, as
+/// the page loads it) and the relayer's funding fee come off, is a swap size
+/// the maker quotes. No key, and no swap index is spent.
+pub fn private_usd_reverse_range(
+    network: String,
+    unshield_basis_points: u32,
+) -> Result<ApiReverseRange, ApiPrivateUsdError> {
+    catch(|| {
+        let network = swap_network(&network)?;
+        let (least, most) = block_on(reverse::quotable_debits(
+            &RoutedHttp::new(),
+            network,
+            unshield_basis_points,
+        ))?;
+        Ok(ApiReverseRange {
+            least_total: least.0.to_string(),
+            most_total: most.0.to_string(),
+        })
     })
 }
 

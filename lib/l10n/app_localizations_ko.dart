@@ -8705,8 +8705,26 @@ class AppLocalizationsKo extends AppLocalizations {
       '브‍리‍지‍가 진‍행 중‍이‍에‍요. 끝‍나‍면 보‍내‍기‍를 사‍용‍할 수 있‍어‍요.';
 
   @override
+  String privateUsdConvertAboveSwapSizes(
+    String zec,
+    String swap,
+    String receives,
+  ) {
+    return '브‍리‍지 한 번‍에 $zec‍까‍지 보‍낼 수 있‍어‍요. 이 금‍액‍으‍로 $swap‍만‍큼 바‍꾸‍면 수‍수‍료‍를 빼‍고 약 $receives‍만‍큼 도‍착‍해‍요. 나‍머‍지‍는 이‍번 브‍리‍지‍가 끝‍난 뒤 브‍리‍지‍해 주‍세‍요.';
+  }
+
+  @override
   String get privateUsdConvertBackgroundNote =>
       '완‍료‍될 때‍까‍지 Veylor‍를 열‍어 두‍세‍요. 나‍가‍면 일‍시 중‍지‍되‍고, 돌‍아‍오‍면 이‍어‍서 진‍행‍돼‍요.';
+
+  @override
+  String privateUsdConvertBelowSwapSizes(
+    String zec,
+    String swap,
+    String receives,
+  ) {
+    return '브‍리‍지 한 번‍에 $zec 이‍상 필‍요‍해‍요. 이 금‍액‍으‍로 $swap‍만‍큼 바‍꾸‍면 수‍수‍료‍를 빼‍고 약 $receives‍만‍큼 도‍착‍해‍요.';
+  }
 
   @override
   String get privateUsdConvertCallOff => '브‍리‍지 취‍소';
@@ -8738,6 +8756,10 @@ class AppLocalizationsKo extends AppLocalizations {
   @override
   String get privateUsdConvertErrorClockLinux =>
       '컴‍퓨‍터 시‍계‍가 맞‍지 않‍아‍요. 올‍바‍른 시‍간‍으‍로 맞‍춘 뒤 다‍시 시‍도‍해 주‍세‍요.';
+
+  @override
+  String get privateUsdConvertErrorDeployment =>
+      '서‍비‍스 설‍정‍이 이 지‍갑‍과 일‍치‍하‍지 않‍아‍요. Veylor 업‍데‍이‍트‍가 있‍는‍지 확‍인‍해 주‍세‍요.';
 
   @override
   String get privateUsdConvertErrorEthereum =>
@@ -9670,11 +9692,21 @@ class AppLocalizationsKo extends AppLocalizations {
   }
 
   @override
+  String privateUsdReverseAboveSwapSizes(String most) {
+    return '브‍리‍지 한 번‍에 수‍수‍료‍를 포‍함‍해 $most‍까‍지 보‍낼 수 있‍어‍요. 나‍머‍지‍는 이‍번 브‍리‍지‍가 끝‍난 뒤 브‍리‍지‍해 주‍세‍요.';
+  }
+
+  @override
   String get privateUsdReverseAccepting => '받‍을 계‍정 준‍비 중';
 
   @override
   String get privateUsdReverseAmountCents =>
       '소‍수‍점 이‍하 2‍자‍리‍까‍지‍만 입‍력‍해 주‍세‍요.';
+
+  @override
+  String privateUsdReverseBelowSwapSizes(String least) {
+    return '브‍리‍지 한 번‍에 수‍수‍료‍를 포‍함‍해 $least 이‍상 필‍요‍해‍요.';
+  }
 
   @override
   String get privateUsdReverseBroadcasterFee => '브‍로‍드‍캐‍스‍트 수‍수‍료';

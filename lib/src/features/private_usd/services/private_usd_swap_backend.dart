@@ -198,6 +198,12 @@ abstract interface class PrivateUsdSwapBackend {
     required int index,
   });
 
+  /// The least and the most a conversion to ZEC may debit now (whole cents)
+  /// at Railgun's unshield fee [unshieldBasisPoints]: the totals whose
+  /// escrow, once both fees come off, is a swap size the maker quotes. No
+  /// key, and no swap index is spent.
+  Future<rust.ApiReverseRange> reverseRange({required int unshieldBasisPoints});
+
   /// Keeps the page's price for swap [index]. No key.
   Future<rust.ApiReverseRecord> reverseSetCost(
     String accountUuid, {
@@ -487,6 +493,14 @@ class RustPrivateUsdSwapBackend implements PrivateUsdSwapBackend {
       index: index,
     );
   }
+
+  @override
+  Future<rust.ApiReverseRange> reverseRange({
+    required int unshieldBasisPoints,
+  }) => rust.privateUsdReverseRange(
+    network: _context().network,
+    unshieldBasisPoints: unshieldBasisPoints,
+  );
 
   @override
   Future<rust.ApiReverseRecord> reverseSetCost(

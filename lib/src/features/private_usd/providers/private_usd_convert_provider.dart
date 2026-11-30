@@ -12,6 +12,7 @@ import '../../../providers/network_upgrade_window_provider.dart';
 import '../../../providers/sync_provider.dart';
 import '../../../rust/api/private_usd.dart' as rust;
 import '../../migration/providers/ironwood_migration_announcement_provider.dart';
+import '../models/private_usd_balances.dart';
 import '../models/private_usd_desktop_wording.dart';
 import '../models/private_usd_messages.dart';
 import '../models/private_usd_record_key.dart';
@@ -573,9 +574,12 @@ class PrivateUsdConvertNotifier
     _asksFee = false;
     _afterSync = null;
     _feeQuoteReplaced = false;
+    final deployment = ref.read(privateUsdCurrentDeploymentProvider);
     _search = PrivateUsdZecQuoteSearch(
       (units) =>
           ref.read(privateUsdEngineProvider).quote(this.account!, units: units),
+      minUnits: deployment?.minSwapUnits ?? 0,
+      maxUnits: deployment?.maxSwapUnits ?? 0,
       nowSeconds: () => clock().millisecondsSinceEpoch ~/ 1000,
       leastFeeZat: () => ref.read(privateUsdLeastFeeZatProvider),
     );
@@ -630,7 +634,7 @@ class PrivateUsdConvertNotifier
   }
 
   /// "Use it all": the whole balance shows at once; its quote then brings
-  /// it to what that pays for.
+  /// it to what that pays for, or to the largest swap where it buys more.
   void onMax() {
     if (!state.canMax) return;
     final spendable = state.holdings.spendable!;
@@ -643,7 +647,10 @@ class PrivateUsdConvertNotifier
       clearQuoteError: true,
     );
     if (!_mayQuote(onMax)) return;
-    _requestQuote(() => _search.quote(spendable), fillsAmount: true);
+    _requestQuote(
+      () => _search.quote(spendable, most: true),
+      fillsAmount: true,
+    );
   }
 
   /// "Refresh quote" on the review, once the quote ran out: the same size
@@ -905,6 +912,7 @@ class PrivateUsdConvertNotifier
     final PrivateUsdText? message = switch (error) {
       PrivateUsdNoQuoteFitsException() =>
         (l10n) => l10n.privateUsdConvertZecNoQuote,
+      PrivateUsdZecOutOfRangeException() => _outOfRangeText(error),
       rust.ApiPrivateUsdError(:final code) => privateUsdErrorText(code),
       PrivateUsdPause() => null,
       _ => (l10n) => l10n.privateUsdConvertErrorGeneric,
@@ -914,6 +922,21 @@ class PrivateUsdConvertNotifier
       quoteError: message,
       clearQuoteError: message == null,
     );
+  }
+
+  // The ZEC to enter instead, with the swap at that edge and what it
+  // delivers.
+  static PrivateUsdText _outOfRangeText(
+    PrivateUsdZecOutOfRangeException range,
+  ) {
+    final zec = ZecAmount.fromZatoshi(
+      range.zat,
+    ).pretty(denomStyle: ZecDenomStyle.upper).toString();
+    final swap = formatPrivateUsd(BigInt.from(range.units));
+    final receives = formatPrivateUsd(range.receives);
+    return range.tooLittle
+        ? (l10n) => l10n.privateUsdConvertBelowSwapSizes(zec, swap, receives)
+        : (l10n) => l10n.privateUsdConvertAboveSwapSizes(zec, swap, receives);
   }
 }
 

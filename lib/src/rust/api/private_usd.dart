@@ -143,7 +143,8 @@ Future<void> privateUsdDeleteAccount({
 
 /// Quotes `units` (token base units) for a fresh swap index, which counts as
 /// spent from here on. The offer stays in Rust until it expires or the
-/// wallet locks. `Busy` while a conversion is under way.
+/// wallet locks. `Busy` while a conversion is under way; `AmountOutOfRange`,
+/// with no index spent, for a size the maker does not quote.
 Future<ApiForwardQuote> privateUsdForwardQuote({
   required String dbPath,
   required String network,
@@ -314,8 +315,9 @@ Future<List<ApiForwardRecord>> privateUsdForwardRecords({
 /// index, which counts as spent from here on, and keeps the verified quote as
 /// a `QUOTED` draft, replacing any earlier draft. Price it next: the page's
 /// `reverseCost` with `cost_request`, then `private_usd_reverse_set_cost`.
-/// `Busy` while a conversion is under way; `AmountUnquotable` when the fees
-/// take it all.
+/// `Busy` while a conversion is under way; `AmountOutOfRange`, with no index
+/// spent, when what is left is a size the maker does not quote
+/// (`private_usd_reverse_range` says which totals are).
 Future<ApiReverseQuote> privateUsdReverseQuote({
   required String dbPath,
   required String network,
@@ -350,6 +352,18 @@ Future<ApiReverseCostRequest> privateUsdReverseCostRequest({
   accountUuid: accountUuid,
   storeDir: storeDir,
   index: index,
+);
+
+/// The least and the most a conversion to ZEC may debit now: the totals
+/// whose escrow, once Railgun's unshield fee (`unshield_basis_points`, as
+/// the page loads it) and the relayer's funding fee come off, is a swap size
+/// the maker quotes. No key, and no swap index is spent.
+Future<ApiReverseRange> privateUsdReverseRange({
+  required String network,
+  required int unshieldBasisPoints,
+}) => RustLib.instance.api.crateApiPrivateUsdPrivateUsdReverseRange(
+  network: network,
+  unshieldBasisPoints: unshieldBasisPoints,
 );
 
 /// Keeps the page's `reverseCost` answer as the reviewed cost (`debit =
@@ -876,6 +890,11 @@ class ApiDeployment {
   /// The windows contract swaps settle on, `0x` lowercase; `None` where
   /// bridging is off.
   final String? swapContract;
+
+  /// The least and the most one swap may be, either way, in token base
+  /// units: the maker quotes no other size.
+  final int minSwapUnits;
+  final int maxSwapUnits;
   final String explorerTxPrefix;
   final String railscanTxPrefix;
   final int zcashConfirmations;
@@ -912,6 +931,8 @@ class ApiDeployment {
     required this.allowedHosts,
     required this.rpcHosts,
     this.swapContract,
+    required this.minSwapUnits,
+    required this.maxSwapUnits,
     required this.explorerTxPrefix,
     required this.railscanTxPrefix,
     required this.zcashConfirmations,
@@ -938,6 +959,8 @@ class ApiDeployment {
       allowedHosts.hashCode ^
       rpcHosts.hashCode ^
       swapContract.hashCode ^
+      minSwapUnits.hashCode ^
+      maxSwapUnits.hashCode ^
       explorerTxPrefix.hashCode ^
       railscanTxPrefix.hashCode ^
       zcashConfirmations.hashCode ^
@@ -966,6 +989,8 @@ class ApiDeployment {
           allowedHosts == other.allowedHosts &&
           rpcHosts == other.rpcHosts &&
           swapContract == other.swapContract &&
+          minSwapUnits == other.minSwapUnits &&
+          maxSwapUnits == other.maxSwapUnits &&
           explorerTxPrefix == other.explorerTxPrefix &&
           railscanTxPrefix == other.railscanTxPrefix &&
           zcashConfirmations == other.zcashConfirmations &&
@@ -1862,6 +1887,11 @@ enum ApiPrivateUsdErrorCode {
   /// This device's clock runs minutes ahead of the Ethereum node's: a step
   /// that reveals a share waits until the clock is right.
   clockOff,
+
+  /// A swap size the maker does not quote (`ApiDeployment`'s swap units; a
+  /// conversion to ZEC's totals are `private_usd_reverse_range`'s): no
+  /// swap index was spent.
+  amountOutOfRange,
 }
 
 /// A proved send or withdrawal, as Dart hands it to Rust to keep before it is
@@ -2144,6 +2174,26 @@ class ApiReverseQuote {
           runtimeType == other.runtimeType &&
           record == other.record &&
           costRequest == other.costRequest;
+}
+
+/// The totals a conversion to ZEC may debit, token base units in whole
+/// cents.
+class ApiReverseRange {
+  final String leastTotal;
+  final String mostTotal;
+
+  const ApiReverseRange({required this.leastTotal, required this.mostTotal});
+
+  @override
+  int get hashCode => leastTotal.hashCode ^ mostTotal.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is ApiReverseRange &&
+          runtimeType == other.runtimeType &&
+          leastTotal == other.leastTotal &&
+          mostTotal == other.mostTotal;
 }
 
 /// A flat view of a reverse record; the record itself stays in Rust.

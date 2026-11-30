@@ -51,7 +51,8 @@ Rounds:
                          payment pays nothing; that conversion, cancelled, ends
                          CANCELLED; a new one is paid, its settlement authorized,
                          and it reaches COMPLETE
-  --m6-usd AMOUNT        private USD to convert, whole cents (default 2)
+  --m6-usd AMOUNT        private USD to convert, whole cents (default 6, inside
+                         the maker's 5 to 50 once the fees come off)
   --m6-fee-margin USDC   private USD kept above the amount for fees
                          (default 2.5)
   --m6-complete-only     skip the lock and cancel checks and run one
@@ -115,7 +116,7 @@ export CARGOKIT_SKIP_EMULATOR_ABIS=true
 OUT="${TMPDIR:-/tmp}/pusd-device-round-$(date +%Y%m%d-%H%M%S)"
 RELEASE_APK=""
 RUN_TEST=1 RUN_RELEASE=1 RUN_RESTORE=1 KEEP_PAGE=0 TOR_FIRST_SYNC=true
-M5=0 M5_ZEC=0.01 M6=0 M6_USD=2 M6_REFUND=false M6_COMPLETE_ONLY=false M6_FEE_MARGIN=2.5 M7=0 M7_USD=1 M7_TO="" M7_SKIP_SEND=false M7_SKIP_WITHDRAW=false
+M5=0 M5_ZEC=0.01 M6=0 M6_USD=6 M6_REFUND=false M6_COMPLETE_ONLY=false M6_FEE_MARGIN=2.5 M7=0 M7_USD=1 M7_TO="" M7_SKIP_SEND=false M7_SKIP_WITHDRAW=false
 M8_ROUTE=0 M8_PHASES=forward,reverse,send KEYED_RPC=""
 DEPOSITS=0 DEPOSITS_USD=3 DEPOSITS_TWICE=false
 while [[ $# -gt 0 ]]; do

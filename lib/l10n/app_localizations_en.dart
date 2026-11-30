@@ -8832,8 +8832,26 @@ class AppLocalizationsEn extends AppLocalizations {
       'A bridge is in progress. Sending will be available when it finishes.';
 
   @override
+  String privateUsdConvertAboveSwapSizes(
+    String zec,
+    String swap,
+    String receives,
+  ) {
+    return 'The most one bridge takes is $zec. It buys $swap, and about $receives arrives after the fees. Bridge the rest after this one.';
+  }
+
+  @override
   String get privateUsdConvertBackgroundNote =>
       'Keep Veylor open until this finishes. If you leave, it pauses and picks up when you\'re back.';
+
+  @override
+  String privateUsdConvertBelowSwapSizes(
+    String zec,
+    String swap,
+    String receives,
+  ) {
+    return 'The least one bridge takes is $zec. It buys $swap, and about $receives arrives after the fees.';
+  }
 
   @override
   String get privateUsdConvertCallOff => 'Call it off';
@@ -8865,6 +8883,10 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get privateUsdConvertErrorClockLinux =>
       'Your computer\'s clock is off. Set it to the right time, then try again.';
+
+  @override
+  String get privateUsdConvertErrorDeployment =>
+      'The service settings don\'t match this wallet. Check for a Veylor update.';
 
   @override
   String get privateUsdConvertErrorEthereum =>
@@ -9822,10 +9844,20 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
+  String privateUsdReverseAboveSwapSizes(String most) {
+    return 'The most one bridge takes is $most, fees included. Bridge the rest after this one.';
+  }
+
+  @override
   String get privateUsdReverseAccepting => 'Preparing your receiving account';
 
   @override
   String get privateUsdReverseAmountCents => 'Use at most 2 decimal places.';
+
+  @override
+  String privateUsdReverseBelowSwapSizes(String least) {
+    return 'The least one bridge takes is $least, fees included.';
+  }
 
   @override
   String get privateUsdReverseBroadcasterFee => 'Broadcast fee';

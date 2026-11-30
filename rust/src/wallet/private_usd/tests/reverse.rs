@@ -977,6 +977,75 @@ async fn a_total_pays_the_escrow_and_both_fees() {
         .quote(&mut h.store(), 250_000, UNSHIELD_BPS as u32)
         .await
         .unwrap_err();
-    assert_eq!(error.code, ErrorCode::AmountUnquotable);
+    assert_eq!(error.code, ErrorCode::AmountOutOfRange);
     assert!(!h.paths().iter().any(|path| path == "/v1/reverse/quote"));
+}
+
+/// The debit range is the totals whose escrow the maker quotes: the least
+/// funds its smallest swap and a cent less does not, the most funds its
+/// largest and a cent more is above it. Mainnet's fees put 5 to 50 USDC at
+/// $5.52 to $50.63.
+#[test]
+fn the_debit_range_is_the_totals_whose_escrow_the_maker_quotes() {
+    let sizes = 5_000_000..=50_000_000;
+    let (least, most) = reverse::debit_range(&sizes, 25, 500_000).unwrap();
+    assert_eq!((least.0, most.0), (5_520_000, 50_630_000));
+    let escrow =
+        |total, bps, fee| reverse::escrow_for(total, bps, fee).map_or(0, |escrow| escrow.0);
+    for (bps, fee) in [(0, 0), (25, FUNDING_FEE), (25, 2_000_000), (100, 1_234_567)] {
+        let (least, most) = reverse::debit_range(&sizes, bps, fee).unwrap();
+        assert!(escrow(least.0, bps, fee) >= 5_000_000, "{bps} {fee}");
+        assert!(
+            escrow(least.0 - 10_000, bps, fee) < 5_000_000,
+            "{bps} {fee}"
+        );
+        assert!(escrow(most.0, bps, fee) <= 50_000_000, "{bps} {fee}");
+        assert!(
+            escrow(most.0 + 10_000, bps, fee) > 50_000_000,
+            "{bps} {fee}"
+        );
+    }
+    // An escrow is whole cents: no total funds a swap of less than one.
+    let error = reverse::debit_range(&(1..=9_999), 25, 500_000).unwrap_err();
+    assert_eq!(error.code, ErrorCode::AmountOutOfRange);
+}
+
+/// The range Dart shows is worked out at the pinned relayer's funding fee
+/// now.
+#[tokio::test]
+async fn the_quotable_debits_follow_the_relayers_funding_fee() {
+    let h = Harness::new();
+    h.world.set().funding_fee = Some(500_000);
+    let (least, most) = reverse::quotable_debits(h.services(), NETWORK, 25)
+        .await
+        .unwrap();
+    assert_eq!((least.0, most.0), (5_520_000, 50_630_000));
+}
+
+/// A total whose escrow is a size the maker does not quote is refused before
+/// the maker is asked or a swap index spent; the totals at the edges of the
+/// debit range are quoted.
+#[tokio::test]
+async fn a_total_outside_the_swap_sizes_spends_no_index() {
+    let bps = UNSHIELD_BPS as u32;
+    let (least, most) =
+        reverse::debit_range(&pins().swap_units, UNSHIELD_BPS, FUNDING_FEE).unwrap();
+    let h = Harness::new();
+    for total in [least.0 - 10_000, most.0 + 10_000] {
+        let error = h
+            .reverse()
+            .quote(&mut h.store(), u32::try_from(total).unwrap(), bps)
+            .await
+            .unwrap_err();
+        assert_eq!(error.code, ErrorCode::AmountOutOfRange, "{total}");
+    }
+    assert!(!h.paths().iter().any(|path| path == "/v1/reverse/quote"));
+    for (index, total) in [least, most].into_iter().enumerate() {
+        let quoted = h
+            .reverse()
+            .quote(&mut h.store(), u32::try_from(total.0).unwrap(), bps)
+            .await
+            .unwrap();
+        assert_eq!(quoted.record.index, u32::try_from(index).unwrap());
+    }
 }

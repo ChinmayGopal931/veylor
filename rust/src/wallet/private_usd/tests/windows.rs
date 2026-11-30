@@ -141,16 +141,16 @@ fn the_windows_contracts_reads() {
     );
 
     // Each network pins the windows contract zecSwap deployed there:
-    // testnet's at block 11958709, mainnet's at block 26250774.
+    // testnet's at block 12238947, mainnet's at block 26524395.
     for (network, address, windows) in [
         (
             PrivateUsdNetwork::Testnet,
-            "0x459b0a69e0f736666b66a3ffe0fc17c11f05980d",
+            "0x62ce626c5a30528b8ee33145d491785082a6cf8a",
             (1_800, 3_600),
         ),
         (
             PrivateUsdNetwork::Mainnet,
-            "0xeb3a00bcb6c9ff626fe57a5dbbdcf01730e7898f",
+            "0x5c02d1b77993ff53d65fe55e181957f2f9aa2a55",
             (3_600, 86_400),
         ),
     ] {

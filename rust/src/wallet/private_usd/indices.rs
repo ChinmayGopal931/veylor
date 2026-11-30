@@ -80,11 +80,13 @@ mod tests {
     const ACCOUNT: &str = "550e8400-e29b-41d4-a716-446655440000";
 
     /// A node on the pinned windows contract, on which the forward swaps of
-    /// indices `used` exist, and those of `retired` on the lock contract
-    /// before it; `min_window` is what the contract answers `MIN_WINDOW()`.
-    /// It answers Multicall3's `aggregate3`, the one read an index takes.
+    /// indices `used` exist, those of `locked` on the lock contract and
+    /// those of `retired` on the windows contract before the pinned one;
+    /// `min_window` is what the contract answers `MIN_WINDOW()`. It answers
+    /// Multicall3's `aggregate3`, the one read an index takes.
     fn node(
         used: HashSet<String>,
+        locked: HashSet<String>,
         retired: HashSet<String>,
         min_window: u64,
     ) -> ScriptedTransport<
@@ -92,7 +94,8 @@ mod tests {
     > {
         let pins = deployment::deployment(PrivateUsdNetwork::Testnet);
         let late_window = pins.swap_contract().unwrap().late_window;
-        let lock_contract = pins.retired_contracts[0];
+        let (lock_contract, retired_contract) =
+            (pins.retired_contracts[0], pins.retired_contracts[1]);
         // One call's answer; `None` where it reverts.
         let answer = move |call: &Call| {
             let (selector, id) = call.data.split_at(4);
@@ -103,12 +106,17 @@ mod tests {
                 // lock contract's records are six words.
                 "0x3da0e66e" if call.to == lock_contract => {
                     answer = vec![0u8; 192];
-                    if retired.contains(&id) {
+                    if locked.contains(&id) {
                         answer[63] = 1;
                     }
                 }
                 "0x3da0e66e" => {
                     answer = vec![0u8; 128];
+                    let used = if call.to == retired_contract {
+                        &retired
+                    } else {
+                        &used
+                    };
                     if used.contains(&id) {
                         answer[63] = 1;
                     }
@@ -150,7 +158,12 @@ mod tests {
         let mut store = SwapStore::open(dir.path()).unwrap();
 
         // Indices 0 to 2 are in use on chain: 3 is taken, 0 to 2 stay spent.
-        let first_three = node((0..3).map(id_of).collect(), HashSet::new(), pinned_min);
+        let first_three = node(
+            (0..3).map(id_of).collect(),
+            HashSet::new(),
+            HashSet::new(),
+            pinned_min,
+        );
         let chain = EvmRpc::new(&first_three, pins, "").unwrap();
         let contracts = [(&chain, pins.maker)];
         assert_eq!(
@@ -161,7 +174,12 @@ mod tests {
         );
 
         // Sixteen in a row in use: refused, and all sixteen stay spent.
-        let all = node((4..40).map(id_of).collect(), HashSet::new(), pinned_min);
+        let all = node(
+            (4..40).map(id_of).collect(),
+            HashSet::new(),
+            HashSet::new(),
+            pinned_min,
+        );
         let chain = EvmRpc::new(&all, pins, "").unwrap();
         let contracts = [(&chain, pins.maker)];
         let error = take_index(&mut store, &contracts, &keys, ACCOUNT)
@@ -173,19 +191,25 @@ mod tests {
             4 + MAX_SKIPPED
         );
 
-        // An index the retired lock contract shows in use is skipped too,
-        // in a store that lost its counter.
-        let dir = tempfile::tempdir().unwrap();
-        let mut store = SwapStore::open(dir.path()).unwrap();
-        let retired = node(HashSet::new(), (0..2).map(id_of).collect(), pinned_min);
-        let chain = EvmRpc::new(&retired, pins, "").unwrap();
-        let contracts = [(&chain, pins.maker)];
-        assert_eq!(
-            take_index(&mut store, &contracts, &keys, ACCOUNT)
-                .await
-                .unwrap(),
-            2
-        );
+        // An index a retired contract shows in use is skipped too, in a
+        // store that lost its counter: the lock contract's record is six
+        // words, the windows contract's before the pinned one four.
+        for (locked, retired) in [
+            ((0..2).map(id_of).collect(), HashSet::new()),
+            (HashSet::new(), (0..2).map(id_of).collect()),
+        ] {
+            let dir = tempfile::tempdir().unwrap();
+            let mut store = SwapStore::open(dir.path()).unwrap();
+            let before = node(HashSet::new(), locked, retired, pinned_min);
+            let chain = EvmRpc::new(&before, pins, "").unwrap();
+            let contracts = [(&chain, pins.maker)];
+            assert_eq!(
+                take_index(&mut store, &contracts, &keys, ACCOUNT)
+                    .await
+                    .unwrap(),
+                2
+            );
+        }
     }
 
     /// An index is one read at one block: the first also holds the contract
@@ -200,6 +224,7 @@ mod tests {
         let first_two = node(
             (0..2).map(id_of).collect(),
             HashSet::new(),
+            HashSet::new(),
             pins.swap_contract().unwrap().min_window,
         );
         let chain = EvmRpc::new(&first_two, pins, "").unwrap();
@@ -212,11 +237,11 @@ mod tests {
         );
 
         // Indices 0, 1 and 2: three reads. The windows (3 calls) ride on the
-        // first; each read asks the pinned and the retired contract for the
-        // swap and the share's key.
+        // first; each read asks the pinned contract and both retired ones for
+        // the swap and the share's key.
         let sent = first_two.sent.borrow();
         let sizes: Vec<usize> = sent.iter().map(|request| batch(request).len()).collect();
-        assert_eq!(sizes, [3 + 2 + 2, 2 + 2, 2 + 2]);
+        assert_eq!(sizes, [3 + 3 * 2, 3 * 2, 3 * 2]);
         assert!(sent
             .iter()
             .flat_map(batch)
@@ -231,7 +256,7 @@ mod tests {
         let keys = SwapKeyContext::for_tests(&[7; 64], PrivateUsdNetwork::Testnet, 0);
         let dir = tempfile::tempdir().unwrap();
         let mut store = SwapStore::open(dir.path()).unwrap();
-        let other = node(HashSet::new(), HashSet::new(), 3_600);
+        let other = node(HashSet::new(), HashSet::new(), HashSet::new(), 3_600);
         let chain = EvmRpc::new(&other, pins, "").unwrap();
         let contracts = [(&chain, pins.maker)];
 

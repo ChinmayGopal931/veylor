@@ -793,9 +793,7 @@ class PrivateUsdEngine {
   static rust.ApiPrivateUsdErrorCode _problemOf(
     rust.ApiPrivateUsdErrorCode code,
   ) => switch (code) {
-    // A service that serves another deployment is as good as unreachable.
-    rust.ApiPrivateUsdErrorCode.wrongDeployment =>
-      rust.ApiPrivateUsdErrorCode.relayerUnreachable,
+    rust.ApiPrivateUsdErrorCode.wrongDeployment ||
     rust.ApiPrivateUsdErrorCode.mismatch ||
     rust.ApiPrivateUsdErrorCode.zcashWallet ||
     rust.ApiPrivateUsdErrorCode.storeUnreadable ||
@@ -1101,6 +1099,17 @@ class PrivateUsdEngine {
       return Future.error(const PrivateUsdEngineUnavailableException());
     }
     return _backend.reverseCostRequest(accountUuid, index: index);
+  }
+
+  /// The least and the most a conversion to ZEC may debit now, at Railgun's
+  /// unshield fee [unshieldBasisPoints]: a read, off the queue.
+  Future<rust.ApiReverseRange> reverseRange({
+    required int unshieldBasisPoints,
+  }) {
+    if (_disposed || _quiesceDepth > 0) {
+      return Future.error(const PrivateUsdEngineUnavailableException());
+    }
+    return _backend.reverseRange(unshieldBasisPoints: unshieldBasisPoints);
   }
 
   /// Keeps the page's price for [index].

@@ -183,7 +183,7 @@ const _m6FeeMargin = String.fromEnvironment(
 );
 const _m6Usd = String.fromEnvironment(
   'VIZOR_PUSD_DEVICE_M6_USD',
-  defaultValue: '2',
+  defaultValue: '6',
 );
 const _m6Refund = bool.fromEnvironment('VIZOR_PUSD_DEVICE_M6_REFUND');
 // '', 'start' or 'resume': the M7 round (private send and withdraw).

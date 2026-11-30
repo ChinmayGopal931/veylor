@@ -11311,9 +11311,39 @@
   "@privateUsdConversionPending": {
     "description": "Note on the Shielded USD screen when a bridge is in progress, so Send and Withdraw must wait."
   },
+  "privateUsdConvertAboveSwapSizes": "The most one bridge takes is {zec}. It buys {swap}, and about {receives} arrives after the fees. Bridge the rest after this one.",
+  "@privateUsdConvertAboveSwapSizes": {
+    "description": "Error under the ZEC amount on the bridge screen when the amount buys more than the market maker's largest swap; {zec} is the most ZEC to enter, with its unit, such as 0.04123 ZEC; {swap} is the largest swap in US dollars, such as $50.00; {receives} is about what that swap delivers to the shielded USD balance after the relayer's and Railgun's fees, such as $49.37. Only one bridge runs at a time.",
+    "placeholders": {
+      "zec": {
+        "type": "String"
+      },
+      "swap": {
+        "type": "String"
+      },
+      "receives": {
+        "type": "String"
+      }
+    }
+  },
   "privateUsdConvertBackgroundNote": "Keep Veylor open until this finishes. If you leave, it pauses and picks up when you're back.",
   "@privateUsdConvertBackgroundNote": {
     "description": "Note on the bridge review screen: Veylor must stay open until the bridge finishes; leaving pauses it and it resumes when the user comes back."
+  },
+  "privateUsdConvertBelowSwapSizes": "The least one bridge takes is {zec}. It buys {swap}, and about {receives} arrives after the fees.",
+  "@privateUsdConvertBelowSwapSizes": {
+    "description": "Error under the ZEC amount on the bridge screen when the amount buys less than the market maker's smallest swap; {zec} is the least ZEC to enter, with its unit, such as 0.00415 ZEC; {swap} is the smallest swap in US dollars, such as $5.00; {receives} is about what that swap delivers to the shielded USD balance after the relayer's and Railgun's fees, such as $4.48.",
+    "placeholders": {
+      "zec": {
+        "type": "String"
+      },
+      "swap": {
+        "type": "String"
+      },
+      "receives": {
+        "type": "String"
+      }
+    }
   },
   "privateUsdConvertCallOff": "Call it off",
   "@privateUsdConvertCallOff": {
@@ -11346,6 +11376,10 @@
   "privateUsdConvertErrorClockLinux": "Your computer's clock is off. Set it to the right time, then try again.",
   "@privateUsdConvertErrorClockLinux": {
     "description": "In the Linux and Windows apps: the error on the bridge screens when a step was refused because the computer's clock runs minutes ahead of Ethereum's; nothing was sent."
+  },
+  "privateUsdConvertErrorDeployment": "The service settings don't match this wallet. Check for a Veylor update.",
+  "@privateUsdConvertErrorDeployment": {
+    "description": "Shown when a service or Ethereum node answers with settings that differ from the deployment pinned in this version of Veylor."
   },
   "privateUsdConvertErrorEthereum": "Veylor can't reach Ethereum right now. Try again in a moment.",
   "@privateUsdConvertErrorEthereum": {
@@ -12578,6 +12612,15 @@
       }
     }
   },
+  "privateUsdReverseAboveSwapSizes": "The most one bridge takes is {most}, fees included. Bridge the rest after this one.",
+  "@privateUsdReverseAboveSwapSizes": {
+    "description": "Error under the amount field on the shielded-USD-to-ZEC bridge screen when the amount is more than one bridge takes; {most} is the most to enter, fees included, in US dollars, such as $50.63. Only one bridge runs at a time.",
+    "placeholders": {
+      "most": {
+        "type": "String"
+      }
+    }
+  },
   "privateUsdReverseAccepting": "Preparing your receiving account",
   "@privateUsdReverseAccepting": {
     "description": "First step of the shielded-USD-to-ZEC progress timeline, and its banner detail: Veylor is setting up the account that will receive the ZEC."
@@ -12585,6 +12628,15 @@
   "privateUsdReverseAmountCents": "Use at most 2 decimal places.",
   "@privateUsdReverseAmountCents": {
     "description": "Error under the amount field on the shielded-USD-to-ZEC bridge screen: the dollar amount may have at most 2 decimal places (whole cents)."
+  },
+  "privateUsdReverseBelowSwapSizes": "The least one bridge takes is {least}, fees included.",
+  "@privateUsdReverseBelowSwapSizes": {
+    "description": "Error under the amount field on the shielded-USD-to-ZEC bridge screen when the amount is less than one bridge takes; {least} is the least to enter, fees included, in US dollars, such as $5.52.",
+    "placeholders": {
+      "least": {
+        "type": "String"
+      }
+    }
   },
   "privateUsdReverseBroadcasterFee": "Broadcast fee",
   "@privateUsdReverseBroadcasterFee": {

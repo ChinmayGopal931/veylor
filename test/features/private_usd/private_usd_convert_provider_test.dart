@@ -58,13 +58,18 @@ void main() {
     PrivateUsdZecHoldings holdings = const PrivateUsdZecHoldings(
       spendable: null,
     ),
+    bool pageStarts = false,
+    int reverseAvailable = 10000000,
   }) async {
     asked = [];
+    _reverseAvailable = BigInt.from(reverseAvailable);
     nextFee = feeZat;
     quoteGate = null;
     allowed = true;
     upgradeWindow = NetworkUpgradeWindowState.none;
-    reversePage = _UnavailableReversePage();
+    reversePage = pageStarts
+        ? _StartedReversePage()
+        : _UnavailableReversePage();
     relayerClaims = MemoryRelayerClaimsStore();
     DateTime now() => tester.binding.clock.now();
     backend = FakePrivateUsdBackend(records: {account: []})
@@ -94,7 +99,7 @@ void main() {
         accountProvider.overrideWith(_OneAccount.new),
         networkUpgradeWindowProvider.overrideWith((_) => upgradeWindow),
         privateUsdEngineProvider.overrideWithValue(engine),
-        privateUsdCurrentDeploymentProvider.overrideWithValue(null),
+        privateUsdCurrentDeploymentProvider.overrideWithValue(_sepolia),
         privateUsdReversePageProvider.overrideWithValue(reversePage),
         privateUsdRelayerClaimsStoreProvider.overrideWithValue(relayerClaims),
         privateUsdSwapBackendProvider.overrideWithValue(backend),
@@ -136,6 +141,14 @@ void main() {
     notifier().onAmountChanged(amount);
     await tester.pump(typing + const Duration(milliseconds: 1));
     await tester.pump(Duration.zero);
+  }
+
+  // Past the typing pause, and every step a quote awaits.
+  Future<void> settle(WidgetTester tester) async {
+    await tester.pump(typing + const Duration(milliseconds: 1));
+    for (var i = 0; i < 10; i++) {
+      await tester.pump(Duration.zero);
+    }
   }
 
   PrivateUsdZecHoldings spendable(int zatoshi) => PrivateUsdZecHoldings(
@@ -204,6 +217,56 @@ void main() {
     expect(container.read(privateUsdReverseConvertProvider).amountText, '10');
   });
 
+  // The maker quotes 5 to 50 tUSD of escrow: the totals one bridge may debit
+  // are worked out from the range, once Rust refuses a total outside them.
+  convertTest('a conversion to ZEC outside one bridge names the least or the '
+      'most to enter', (tester) async {
+    await start(tester, pageStarts: true, reverseAvailable: 100000000);
+    container.listen(privateUsdReverseConvertProvider, (_, _) {});
+    backend
+      ..reverseRangeAnswer = const ApiReverseRange(
+        leastTotal: '5520000',
+        mostTotal: '50630000',
+      )
+      ..onReverseQuote = (_) => throw const ApiPrivateUsdError(
+        code: ApiPrivateUsdErrorCode.amountOutOfRange,
+        message: 'range',
+      );
+    final reverse = container.read(privateUsdReverseConvertProvider.notifier);
+    String? message() =>
+        container.read(privateUsdReverseConvertProvider).message(testL10n);
+
+    reverse.onAmountChanged('3');
+    await settle(tester);
+    expect(message(), testL10n.privateUsdReverseBelowSwapSizes('\$5.52'));
+
+    reverse.onAmountChanged('60');
+    await settle(tester);
+    expect(message(), testL10n.privateUsdReverseAboveSwapSizes('\$50.63'));
+    expect(backend.reverseTotals, [3000000, 60000000]);
+  });
+
+  convertTest('Max on a conversion to ZEC asks for no more than one bridge '
+      'takes', (tester) async {
+    await start(tester, pageStarts: true, reverseAvailable: 100000000);
+    container.listen(privateUsdReverseConvertProvider, (_, _) {});
+    backend
+      ..reverseRangeAnswer = const ApiReverseRange(
+        leastTotal: '5520000',
+        mostTotal: '50630000',
+      )
+      ..onReverseQuote = (_) => throw const ApiPrivateUsdError(
+        code: ApiPrivateUsdErrorCode.makerUnavailable,
+        message: 'down',
+      );
+
+    container.read(privateUsdReverseConvertProvider.notifier).onMax();
+    expect(container.read(privateUsdReverseConvertProvider).amountText, '100');
+    await settle(tester);
+
+    expect(backend.reverseTotals, [50630000]);
+  });
+
   convertTest('clearing a paused reverse amount cancels the pending page '
       'and quote', (tester) async {
     await start(tester);
@@ -232,7 +295,7 @@ void main() {
       expect(quote.totalZat, BigInt.from(49999999));
       expect(quote.feeZat, BigInt.from(feeZat));
       expect(state().canReview, isTrue);
-      expect(asked.where((u) => u == 1000000), hasLength(1));
+      expect(asked.where((u) => u == _sepolia.minSwapUnits), hasLength(1));
       expect(asked, hasLength(2));
 
       await type(tester, '0.4');
@@ -318,6 +381,86 @@ void main() {
       expect(asked.last, 33330000);
     },
   );
+
+  // The maker quotes 5 to 50 tUSD: an amount outside them spends no swap
+  // index for an unsupported size. The boundary quote says what to enter.
+  convertTest(
+    'an amount short of the smallest swap names the least ZEC to enter and '
+    'what that swap delivers',
+    (tester) async {
+      await start(tester, holdings: spendable(oneZec));
+
+      await type(tester, '0.01');
+
+      expect(
+        state().message(testL10n),
+        testL10n.privateUsdConvertBelowSwapSizes(
+          '0.1501 ZEC',
+          '\$5.00',
+          '\$4.85',
+        ),
+      );
+      expect(state().canReview, isFalse);
+      expect(asked, [_sepolia.minSwapUnits]);
+    },
+  );
+
+  convertTest('typing the maximum and Use it all both review the largest '
+      "swap at the wallet's fee for that swap", (tester) async {
+    const maxFee = 25000;
+    final total = _sepolia.maxSwapUnits * zatPerUnit + maxFee;
+    await start(tester, holdings: spendable(total));
+    final quote = backend.onQuote!;
+    backend.onQuote = (units) {
+      nextFee = units == _sepolia.maxSwapUnits ? maxFee : feeZat;
+      return quote(units);
+    };
+
+    await type(tester, formatZecAmount(BigInt.from(total)));
+    expect(state().canReview, isTrue);
+    expect(state().message(testL10n), isNull);
+    expect(state().quote!.requestedUnits, _sepolia.maxSwapUnits);
+    notifier().onMax();
+    await settle(tester);
+    expect(state().canReview, isTrue);
+    expect(state().quote!.totalZat, BigInt.from(total));
+  });
+
+  convertTest('Use it all distinguishes a deployment mismatch from a maker '
+      'that cannot be reached', (tester) async {
+    await start(tester, holdings: spendable(10 * oneZec));
+    for (final (code, message) in [
+      (
+        ApiPrivateUsdErrorCode.wrongDeployment,
+        testL10n.privateUsdConvertErrorDeployment,
+      ),
+      (
+        ApiPrivateUsdErrorCode.makerUnavailable,
+        testL10n.privateUsdConvertErrorMaker,
+      ),
+    ]) {
+      backend.onQuote = (_) =>
+          throw ApiPrivateUsdError(code: code, message: '');
+      notifier().onMax();
+      await settle(tester);
+      expect(state().canReview, isFalse);
+      expect(state().message(testL10n), message);
+    }
+  });
+
+  convertTest('the maximum past the largest swap fills in what the largest '
+      'costs', (tester) async {
+    await start(tester, holdings: spendable(10 * oneZec));
+
+    notifier().onMax();
+    await tester.pump(Duration.zero);
+    await tester.pump(Duration.zero);
+
+    expect(state().quote!.requestedUnits, _sepolia.maxSwapUnits);
+    expect(state().amountText, '1.5001');
+    expect(state().canReview, isTrue);
+    expect(asked, [_sepolia.minSwapUnits, _sepolia.maxSwapUnits]);
+  });
 
   convertTest(
     "while the wallet syncs, the balance it hasn't caught up on is said, and "
@@ -510,10 +653,51 @@ class _EmptyBalance extends PrivateUsdBalanceNotifier {
   PrivateUsdBalanceState build() => const PrivateUsdBalanceState();
 }
 
+const _dollars = '0x64c4a5cb09fe0b706d4cf24dc0a45fff275d727c';
+
+/// Testnet's pins as the flows read them: the maker quotes 5 to 50 tUSD.
+const _sepolia = ApiDeployment(
+  network: 'testnet',
+  railgunNetwork: 'sepolia',
+  chainId: 11155111,
+  token: _dollars,
+  tokenDecimals: 6,
+  keylessRpcUrl: 'https://ethereum-sepolia-rpc.publicnode.com',
+  poiNodeUrl: 'https://ppoi.fdi.network/',
+  railgunProxy: '0xeCFCf3b4eC647c4Ca6D49108b311b7a7C9543fea',
+  relayAdapt: '0x7e3d929EbD5bDC84d02Bd3205c777578f33A214D',
+  relayerRailgunAddress: '0zk1relayer',
+  allowedHosts: ['ethereum-sepolia-rpc.publicnode.com'],
+  rpcHosts: ['ethereum-sepolia-rpc.publicnode.com'],
+  swapContract: '0x62ce626c5a30528b8ee33145d491785082a6cf8a',
+  explorerTxPrefix: 'https://sepolia.etherscan.io/tx/',
+  railscanTxPrefix: 'https://railscan.io/sepolia/tx/',
+  zcashConfirmations: 2,
+  escrowConfirmations: 2,
+  screeningSeconds: 60,
+  maxRelayerFee: '2000000',
+  minSwapUnits: 5000000,
+  maxSwapUnits: 50000000,
+  usdTokens: [ApiUsdToken(address: _dollars, symbol: 'tUSD')],
+  bridgeAvailable: true,
+);
+
+// What [_FundedReverse] holds; each test's `start` sets it.
+var _reverseAvailable = BigInt.from(10000000);
+
 class _FundedReverse extends PrivateUsdReverseConvertNotifier {
   @override
   PrivateUsdReverseConvertState build() =>
-      super.build().copyWith(available: BigInt.from(10000000));
+      super.build().copyWith(available: _reverseAvailable);
+}
+
+/// A page that loads Railgun's unshield fee.
+class _StartedReversePage extends _UnavailableReversePage {
+  @override
+  Future<RailgunFees> fees(String accountUuid) async {
+    feeRequests++;
+    return const RailgunFees(unshieldBasisPoints: 25);
+  }
 }
 
 class _UnavailableReversePage implements PrivateUsdReversePage {
@@ -573,6 +757,23 @@ class _GatedBackend extends FakePrivateUsdBackend {
 
   final FakePrivateUsdBackend inner;
   final Completer<void>? Function() gate;
+
+  @override
+  Future<ApiReverseQuote> reverseQuote(
+    String accountUuid,
+    PrivateUsdSecretReader secret, {
+    required int total,
+    required int unshieldBasisPoints,
+  }) => inner.reverseQuote(
+    accountUuid,
+    secret,
+    total: total,
+    unshieldBasisPoints: unshieldBasisPoints,
+  );
+
+  @override
+  Future<ApiReverseRange> reverseRange({required int unshieldBasisPoints}) =>
+      inner.reverseRange(unshieldBasisPoints: unshieldBasisPoints);
 
   @override
   Future<ApiForwardQuote> forwardQuote(

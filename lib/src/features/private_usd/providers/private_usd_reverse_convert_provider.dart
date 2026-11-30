@@ -7,6 +7,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/config/private_usd_feature_config.dart';
 import '../../../rust/api/private_usd.dart' as rust;
+import '../models/private_usd_balances.dart';
 import '../models/private_usd_desktop_wording.dart';
 import '../models/private_usd_messages.dart';
 import '../models/private_usd_record_key.dart';
@@ -223,8 +224,9 @@ class PrivateUsdReverseConvertNotifier
     return BigInt.zero;
   }
 
-  /// The amount field changed: a total to quote, after typing stops.
-  void onAmountChanged(String text) {
+  /// The amount field changed: a total to quote, after typing stops. With
+  /// [most], a total past the most one bridge takes is quoted at the most.
+  void onAmountChanged(String text, {bool most = false}) {
     if (state.step != PrivateUsdConvertStep.amount) return;
     cancelQuote();
     state = state.copyWith(
@@ -236,11 +238,15 @@ class PrivateUsdReverseConvertNotifier
     );
     final units = state.units;
     if (units == null || state.isShort || state.available == null) return;
-    _requestQuote(units, debounce: PrivateUsdConvertTiming.typingDebounce);
+    _requestQuote(
+      units,
+      debounce: PrivateUsdConvertTiming.typingDebounce,
+      most: most,
+    );
   }
 
-  /// Max: the whole spendable balance, to the cent (and the most one quote
-  /// can name). The quote takes both fees out of it.
+  /// Max: the whole spendable balance, to the cent, or the most one bridge
+  /// takes where that is less. The quote takes both fees out of it.
   void onMax() {
     final available = state.available;
     if (!state.canMax || available == null) return;
@@ -250,6 +256,7 @@ class PrivateUsdReverseConvertNotifier
             ? kPrivateUsdReverseMaxUnits
             : available,
       ),
+      most: true,
     );
   }
 
@@ -449,10 +456,11 @@ class PrivateUsdReverseConvertNotifier
     BigInt total, {
     Duration debounce = Duration.zero,
     bool forReview = false,
+    bool most = false,
   }) {
     final account = this.account;
     if (account == null) return;
-    requestQuote<rust.ApiReverseRecord>(
+    requestQuote<(rust.ApiReverseRecord, BigInt)>(
       (current) async {
         // The page prices the quote: it opens first, so a page that cannot
         // start spends no swap index. Its unshield fee comes off the total.
@@ -460,32 +468,76 @@ class PrivateUsdReverseConvertNotifier
             .read(privateUsdReversePageProvider)
             .fees(account);
         if (!current()) return null;
-        final quote = await ref
-            .read(privateUsdEngineProvider)
-            .reverseQuote(
-              account,
-              total: total.toInt(),
-              unshieldBasisPoints: fees.unshieldBasisPoints,
-            );
-        return ref
+        final engine = ref.read(privateUsdEngineProvider);
+        final basisPoints = fees.unshieldBasisPoints;
+        var debit = total;
+        if (most) {
+          final (_, mostTotal) = _totals(
+            await engine.reverseRange(unshieldBasisPoints: basisPoints),
+          );
+          if (!current()) return null;
+          if (debit > mostTotal) debit = mostTotal;
+        }
+        final rust.ApiReverseQuote quote;
+        try {
+          quote = await engine.reverseQuote(
+            account,
+            total: debit.toInt(),
+            unshieldBasisPoints: basisPoints,
+          );
+        } on rust.ApiPrivateUsdError catch (error) {
+          if (error.code != rust.ApiPrivateUsdErrorCode.amountOutOfRange) {
+            rethrow;
+          }
+          throw await _outOfRange(engine, basisPoints, debit, error);
+        }
+        final record = await ref
             .read(privateUsdReverseFundingProvider)
             .price(account, quote.costRequest);
+        return (record, debit);
       },
       debounce: debounce,
-      onQuote: (record) =>
-          _withDraft(record, total: total, forReview: forReview),
+      onQuote: (quoted) => _withDraft(
+        quoted.$1,
+        total: quoted.$2,
+        forReview: forReview,
+        fillsAmount: quoted.$2 != total,
+      ),
       onFailure: (error) => _quoteFailed(error, total),
     );
   }
+
+  // Why [debit] was refused as a size the maker does not quote: the totals
+  // one bridge may debit, or [refusal] itself where they can't be read now.
+  Future<Object> _outOfRange(
+    PrivateUsdEngine engine,
+    int unshieldBasisPoints,
+    BigInt debit,
+    Object refusal,
+  ) async {
+    try {
+      final (least, most) = _totals(
+        await engine.reverseRange(unshieldBasisPoints: unshieldBasisPoints),
+      );
+      return _OutOfRange(tooLittle: debit < least, least: least, most: most);
+    } catch (_) {
+      return refusal;
+    }
+  }
+
+  static (BigInt, BigInt) _totals(rust.ApiReverseRange range) =>
+      (BigInt.parse(range.leastTotal), BigInt.parse(range.mostTotal));
 
   void _withDraft(
     rust.ApiReverseRecord record, {
     required BigInt total,
     required bool forReview,
+    bool fillsAmount = false,
   }) {
     if (!takesQuote(forReview: forReview)) return;
     final onReview = state.step != PrivateUsdConvertStep.amount;
     final next = state.copyWith(
+      amountText: fillsAmount ? privateUsdDollarText(total) : null,
       draft: record,
       draftTotal: total,
       quoting: false,
@@ -518,6 +570,12 @@ class PrivateUsdReverseConvertNotifier
       );
     }
     final PrivateUsdText? message = switch (error) {
+      _OutOfRange(:final tooLittle, :final least, :final most) =>
+        tooLittle
+            ? (l10n) =>
+                  l10n.privateUsdReverseBelowSwapSizes(formatPrivateUsd(least))
+            : (l10n) =>
+                  l10n.privateUsdReverseAboveSwapSizes(formatPrivateUsd(most)),
       rust.ApiPrivateUsdError(:final code) => privateUsdReverseQuoteText(code),
       PrivateUsdPause() => null,
       _ => (l10n) => l10n.privateUsdConvertErrorGeneric,
@@ -529,4 +587,18 @@ class PrivateUsdReverseConvertNotifier
       stale: total,
     );
   }
+}
+
+/// A total refused as a size the maker does not quote, below the [least]
+/// one bridge may debit ([tooLittle]) or above the [most].
+class _OutOfRange {
+  const _OutOfRange({
+    required this.tooLittle,
+    required this.least,
+    required this.most,
+  });
+
+  final bool tooLittle;
+  final BigInt least;
+  final BigInt most;
 }

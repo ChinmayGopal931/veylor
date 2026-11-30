@@ -172,6 +172,34 @@ mod tests {
         }
     }
 
+    #[tokio::test]
+    async fn quote_failures_distinguish_a_reply_from_a_connection_failure() {
+        use crate::wallet::private_usd::{swap::quote_error, ErrorCode};
+
+        let _policy = lock_route_policy();
+        let server = TestServer::start(vec![
+            Reply::json(400, r#"{"code":"rejected","error":"size"}"#),
+            Reply::json(503, r#"{"code":"unavailable","error":"busy"}"#),
+            Reply::json(500, r#"{"code":"internal","error":"internal error"}"#),
+            Reply::json(500, "{}"),
+            Reply::json(200, "{}"),
+            Reply::Hangup,
+        ]);
+        let transport = RoutedHttp::new();
+        let maker = MakerClient::new(&transport, &server.url);
+        for expected in [
+            ErrorCode::AmountRefused,
+            ErrorCode::MakerBusy,
+            ErrorCode::Other,
+            ErrorCode::Other,
+            ErrorCode::Other,
+            ErrorCode::MakerUnavailable,
+        ] {
+            let error = maker.quote(50_000_000, [4; 20], [5; 32]).await.unwrap_err();
+            assert_eq!(quote_error(error).code, expected);
+        }
+    }
+
     /// Refusals carry the status, the code and what the service attached; a
     /// dropped connection is no answer, and a success that does not read is
     /// unreadable.
@@ -179,7 +207,7 @@ mod tests {
     async fn classifies_the_makers_answers() {
         let _policy = lock_route_policy();
         let quote = format!(
-            r#"{{"quoteId":"{}","maker":"0x2bac02b5032e9092493814c705f156b49e288922","makerShare":"{}","makerProof":"{}","chainId":11155111,"contract":"0x459b0a69e0f736666b66a3ffe0fc17c11f05980d","token":"0x64c4a5cb09fe0b706d4cf24dc0a45fff275d727c","amount":"1000000","depositZat":202021,"expiresAt":1790000300,"later":true}}"#,
+            r#"{{"quoteId":"{}","maker":"0x2bac02b5032e9092493814c705f156b49e288922","makerShare":"{}","makerProof":"{}","chainId":11155111,"contract":"0x62ce626c5a30528b8ee33145d491785082a6cf8a","token":"0x64c4a5cb09fe0b706d4cf24dc0a45fff275d727c","amount":"1000000","depositZat":202021,"expiresAt":1790000300,"later":true}}"#,
             hex(32, 0x22),
             hex(64, 0x0a),
             hex(64, 0x06)

@@ -3184,6 +3184,54 @@ M8 status (2026-10-14): the non-device parts are done.
     split four ways (24,988,750 zatoshis each) is refused. The offer's
     estimate of the fee's network fee, and the accept's waits, in the unit
     and the engine tests.
+- **D-167 (owner, 2026-11-29): both networks on the payoutTo contract.**
+  zecSwap moved each network's maker and relayer to a windows contract that
+  also pays a swap claimed to an account to any address its user signs for
+  (`payoutTo`), behind gateways of its own: testnet to
+  `0x62ce626c5a30528b8ee33145d491785082a6cf8a` (block 12238947) at 20:10 UTC
+  on 2026-11-29, at `api-testnet.veylor.cash`, and mainnet to
+  `0x5c02d1b77993ff53d65fe55e181957f2f9aa2a55` (block 26524395) at 00:09 UTC
+  on 2026-11-30, at `api.veylor.cash`. The old workers.dev gateways name the
+  new contracts too, so a build pinned to the old ones refuses every bridge
+  (`check_maker`); sends, withdrawals and deposits never read the swap
+  contract and go on. The pins moved with them and nothing else changed:
+  maker, relayer, Relay Adapt, Railgun proxy, Deposits and both windows were
+  checked against `/v1/info`, `/v1/terms` and the chain. Each old contract
+  joins `retired_contracts`, whose stage the existing read already finds in a
+  windows contract's four-word record. Nothing Veylor sends uses `payoutTo`.
+- **D-168 (owner, 2026-11-29): swap sizes of 5 to 50 USDC each way.**
+  - **The sizes.** The maker quotes 5 to 50 USDC a swap, both ways, and
+    refuses any other size when it quotes (`400`, `rejected`); testnet did so
+    first, in tUSD. Until then mainnet's only cap was 50 USDC, with no floor,
+    and the app had no range of its own: the plan's rule was to leave the
+    limit to the server. That rule broke with a floor. Every ZEC → USD search
+    began with a one-dollar price probe, which a $5 floor refuses, so no
+    forward quote could be had, and each refusal spent a swap index. The
+    sizes are now pinned beside each network's contract
+    (`Deployment::swap_units`), the probe is a quote of the smallest swap,
+    and no size outside them is quoted or spends an index: Rust refuses it
+    first (`AmountOutOfRange`). Released builds keep the one-dollar probe,
+    but they bridge nothing since the contracts moved (D-167).
+  - **What a user sees.** A size is the maker's escrow, which is not what
+    the user types: a ZEC → USD size is before the relayer's fee and
+    Railgun's 0.25 % (a $5 swap delivers about $4.48 at a $0.50 fee), and a
+    USD → ZEC size is the typed total less Railgun's unshield fee and the
+    funding fee ($5.52 to $50.63 typed at a $0.50 fee). The refusals say
+    those, from the edge's own quote (a deposit of $50 can need more notes,
+    and a dearer network fee, than one of $5), or from the relayer's funding
+    fee now (`private_usd_reverse_range`). Use it all and
+    Max fill in the most one bridge takes. A smallest ZEC → USD bridge
+    leaves less than the least a conversion to ZEC takes.
+  - **Tests.** Rust: a size or a total just outside the range is refused
+    with the maker never asked and the next quote at index 0, the edges are
+    quoted, and the debit range holds to `escrow_for` across fees. Dart: the
+    search's refusals name the edge's ZEC to the zatoshi from the edge's own
+    quote, typing what Use it all filled in quotes the largest, a refinement
+    under the floor asks the smallest swap's quote whether it still fits, and
+    the reverse flow names the range and quotes Max at its most. A forward
+    refusal can spend an index on that edge's quote; a reverse one spends
+    none. The harness's
+    amounts moved from $1 to $10 to stay inside the range.
 
 - **D-2 (M0.1 step 3): the throwaway worktree's workspace was narrowed** to
   `crates/zecswap-core`. Cargo resolves every member even for `-p`, and one

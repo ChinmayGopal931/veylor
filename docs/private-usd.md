@@ -283,16 +283,49 @@ calls `deleteWallet`. A failure leaves the wallet until a reset.
 **The windows contract.** Swaps settle on zecSwap's windows contract, where
 at every moment one side at most may reveal its share, by the clock and the
 swap's stage; there are no locks. Testnet pins
-`0x459b0a69e0f736666b66a3ffe0fc17c11f05980d` (`MIN_WINDOW` 1800 s,
-`LATE_WINDOW` 3600 s, deployed at block 11958709). Mainnet pins
-`0xeB3A00bcB6c9fF626fE57a5dBbDCf01730e7898f` (`MIN_WINDOW` 3600 s,
-`LATE_WINDOW` 86400 s, deployed at block 26250774 on 2026-10-22), where the
-relayer sends claims and refunds, and the maker its reveals, through
-Flashbots Protect. A network without one would refuse quotes and
+`0x62ce626c5a30528b8ee33145d491785082a6cf8a` (`MIN_WINDOW` 1800 s,
+`LATE_WINDOW` 3600 s, deployed at block 12238947 on 2026-11-29). It took
+the place of `0x459b0a69e0f736666b66a3ffe0fc17c11f05980d` (block 11958709)
+and adds only `payoutTo`; like the lock contracts, the old one settles
+nothing in this build, and an index used there is never used again.
+Mainnet pins `0x5c02d1b77993ff53d65fe55e181957f2f9aa2a55` (`MIN_WINDOW`
+3600 s, `LATE_WINDOW` 86400 s, deployed at block 26524395 on 2026-11-30),
+where the relayer sends claims and refunds, and the maker its reveals,
+through Flashbots Protect. It took the place of
+`0xeB3A00bcB6c9fF626fE57a5dBbDCf01730e7898f` (block 26250774), retired the
+same way. Each network's maker and relayer answer at `api.veylor.cash` and
+`api-testnet.veylor.cash`. A network without one would refuse quotes and
 conversions (`ApiDeployment.bridgeAvailable` false) and keep the balance,
 deposits, send and withdraw. The reveal rules are `swap::claim_window`, `swap::may_sign_ready` and
 `swap::may_refund`, held to the vectors of zecSwap's port oracle
 (`rust/src/wallet/private_usd/tests/windows_vectors.json`).
+
+**Swap sizes.** The maker quotes 5 to 50 USDC (tUSD on testnet) a swap,
+either way, and refuses any other amount when it quotes, never at accept
+(`400`, `rejected`). Each network pins the sizes beside its windows contract
+(`Deployment::swap_units`; `ApiDeployment.minSwapUnits` and `maxSwapUnits`),
+and no size outside them is quoted or spends a swap index: Rust refuses one
+before it takes the index (`AmountOutOfRange`).
+
+- ZEC → USD: the size is what the maker pays into escrow, before the
+  relayer's fee and Railgun's 0.25 %, so a $5 swap delivers about $4.48 at a
+  $0.50 relayer fee. The quote search prices with a quote of the smallest
+  swap, then uses the quote at each boundary to check its wallet fees and payout.
+  Outside the sizes it says the least ZEC that buys the smallest swap, or
+  the most that buys no more than the largest, and what that swap delivers.
+  "Use it all" past the largest swap fills in what the largest costs.
+- USD → ZEC: the size is the escrow, the typed total less Railgun's unshield
+  fee and the relayer's funding fee (`escrow_for`), so Rust checks it once
+  the relayer's terms are read. Dart then asks `private_usd_reverse_range`
+  for the totals one bridge may debit at the funding fee now: $5.52 to
+  $50.63 at $0.50. Max fills in the balance, or the most where that is less.
+- A smallest ZEC → USD bridge leaves about $4.48, under the least a
+  conversion to ZEC takes: it can be sent or withdrawn, or bridged once more
+  is added.
+- The maker is to name its sizes in `/v1/info` (`minUnits`, `maxUnits`).
+  Until Veylor reads them there, the pins and the maker's config must agree:
+  a narrower maker refuses what the app lets through, with the generic
+  refusal and an index spent; a wider one goes unused until a release.
 
 **The open fee (zecSwap's `docs/open-fee.md`).** A ZEC → USD quote may carry
 `openFee {zat, address}`: the maker's gas for opening the swap (and for
@@ -402,8 +435,8 @@ keep the tests that pin them, in `rust/src/wallet/private_usd/tests/` and
 - Derive the deposit address from the on-chain shares, never from the API.
 - Trust no swap read until the contract answers `MIN_WINDOW()` and
   `LATE_WINDOW()` as pinned and reverts `LOCK_DURATION()`. Refuse a maker or
-  relayer that names other windows. Skip a swap index a retired lock
-  contract shows in use.
+  relayer that names other windows. Skip a swap index a retired contract,
+  lock or windows, shows in use.
 - Reveal `z` only in its window, decided on one consistent read (the swap at
   the newest block's hash, with that block's number and time) of a fresh
   head, and again immediately before the post. A window opens by the block's
@@ -477,6 +510,8 @@ keep the tests that pin them, in `rust/src/wallet/private_usd/tests/` and
   at a time per wallet (the spend guard).
 - The chain is the only evidence; the maker's status API never is.
 - Never quote per keystroke. Every quote spends a swap index.
+- Never ask a quote for a size outside the pinned swap sizes: the maker
+  refuses it, and its index is spent all the same.
 - Trust a quick sync's source for nothing the chain or the wallet's own
   keys don't prove. Never store a commitment record that fails
   `commitment-check.js`, never keep a note that doesn't hash to its leaf,

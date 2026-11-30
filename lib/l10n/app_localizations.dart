@@ -14492,11 +14492,31 @@ abstract class AppLocalizations {
   /// **'A bridge is in progress. Sending will be available when it finishes.'**
   String get privateUsdConversionPending;
 
+  /// Error under the ZEC amount on the bridge screen when the amount buys more than the market maker's largest swap; {zec} is the most ZEC to enter, with its unit, such as 0.04123 ZEC; {swap} is the largest swap in US dollars, such as $50.00; {receives} is about what that swap delivers to the shielded USD balance after the relayer's and Railgun's fees, such as $49.37. Only one bridge runs at a time.
+  ///
+  /// In en, this message translates to:
+  /// **'The most one bridge takes is {zec}. It buys {swap}, and about {receives} arrives after the fees. Bridge the rest after this one.'**
+  String privateUsdConvertAboveSwapSizes(
+    String zec,
+    String swap,
+    String receives,
+  );
+
   /// Note on the bridge review screen: Veylor must stay open until the bridge finishes; leaving pauses it and it resumes when the user comes back.
   ///
   /// In en, this message translates to:
   /// **'Keep Veylor open until this finishes. If you leave, it pauses and picks up when you\'re back.'**
   String get privateUsdConvertBackgroundNote;
+
+  /// Error under the ZEC amount on the bridge screen when the amount buys less than the market maker's smallest swap; {zec} is the least ZEC to enter, with its unit, such as 0.00415 ZEC; {swap} is the smallest swap in US dollars, such as $5.00; {receives} is about what that swap delivers to the shielded USD balance after the relayer's and Railgun's fees, such as $4.48.
+  ///
+  /// In en, this message translates to:
+  /// **'The least one bridge takes is {zec}. It buys {swap}, and about {receives} arrives after the fees.'**
+  String privateUsdConvertBelowSwapSizes(
+    String zec,
+    String swap,
+    String receives,
+  );
 
   /// Button on the bridge progress screen, shown when opening the swap takes long, that calls off (cancels) the bridge before any ZEC is sent.
   ///
@@ -14545,6 +14565,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Your computer\'s clock is off. Set it to the right time, then try again.'**
   String get privateUsdConvertErrorClockLinux;
+
+  /// Shown when a service or Ethereum node answers with settings that differ from the deployment pinned in this version of Veylor.
+  ///
+  /// In en, this message translates to:
+  /// **'The service settings don\'t match this wallet. Check for a Veylor update.'**
+  String get privateUsdConvertErrorDeployment;
 
   /// Error on the bridge screens when Veylor cannot reach Ethereum (or its node is behind); nothing was sent.
   ///
@@ -16022,6 +16048,12 @@ abstract class AppLocalizations {
   /// **'{count, plural, =1{Your wallet has {count} unfinished shielded USD bridge. Only this wallet can recover their funds, so resetting now can lose them.} other{Your wallet has {count} unfinished shielded USD bridges. Only this wallet can recover their funds, so resetting now can lose them.}}'**
   String privateUsdResetUnfinishedBody(int count);
 
+  /// Error under the amount field on the shielded-USD-to-ZEC bridge screen when the amount is more than one bridge takes; {most} is the most to enter, fees included, in US dollars, such as $50.63. Only one bridge runs at a time.
+  ///
+  /// In en, this message translates to:
+  /// **'The most one bridge takes is {most}, fees included. Bridge the rest after this one.'**
+  String privateUsdReverseAboveSwapSizes(String most);
+
   /// First step of the shielded-USD-to-ZEC progress timeline, and its banner detail: Veylor is setting up the account that will receive the ZEC.
   ///
   /// In en, this message translates to:
@@ -16033,6 +16065,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Use at most 2 decimal places.'**
   String get privateUsdReverseAmountCents;
+
+  /// Error under the amount field on the shielded-USD-to-ZEC bridge screen when the amount is less than one bridge takes; {least} is the least to enter, fees included, in US dollars, such as $5.52.
+  ///
+  /// In en, this message translates to:
+  /// **'The least one bridge takes is {least}, fees included.'**
+  String privateUsdReverseBelowSwapSizes(String least);
 
   /// Row label on the shielded-USD-to-ZEC review and in its activity details: the fee paid to the Railgun broadcaster that submits the escrow payment transaction to Ethereum.
   ///

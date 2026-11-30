@@ -279,6 +279,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   ApiReverseQuote dco_decode_api_reverse_quote(dynamic raw);
 
   @protected
+  ApiReverseRange dco_decode_api_reverse_range(dynamic raw);
+
+  @protected
   ApiReverseRecord dco_decode_api_reverse_record(dynamic raw);
 
   @protected
@@ -2072,6 +2075,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   ApiReverseQuote sse_decode_api_reverse_quote(SseDeserializer deserializer);
+
+  @protected
+  ApiReverseRange sse_decode_api_reverse_range(SseDeserializer deserializer);
 
   @protected
   ApiReverseRecord sse_decode_api_reverse_record(SseDeserializer deserializer);
@@ -4405,6 +4411,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_api_reverse_quote(
     ApiReverseQuote self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_api_reverse_range(
+    ApiReverseRange self,
     SseSerializer serializer,
   );
 

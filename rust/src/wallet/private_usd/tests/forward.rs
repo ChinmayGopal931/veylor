@@ -175,7 +175,7 @@ async fn an_offer_says_what_arrives_after_the_relayer_and_railgun_take_their_fee
 
     assert_eq!(quoted.index, 0);
     assert_eq!(quoted.offer.relayer_fee, Amount(20_000));
-    assert_eq!(quoted.offer.receives, Amount(977_550));
+    assert_eq!(quoted.offer.receives, Amount(9_955_050));
     assert_eq!(
         quoted.offer.max_total_zatoshi(),
         Some(DEPOSIT_ZAT + DEPOSIT_FEE_ZAT)
@@ -183,7 +183,7 @@ async fn an_offer_says_what_arrives_after_the_relayer_and_railgun_take_their_fee
     // The maker quotes for the swap's own key and note.
     let state = h.world.get();
     let request = &state.quote_requests[0];
-    assert_eq!(request["units"], 1);
+    assert_eq!(request["units"], 10_000_000);
     assert_eq!(
         request["payout"],
         format!("0x{}", hex::encode(h.keys.auth_address(0).unwrap()))
@@ -1044,7 +1044,7 @@ async fn a_claim_signs_the_offers_fee_within_its_window_and_the_relayers_after()
 
     assert_eq!(h.advance().await.unwrap(), paid());
     assert_eq!(h.world.get().posted_fees, vec![20_000]);
-    assert_eq!(h.record().receives, Amount(977_550));
+    assert_eq!(h.record().receives, Amount(9_955_050));
 
     let h = Harness::new();
     h.world.set().fee_expires_at = Some(NOW + 3_600);
@@ -1059,8 +1059,8 @@ async fn a_claim_signs_the_offers_fee_within_its_window_and_the_relayers_after()
 
     assert_eq!(h.advance().await.unwrap(), paid());
     assert_eq!(h.world.get().posted_fees, vec![30_000]);
-    // What it kept: 1,000,000 less 30,000, less Railgun's 0.25 %.
-    assert_eq!(h.record().receives, Amount(967_575));
+    // What it kept: 10,000,000 less 30,000, less Railgun's 0.25 %.
+    assert_eq!(h.record().receives, Amount(9_945_075));
 }
 
 /// A refused payout is signed again only when the relayer's fee rose, and is
@@ -1100,6 +1100,23 @@ async fn a_refused_payout_is_signed_again_only_at_a_higher_fee() {
         Some(Amount(20_000))
     );
     assert_eq!(h.record().outcome, None);
+}
+
+/// A size the maker does not quote is refused before the maker is asked or
+/// a swap index spent; the edges of the deployment's sizes are quoted.
+#[tokio::test]
+async fn a_size_outside_the_swap_sizes_spends_no_index() {
+    let sizes = &pins().swap_units;
+    let h = Harness::new();
+    for units in [sizes.start() - 1, sizes.end() + 1] {
+        let error = h.forward().quote(&mut h.store(), units).await.unwrap_err();
+        assert_eq!(error.code, ErrorCode::AmountOutOfRange, "{units}");
+    }
+    assert!(!h.paths().iter().any(|path| path == "/v1/quote"));
+    for (index, units) in [*sizes.start(), *sizes.end()].into_iter().enumerate() {
+        let quoted = h.forward().quote(&mut h.store(), units).await.unwrap();
+        assert_eq!(quoted.index, u32::try_from(index).unwrap());
+    }
 }
 
 /// No payout is signed for more than 2 USDC, nor for a fee that leaves
@@ -1160,7 +1177,11 @@ async fn a_payout_is_never_signed_above_the_cap() {
 
     // A fee that takes the whole amount: the swap is never started.
     let h = Harness::new();
-    h.world.set().relayer_fee = AMOUNT;
+    {
+        let mut state = h.world.set();
+        state.amount = CAP;
+        state.relayer_fee = CAP;
+    }
     let quoted = h.quote().await.unwrap();
     assert_eq!(quoted.offer.receives, Amount(0));
     assert_eq!(code(h.accept(quoted.index).await), ErrorCode::RelayerFee);
@@ -1592,7 +1613,7 @@ async fn a_claim_the_relayer_landed_finishes_the_bridge() {
     let ended = h.record();
     assert_eq!(ended.outcome, Some(ForwardOutcome::Paid));
     assert_eq!(ended.payout_tx, Some(Hex(word(2))));
-    assert_eq!(ended.receives, Amount(977_550));
+    assert_eq!(ended.receives, Amount(9_955_050));
     assert!(!ended.claim_posted);
 
     let h = handed_over().await;

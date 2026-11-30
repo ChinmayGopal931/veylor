@@ -555,13 +555,13 @@ Every milestone also follows these rules:
 7. AGENTS.md: the Private USD section gains the iOS host (the host files, `supported`, the custom scheme, the per-store proxy, the backups, the bridge after the background).
 8. Turn `VIZOR_PRIVATE_USD_ENABLED` on for iOS release builds only after the owner signs off.
 
-**Done when.** The iOS checklist passes on mainnet with the beta limits (`maxSwapUsdc` 50), DI3 and DI4 are settled, and the owner has signed off.
+**Done when.** The iOS checklist passes on mainnet with the swap sizes (5 to 50 USDC), DI3 and DI4 are settled, and the owner has signed off.
 
 **Traps.**
 
 - **Build release with all the defines:** `fvm flutter build ipa --release --dart-define=VIZOR_FORM_FACTOR=mobile --dart-define=VIZOR_PRIVATE_USD_ENABLED=true --dart-define-from-file=<rpc json>`.
 - **Check that the IPA contains `railgun/`, with `COPYING`.** A folder reference ships as is; a group would not.
-- **The beta limits are enforced by the server.** Test above 50 USDC, and never hard-code the limit.
+- **The swap sizes are the maker's, pinned per network** (`Deployment::swap_units`, 5 to 50 USDC): test both edges both ways, and change the pin with the maker's config.
 
 ## 10. Test strategy
 

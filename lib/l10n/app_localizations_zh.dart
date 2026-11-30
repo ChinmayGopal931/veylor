@@ -8177,8 +8177,26 @@ class AppLocalizationsZh extends AppLocalizations {
   String get privateUsdConversionPending => '跨链正在进行中，完成后即可发送。';
 
   @override
+  String privateUsdConvertAboveSwapSizes(
+    String zec,
+    String swap,
+    String receives,
+  ) {
+    return '单次跨链最多 $zec。这笔金额可兑换 $swap，扣除手续费后约 $receives 到账。其余金额请在本次跨链完成后再跨链。';
+  }
+
+  @override
   String get privateUsdConvertBackgroundNote =>
       '完成前请保持 Veylor 打开。离开后流程会暂停，回来后会继续。';
+
+  @override
+  String privateUsdConvertBelowSwapSizes(
+    String zec,
+    String swap,
+    String receives,
+  ) {
+    return '单次跨链至少需要 $zec。这笔金额可兑换 $swap，扣除手续费后约 $receives 到账。';
+  }
 
   @override
   String get privateUsdConvertCallOff => '取消跨链';
@@ -8206,6 +8224,10 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get privateUsdConvertErrorClockLinux => '电脑的时间不准确。请将其调整为正确时间，然后重试。';
+
+  @override
+  String get privateUsdConvertErrorDeployment =>
+      '服务设置与此钱包不匹配。请检查 Veylor 是否有更新。';
 
   @override
   String get privateUsdConvertErrorEthereum => 'Veylor 目前无法连接 Ethereum，请稍后重试。';
@@ -9088,10 +9110,20 @@ class AppLocalizationsZh extends AppLocalizations {
   }
 
   @override
+  String privateUsdReverseAboveSwapSizes(String most) {
+    return '单次跨链最多 $most（含手续费）。其余金额请在本次跨链完成后再跨链。';
+  }
+
+  @override
   String get privateUsdReverseAccepting => '正在准备接收账户';
 
   @override
   String get privateUsdReverseAmountCents => '最多只能输入 2 位小数。';
+
+  @override
+  String privateUsdReverseBelowSwapSizes(String least) {
+    return '单次跨链至少需要 $least（含手续费）。';
+  }
 
   @override
   String get privateUsdReverseBroadcasterFee => '广播手续费';

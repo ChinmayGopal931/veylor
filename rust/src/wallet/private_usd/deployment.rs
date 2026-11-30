@@ -1,6 +1,7 @@
 //! The pinned swap deployments and the driver's constants. A service that
 //! disagrees with a pin is refused, never followed.
 
+use std::ops::RangeInclusive;
 use std::time::Duration;
 
 use super::{fail, ErrorCode, PrivateUsdError, PrivateUsdNetwork, Result};
@@ -198,9 +199,13 @@ pub(crate) struct Deployment {
     /// The windows contract swaps settle on; `None` where bridging is off,
     /// and quotes and swaps are refused.
     pub swaps: Option<SwapContract>,
-    /// Lock contracts swaps of this network settled on before, by rules this
-    /// build does not follow. An index used there is never used again: its
-    /// share may be public.
+    /// The swap sizes the maker quotes, either way, in token base units (its
+    /// `unit` is one). Any other is refused before a swap index is spent.
+    pub swap_units: RangeInclusive<u32>,
+    /// Contracts swaps of this network settled on before: the lock contract,
+    /// then the windows contract before `swaps`. This build settles nothing
+    /// there, but an index used there is never used again: its share may be
+    /// public.
     pub retired_contracts: &'static [[u8; 20]],
     pub token: [u8; 20],
     /// The dollar tokens the private USD balance counts, the swap token
@@ -309,16 +314,21 @@ const SEPOLIA_USDC: [u8; 20] = address("0x1c7D4B196Cb0C7B01d743Fbc6116a902379C72
 
 const MAINNET: Deployment = Deployment {
     network: PrivateUsdNetwork::Mainnet,
-    maker_url: "https://zecswap-mainnet.pepeman931.workers.dev/maker",
-    relayer_url: "https://zecswap-mainnet.pepeman931.workers.dev/relayer",
+    maker_url: "https://api.veylor.cash/maker",
+    relayer_url: "https://api.veylor.cash/relayer",
     chain_id: 1,
-    // Deployed at block 26250774, in place of the lock contract.
+    // Deployed at block 26524395.
     swaps: Some(SwapContract {
-        address: address("0xeB3A00bcB6c9fF626fE57a5dBbDCf01730e7898f"),
+        address: address("0x5c02d1b77993ff53d65fe55e181957f2f9aa2a55"),
         min_window: 60 * 60,
         late_window: 24 * 60 * 60,
     }),
-    retired_contracts: &[address("0x4708D7d36992b7e33Ad97a1ab0A31c3ac6C4fe6D")],
+    // 5 to 50 USDC.
+    swap_units: 5_000_000..=50_000_000,
+    retired_contracts: &[
+        address("0x4708D7d36992b7e33Ad97a1ab0A31c3ac6C4fe6D"),
+        address("0xeB3A00bcB6c9fF626fE57a5dBbDCf01730e7898f"),
+    ],
     token: MAINNET_USDC,
     usd_tokens: &[UsdToken {
         address: MAINNET_USDC,
@@ -378,16 +388,21 @@ const MAINNET: Deployment = Deployment {
 
 const TESTNET: Deployment = Deployment {
     network: PrivateUsdNetwork::Testnet,
-    maker_url: "https://zecswap-testnet.pepeman931.workers.dev/maker",
-    relayer_url: "https://zecswap-testnet.pepeman931.workers.dev/relayer",
+    maker_url: "https://api-testnet.veylor.cash/maker",
+    relayer_url: "https://api-testnet.veylor.cash/relayer",
     chain_id: 11_155_111,
-    // Deployed at block 11958709, in place of the lock contract.
+    // Deployed at block 12238947.
     swaps: Some(SwapContract {
-        address: address("0x459b0a69e0f736666b66a3ffe0fc17c11f05980d"),
+        address: address("0x62ce626c5a30528b8ee33145d491785082a6cf8a"),
         min_window: 30 * 60,
         late_window: 60 * 60,
     }),
-    retired_contracts: &[address("0xD75Efc6a157CC0A95f66962DA86DDf35d9F2617c")],
+    // 5 to 50 tUSD.
+    swap_units: 5_000_000..=50_000_000,
+    retired_contracts: &[
+        address("0xD75Efc6a157CC0A95f66962DA86DDf35d9F2617c"),
+        address("0x459b0a69e0f736666b66a3ffe0fc17c11f05980d"),
+    ],
     token: SEPOLIA_TEST_USD,
     usd_tokens: &[
         UsdToken {
@@ -498,6 +513,21 @@ impl Deployment {
         self.swaps.as_ref().ok_or_else(|| {
             PrivateUsdError::new(ErrorCode::Unavailable, "bridging is off on this network")
         })
+    }
+
+    /// `AmountOutOfRange` for a swap of `units` the maker does not quote.
+    pub(crate) fn require_swap_size(&self, units: u128) -> Result<()> {
+        if !u32::try_from(units).is_ok_and(|units| self.swap_units.contains(&units)) {
+            return fail(
+                ErrorCode::AmountOutOfRange,
+                format!(
+                    "{units} units is outside the maker's range, {} to {}",
+                    self.swap_units.start(),
+                    self.swap_units.end()
+                ),
+            );
+        }
+        Ok(())
     }
 
     /// Whether `contract` is this deployment's windows contract.
