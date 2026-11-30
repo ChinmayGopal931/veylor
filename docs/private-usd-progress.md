@@ -3184,6 +3184,21 @@ M8 status (2026-10-14): the non-device parts are done.
     split four ways (24,988,750 zatoshis each) is refused. The offer's
     estimate of the fee's network fee, and the accept's waits, in the unit
     and the engine tests.
+- **D-167 (owner, 2026-11-29): both networks on the payoutTo contract.**
+  zecSwap moved each network's maker and relayer to a windows contract that
+  also pays a swap claimed to an account to any address its user signs for
+  (`payoutTo`), behind gateways of its own: testnet to
+  `0x62ce626c5a30528b8ee33145d491785082a6cf8a` (block 12238947) at 20:10 UTC
+  on 2026-11-29, at `api-testnet.veylor.cash`, and mainnet to
+  `0x5c02d1b77993ff53d65fe55e181957f2f9aa2a55` (block 26524395) at 00:09 UTC
+  on 2026-11-30, at `api.veylor.cash`. The old workers.dev gateways name the
+  new contracts too, so a build pinned to the old ones refuses every bridge
+  (`check_maker`); sends, withdrawals and deposits never read the swap
+  contract and go on. The pins moved with them and nothing else changed:
+  maker, relayer, Relay Adapt, Railgun proxy, Deposits and both windows were
+  checked against `/v1/info`, `/v1/terms` and the chain. Each old contract
+  joins `retired_contracts`, whose stage the existing read already finds in a
+  windows contract's four-word record. Nothing Veylor sends uses `payoutTo`.
 
 - **D-2 (M0.1 step 3): the throwaway worktree's workspace was narrowed** to
   `crates/zecswap-core`. Cargo resolves every member even for `-p`, and one

@@ -288,11 +288,13 @@ swap's stage; there are no locks. Testnet pins
 the place of `0x459b0a69e0f736666b66a3ffe0fc17c11f05980d` (block 11958709)
 and adds only `payoutTo`; like the lock contracts, the old one settles
 nothing in this build, and an index used there is never used again.
-Mainnet pins
-`0xeB3A00bcB6c9fF626fE57a5dBbDCf01730e7898f` (`MIN_WINDOW` 3600 s,
-`LATE_WINDOW` 86400 s, deployed at block 26250774 on 2026-10-22), where the
-relayer sends claims and refunds, and the maker its reveals, through
-Flashbots Protect. A network without one would refuse quotes and
+Mainnet pins `0x5c02d1b77993ff53d65fe55e181957f2f9aa2a55` (`MIN_WINDOW`
+3600 s, `LATE_WINDOW` 86400 s, deployed at block 26524395 on 2026-11-30),
+where the relayer sends claims and refunds, and the maker its reveals,
+through Flashbots Protect. It took the place of
+`0xeB3A00bcB6c9fF626fE57a5dBbDCf01730e7898f` (block 26250774), retired the
+same way. Each network's maker and relayer answer at `api.veylor.cash` and
+`api-testnet.veylor.cash`. A network without one would refuse quotes and
 conversions (`ApiDeployment.bridgeAvailable` false) and keep the balance,
 deposits, send and withdraw. The reveal rules are `swap::claim_window`, `swap::may_sign_ready` and
 `swap::may_refund`, held to the vectors of zecSwap's port oracle

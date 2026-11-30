@@ -6,7 +6,7 @@ import 'package:zcash_wallet/src/features/private_usd/services/private_usd_rpc_c
 
 const _proxy = '0xFA7093CDD9EE6932B4eb2c9e1cde7CE00B1FA4b9';
 const _token = '0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48';
-const _windows = '0xeB3A00bcB6c9fF626fE57a5dBbDCf01730e7898f';
+const _windows = '0x5c02d1b77993ff53d65fe55e181957f2f9aa2a55';
 final _word = '0x${'0' * 64}';
 
 /// A mainnet RPC that serves every read the check makes, with a head block
