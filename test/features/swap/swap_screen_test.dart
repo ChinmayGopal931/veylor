@@ -11626,7 +11626,7 @@ void main() {
     },
   );
 
-  testWidgets('ZEC deposit tx hash is checkpointed when submit fails', (
+  testWidgets('a funded ZEC swap recovers its refund after submit fails', (
     tester,
   ) async {
     await _setDesktopViewport(tester);
@@ -11674,6 +11674,43 @@ void main() {
     await _openSwapStatusDetails(tester, expand: true);
     expect(find.text('zec-auto-txid'), findsWidgets);
     expect(find.textContaining('Could not send ZEC deposit'), findsNothing);
+
+    // The wallet already broadcast the deposit. Only the account's saved
+    // activity survives the restart. The provider can answer status again.
+    final saved = sessionStore.savedIntents.single;
+    final recoveredProvider = _TerminalDepositSwapProvider();
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pumpAndSettle();
+    await tester.pumpWidget(
+      _routerHarness(
+        GoRouter(
+          initialLocation: '/activity/swap/${saved.id}',
+          routes: [_swapRoute(), _swapActivityRoute()],
+        ),
+        swapProvider: recoveredProvider,
+        depositSender: depositSender,
+        sessionStore: sessionStore,
+      ),
+    );
+    await tester.pumpAndSettle();
+    final wallet = ProviderScope.containerOf(
+      tester.element(find.byType(MaterialApp)),
+      listen: false,
+    );
+    await wallet.read(swapStateProvider.notifier).refreshOpenIntentStatuses();
+    await tester.pumpAndSettle();
+
+    expect(
+      recoveredProvider.statusRequests.map((r) => r.depositAddress),
+      contains(saved.depositAddress),
+    );
+    expect(recoveredProvider.startedQuotes, isEmpty);
+    expect(depositSender.requests, hasLength(1));
+    final recovered = sessionStore.intentsFor('account-1').single;
+    expect(recovered.id, saved.id);
+    expect(recovered.depositTxHash, saved.depositTxHash);
+    expect(recovered.status, SwapIntentStatus.refunded);
+    expect(find.text('Refunded'), findsWidgets);
   });
 
   testWidgets('a ZEC deposit held for the network upgrade opens no swap', (
