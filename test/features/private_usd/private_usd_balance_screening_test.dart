@@ -407,7 +407,6 @@ const _sepolia = ApiDeployment(
   maxRelayerFee: '2000000',
   minSwapUnits: 5000000,
   maxSwapUnits: 50000000,
-  railgunFeeBps: 25,
   usdTokens: [ApiUsdToken(address: _dollars, symbol: 'tUSD')],
   bridgeAvailable: true,
 );

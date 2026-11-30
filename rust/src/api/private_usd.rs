@@ -190,9 +190,6 @@ pub struct ApiDeployment {
     pub screening_seconds: u32,
     /// The relayer fee cap in token base units, `"2000000"`.
     pub max_relayer_fee: String,
-    /// Railgun's shield fee in basis points: what a swap to private USD
-    /// delivers is its amount less the relayer's fee, less this.
-    pub railgun_fee_bps: u32,
     /// The tokens the private USD balance counts as dollars, the swap token
     /// first. Each has `token_decimals`.
     pub usd_tokens: Vec<ApiUsdToken>,
@@ -260,7 +257,6 @@ pub fn private_usd_deployment(network: String) -> Option<ApiDeployment> {
         escrow_confirmations: pins.escrow_confirmations,
         screening_seconds: pins.screening_seconds,
         max_relayer_fee: deployment::MAX_RELAYER_FEE.to_string(),
-        railgun_fee_bps: deployment::RAILGUN_FEE_BPS as u32,
         usd_tokens: pins
             .usd_tokens
             .iter()

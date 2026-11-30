@@ -793,9 +793,7 @@ class PrivateUsdEngine {
   static rust.ApiPrivateUsdErrorCode _problemOf(
     rust.ApiPrivateUsdErrorCode code,
   ) => switch (code) {
-    // A service that serves another deployment is as good as unreachable.
-    rust.ApiPrivateUsdErrorCode.wrongDeployment =>
-      rust.ApiPrivateUsdErrorCode.relayerUnreachable,
+    rust.ApiPrivateUsdErrorCode.wrongDeployment ||
     rust.ApiPrivateUsdErrorCode.mismatch ||
     rust.ApiPrivateUsdErrorCode.zcashWallet ||
     rust.ApiPrivateUsdErrorCode.storeUnreadable ||

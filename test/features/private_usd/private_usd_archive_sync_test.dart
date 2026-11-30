@@ -232,7 +232,6 @@ ApiDeployment _deployment(String railgunNetwork) => ApiDeployment(
   maxRelayerFee: '2000000',
   minSwapUnits: 5000000,
   maxSwapUnits: 50000000,
-  railgunFeeBps: 25,
   usdTokens: const [],
   bridgeAvailable: false,
 );

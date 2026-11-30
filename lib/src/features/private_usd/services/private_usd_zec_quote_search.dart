@@ -62,9 +62,9 @@ class PrivateUsdNoQuoteFitsException implements Exception {
 
 /// The entered ZEC buys a swap size the maker does not quote: less than its
 /// smallest ([tooLittle]), or more than its largest. [units] is that edge,
-/// [receives] what a swap of it delivers, and [zat], at the latest price,
-/// the least ZEC that buys the smallest or the most that buys no more than
-/// the largest.
+/// and [receives] and [zat] come from that edge's own quote: what a swap of
+/// it delivers, and the least ZEC that buys the smallest or the most that
+/// buys no more than the largest.
 class PrivateUsdZecOutOfRangeException implements Exception {
   const PrivateUsdZecOutOfRangeException({
     required this.tooLittle,

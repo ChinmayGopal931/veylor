@@ -16167,8 +16167,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   ApiDeployment dco_decode_api_deployment(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 25)
-      throw Exception('unexpected arr length: expect 25 but see ${arr.length}');
+    if (arr.length != 24)
+      throw Exception('unexpected arr length: expect 24 but see ${arr.length}');
     return ApiDeployment(
       network: dco_decode_String(arr[0]),
       railgunNetwork: dco_decode_String(arr[1]),
@@ -16191,10 +16191,9 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       escrowConfirmations: dco_decode_u_32(arr[18]),
       screeningSeconds: dco_decode_u_32(arr[19]),
       maxRelayerFee: dco_decode_String(arr[20]),
-      railgunFeeBps: dco_decode_u_32(arr[21]),
-      usdTokens: dco_decode_list_api_usd_token(arr[22]),
-      deposits: dco_decode_opt_box_autoadd_api_deposits_pin(arr[23]),
-      bridgeAvailable: dco_decode_bool(arr[24]),
+      usdTokens: dco_decode_list_api_usd_token(arr[21]),
+      deposits: dco_decode_opt_box_autoadd_api_deposits_pin(arr[22]),
+      bridgeAvailable: dco_decode_bool(arr[23]),
     );
   }
 
@@ -21542,7 +21541,6 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var var_escrowConfirmations = sse_decode_u_32(deserializer);
     var var_screeningSeconds = sse_decode_u_32(deserializer);
     var var_maxRelayerFee = sse_decode_String(deserializer);
-    var var_railgunFeeBps = sse_decode_u_32(deserializer);
     var var_usdTokens = sse_decode_list_api_usd_token(deserializer);
     var var_deposits = sse_decode_opt_box_autoadd_api_deposits_pin(
       deserializer,
@@ -21570,7 +21568,6 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       escrowConfirmations: var_escrowConfirmations,
       screeningSeconds: var_screeningSeconds,
       maxRelayerFee: var_maxRelayerFee,
-      railgunFeeBps: var_railgunFeeBps,
       usdTokens: var_usdTokens,
       deposits: var_deposits,
       bridgeAvailable: var_bridgeAvailable,
@@ -28614,7 +28611,6 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_u_32(self.escrowConfirmations, serializer);
     sse_encode_u_32(self.screeningSeconds, serializer);
     sse_encode_String(self.maxRelayerFee, serializer);
-    sse_encode_u_32(self.railgunFeeBps, serializer);
     sse_encode_list_api_usd_token(self.usdTokens, serializer);
     sse_encode_opt_box_autoadd_api_deposits_pin(self.deposits, serializer);
     sse_encode_bool(self.bridgeAvailable, serializer);

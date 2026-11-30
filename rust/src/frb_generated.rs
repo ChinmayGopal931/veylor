@@ -14175,7 +14175,6 @@ impl SseDecode for crate::api::private_usd::ApiDeployment {
         let mut var_escrowConfirmations = <u32>::sse_decode(deserializer);
         let mut var_screeningSeconds = <u32>::sse_decode(deserializer);
         let mut var_maxRelayerFee = <String>::sse_decode(deserializer);
-        let mut var_railgunFeeBps = <u32>::sse_decode(deserializer);
         let mut var_usdTokens =
             <Vec<crate::api::private_usd::ApiUsdToken>>::sse_decode(deserializer);
         let mut var_deposits =
@@ -14203,7 +14202,6 @@ impl SseDecode for crate::api::private_usd::ApiDeployment {
             escrow_confirmations: var_escrowConfirmations,
             screening_seconds: var_screeningSeconds,
             max_relayer_fee: var_maxRelayerFee,
-            railgun_fee_bps: var_railgunFeeBps,
             usd_tokens: var_usdTokens,
             deposits: var_deposits,
             bridge_available: var_bridgeAvailable,
@@ -21505,7 +21503,6 @@ impl flutter_rust_bridge::IntoDart for crate::api::private_usd::ApiDeployment {
             self.escrow_confirmations.into_into_dart().into_dart(),
             self.screening_seconds.into_into_dart().into_dart(),
             self.max_relayer_fee.into_into_dart().into_dart(),
-            self.railgun_fee_bps.into_into_dart().into_dart(),
             self.usd_tokens.into_into_dart().into_dart(),
             self.deposits.into_into_dart().into_dart(),
             self.bridge_available.into_into_dart().into_dart(),
@@ -27848,7 +27845,6 @@ impl SseEncode for crate::api::private_usd::ApiDeployment {
         <u32>::sse_encode(self.escrow_confirmations, serializer);
         <u32>::sse_encode(self.screening_seconds, serializer);
         <String>::sse_encode(self.max_relayer_fee, serializer);
-        <u32>::sse_encode(self.railgun_fee_bps, serializer);
         <Vec<crate::api::private_usd::ApiUsdToken>>::sse_encode(self.usd_tokens, serializer);
         <Option<crate::api::private_usd::ApiDepositsPin>>::sse_encode(self.deposits, serializer);
         <bool>::sse_encode(self.bridge_available, serializer);

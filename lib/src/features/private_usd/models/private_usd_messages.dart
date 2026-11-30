@@ -118,6 +118,10 @@ String privateUsdProblemMessage(
 ) => switch (code) {
   ApiPrivateUsdErrorCode.relayerUnreachable =>
     l10n.privateUsdConvertProblemRelayer,
+  // A service or node with another deployment's settings: no retry mends
+  // it, an update may.
+  ApiPrivateUsdErrorCode.wrongDeployment =>
+    l10n.privateUsdConvertErrorDeployment,
   ApiPrivateUsdErrorCode.relayerRefused =>
     l10n.privateUsdConvertProblemRelayerRefused,
   ApiPrivateUsdErrorCode.relayerFee => l10n.privateUsdConvertProblemRelayerFee,
@@ -239,6 +243,7 @@ String privateUsdReverseProblemMessage(
   ApiPrivateUsdErrorCode.relayerUnreachable =>
     l10n.privateUsdReverseProblemRelayer,
   ApiPrivateUsdErrorCode.relayerRefused ||
+  ApiPrivateUsdErrorCode.wrongDeployment ||
   ApiPrivateUsdErrorCode.relayerFee ||
   ApiPrivateUsdErrorCode.ethereumUnreachable ||
   ApiPrivateUsdErrorCode.chainLagging ||

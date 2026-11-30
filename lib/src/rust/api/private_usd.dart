@@ -904,10 +904,6 @@ class ApiDeployment {
   /// The relayer fee cap in token base units, `"2000000"`.
   final String maxRelayerFee;
 
-  /// Railgun's shield fee in basis points: what a swap to private USD
-  /// delivers is its amount less the relayer's fee, less this.
-  final int railgunFeeBps;
-
   /// The tokens the private USD balance counts as dollars, the swap token
   /// first. Each has `token_decimals`.
   final List<ApiUsdToken> usdTokens;
@@ -943,7 +939,6 @@ class ApiDeployment {
     required this.escrowConfirmations,
     required this.screeningSeconds,
     required this.maxRelayerFee,
-    required this.railgunFeeBps,
     required this.usdTokens,
     this.deposits,
     required this.bridgeAvailable,
@@ -972,7 +967,6 @@ class ApiDeployment {
       escrowConfirmations.hashCode ^
       screeningSeconds.hashCode ^
       maxRelayerFee.hashCode ^
-      railgunFeeBps.hashCode ^
       usdTokens.hashCode ^
       deposits.hashCode ^
       bridgeAvailable.hashCode;
@@ -1003,7 +997,6 @@ class ApiDeployment {
           escrowConfirmations == other.escrowConfirmations &&
           screeningSeconds == other.screeningSeconds &&
           maxRelayerFee == other.maxRelayerFee &&
-          railgunFeeBps == other.railgunFeeBps &&
           usdTokens == other.usdTokens &&
           deposits == other.deposits &&
           bridgeAvailable == other.bridgeAvailable;

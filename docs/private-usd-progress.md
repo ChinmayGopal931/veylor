@@ -3217,16 +3217,20 @@ M8 status (2026-10-14): the non-device parts are done.
     Railgun's 0.25 % (a $5 swap delivers about $4.48 at a $0.50 fee), and a
     USD → ZEC size is the typed total less Railgun's unshield fee and the
     funding fee ($5.52 to $50.63 typed at a $0.50 fee). The refusals say
-    those, worked out from the quote that prices the search, or from the
-    relayer's funding fee now (`private_usd_reverse_range`). Use it all and
+    those, from the edge's own quote (a deposit of $50 can need more notes,
+    and a dearer network fee, than one of $5), or from the relayer's funding
+    fee now (`private_usd_reverse_range`). Use it all and
     Max fill in the most one bridge takes. A smallest ZEC → USD bridge
     leaves less than the least a conversion to ZEC takes.
   - **Tests.** Rust: a size or a total just outside the range is refused
     with the maker never asked and the next quote at index 0, the edges are
     quoted, and the debit range holds to `escrow_for` across fees. Dart: the
-    search's refusals name the edge's ZEC to the zatoshi, Use it all asks for
-    the largest, a refinement under the floor is refused unasked, and the
-    reverse flow names the range and quotes Max at its most. The harness's
+    search's refusals name the edge's ZEC to the zatoshi from the edge's own
+    quote, typing what Use it all filled in quotes the largest, a refinement
+    under the floor asks the smallest swap's quote whether it still fits, and
+    the reverse flow names the range and quotes Max at its most. A forward
+    refusal can spend an index on that edge's quote; a reverse one spends
+    none. The harness's
     amounts moved from $1 to $10 to stay inside the range.
 
 - **D-2 (M0.1 step 3): the throwaway worktree's workspace was narrowed** to
