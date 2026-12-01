@@ -2,9 +2,9 @@
 
 # Veylor
 
-Veylor is a self-custody Zcash wallet for shielded ZEC, with a polished desktop
+Veylor is a self-custody  wallet for shielded ZEC and 0zkUSDC, with a polished desktop
 experience built around clarity, privacy, and ease of use. It is for users who
-want to create, receive, shield, and send ZEC without giving a hosted wallet
+want to create, receive, shield, and send ZEC or 0zkUSDC without giving a hosted wallet
 service control over their funds.
 
 Official public releases currently focus on signed and notarized macOS DMGs.
@@ -14,7 +14,7 @@ Official public releases currently focus on signed and notarized macOS DMGs.
 - Create or import a Zcash wallet.
 - Use a clean, modern interface designed to make shielded Zcash easier to use.
 - Receive to shielded Unified Addresses or transparent addresses.
-- Send ZEC from shielded balance.
+- Send ZEC/0zkusdc from shielded balance.
 - Add memos when sending to shielded recipients.
 - Shield funds received to a transparent address.
 - Use multiple accounts in one wallet.
