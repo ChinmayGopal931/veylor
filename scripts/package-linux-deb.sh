@@ -233,7 +233,7 @@ Depends: $depends
 Recommends: libwebkit2gtk-4.1-0, gnome-keyring | kwalletmanager | keepassxc, gstreamer1.0-plugins-base, gstreamer1.0-plugins-good, gstreamer1.0-pipewire
 Section: utils
 Priority: optional
-Homepage: https://github.com/ChinmayGopal931/vizor-fork
+Homepage: https://github.com/ChinmayGopal931/veylor
 Description: $APP_NAME, a self-custody Zcash wallet
  $APP_NAME keeps a Zcash wallet on this computer, with shielded payments,
  swaps and Shielded USD. Shielded USD needs WebKitGTK 4.1 (recommended);

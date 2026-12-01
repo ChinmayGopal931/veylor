@@ -31,7 +31,7 @@ SIGNING_IDENTITY="Developer ID Application: Zapp LLC (${VEYLOR_TEAM_ID})"
 PROFILE_NAME="Veylor Desktop Developer ID"
 
 # Updates: GitHub Releases on the fork, verified with Veylor's EdDSA key.
-RELEASE_REPOSITORY="ChinmayGopal931/vizor-fork"
+RELEASE_REPOSITORY="ChinmayGopal931/veylor"
 SPARKLE_FEED_URL="https://github.com/${RELEASE_REPOSITORY}/releases/latest/download/appcast.xml"
 SPARKLE_PUBLIC_ED_KEY="25Gjp3M2h14oTrfaBpmobsrqF+92J7yOo0X7QP+GvSE="
 SPARKLE_KEY_ACCOUNT="veylor-desktop"

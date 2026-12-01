@@ -30,7 +30,7 @@ Options:
   --keychain-service NAME  default "Veylor Android APK keystore"
   --keychain-account NAME  default veylor-apk
   --repo OWNER/NAME        the attestation's repository
-                           (default ChinmayGopal931/vizor-fork)
+                           (default ChinmayGopal931/veylor)
 
 The keystore's password, which is also the key's, is read from the login
 Keychain and reaches apksigner through its environment, never a command line.
@@ -55,7 +55,7 @@ keystore="${HOME}/keys/veylor/veylor-apk.jks"
 key_alias="apk"
 keychain_service="Veylor Android APK keystore"
 keychain_account="veylor-apk"
-repo="ChinmayGopal931/vizor-fork"
+repo="ChinmayGopal931/veylor"
 
 while (($# > 0)); do
   case "$1" in
