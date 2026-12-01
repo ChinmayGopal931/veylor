@@ -1,4 +1,11 @@
-![Veylor banner](.github/assets/gh-vizor-banner.png)
+<p align="center">
+  <a href="https://veylor.cash">
+    <picture>
+      <source media="(prefers-color-scheme: dark)" srcset=".github/assets/veylor-wordmark-dark.svg">
+      <img src=".github/assets/veylor-wordmark-light.svg" alt="Veylor" width="340">
+    </picture>
+  </a>
+</p>
 
 # Veylor
 

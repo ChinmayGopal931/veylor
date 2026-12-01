@@ -278,7 +278,7 @@ jobs:
       # Signed build provenance (Sigstore, through GitHub's attestations) for
       # every file Velopack wrote: the installer, the portable zip and the
       # update package. Anyone checks one with
-      # `gh attestation verify <file> --repo ChinmayGopal931/vizor-fork`.
+      # `gh attestation verify <file> --repo ChinmayGopal931/veylor`.
       - name: Attest the packages
         uses: actions/attest-build-provenance@v4
         with:

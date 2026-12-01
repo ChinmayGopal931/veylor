@@ -371,7 +371,7 @@ jobs:
       # Signed build provenance (Sigstore, through GitHub's attestations): each
       # file's SHA-256 bound to this repository, commit and workflow run.
       # Anyone checks a download with
-      # `gh attestation verify <file> --repo ChinmayGopal931/vizor-fork`.
+      # `gh attestation verify <file> --repo ChinmayGopal931/veylor`.
       - name: Attest the AppImage and the .deb
         uses: actions/attest-build-provenance@v4
         with:

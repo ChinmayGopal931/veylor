@@ -2,6 +2,13 @@
 
 Moved from AGENTS.md on 2026-11-22. AGENTS.md lists where every former section went.
 
+The repository was `ChinmayGopal931/vizor-fork` until 2026-12-01. GitHub
+redirects the old name, and the repository is still a fork of
+`chainapsis/vizor-wallet`. A build attestation keeps the repository name it
+was signed under, so releases from before the rename (Android 1.0.7, Linux and
+Windows 0.9.5 and earlier) verify with `ChinmayGopal931/vizor-fork` and later
+ones with `ChinmayGopal931/veylor`.
+
 ## Google Play opt-out (VIZOR_DEGOOGLED)
 
 Android builds include Google Play integrations by default. Direct APK and
@@ -136,7 +143,8 @@ What a user runs to check a download (the release notes carry this):
 1. `gh attestation verify veylor-1.0.3-10-unsigned.apk --repo
    ChinmayGopal931/vizor-fork --signer-workflow
    ChinmayGopal931/vizor-fork/.github/workflows/veylor-android.yml`: this
-   repository's workflow built the file. Outside a terminal it prints nothing
+   repository's workflow built the file (releases after 1.0.7 name
+   `ChinmayGopal931/veylor` in both). Outside a terminal it prints nothing
    and only its exit status tells; `--format json --jq
    '.[].verificationResult.signature.certificate.sourceRepositoryDigest'`
    prints the commit, which must be the release tag's.
@@ -297,7 +305,7 @@ release from a clean tree and publishes nothing:
   `build/macos` keeps its bundle.
 - **Sparkle.** `SPARKLE_ENABLED` is compiled in. A staged copy of the app gets
   `SUFeedURL`
-  (`https://github.com/ChinmayGopal931/vizor-fork/releases/latest/download/appcast.xml`),
+  (`https://github.com/ChinmayGopal931/veylor/releases/latest/download/appcast.xml`),
   `SUPublicEDKey`, a required feed signature and verification before
   extraction, as upstream's lane sets them. Sparkle's helpers and the app are
   then signed again. Upstream's update-over-Tor handling is unchanged.
@@ -350,7 +358,8 @@ A run without `public_release` stays `-internal.<run>` and publishes nothing.
 - **Never latest** (`--latest=false`): the Mac's DMG link and update feed
   resolve through "latest". The website links the Linux files by their tag.
 - **Anyone checks a download:**
-  `gh attestation verify <file> --repo ChinmayGopal931/vizor-fork`.
+  `gh attestation verify <file> --repo ChinmayGopal931/veylor`
+  (`ChinmayGopal931/vizor-fork` for 0.9.5 and earlier).
 - **Not yet:** the AppImages are unsigned (`LINUX_APPIMAGE_UNSIGNED`), the .debs
   come from no repository, and nothing updates itself.
 
@@ -404,8 +413,9 @@ Linux's rules hold, in `veylor-windows.yml`'s own `publish` job:
   can't start there without it. The notes say so; delay-loading them in the
   plugin would let the app start and only the scanner need them.
 - **Anyone checks a download:**
-  `gh attestation verify <file> --repo ChinmayGopal931/vizor-fork
-  --signer-workflow ChinmayGopal931/vizor-fork/.github/workflows/veylor-windows.yml`.
+  `gh attestation verify <file> --repo ChinmayGopal931/veylor
+  --signer-workflow ChinmayGopal931/veylor/.github/workflows/veylor-windows.yml`
+  (`ChinmayGopal931/vizor-fork` in both for 0.9.5 and earlier).
 - **Not yet:** the installers are unsigned (SmartScreen warns until a
   code-signing certificate signs them), and nothing updates itself.
 
