@@ -2382,6 +2382,78 @@
   "privateUsdBannerKeepOpen": "끝‍날 때‍까‍지 Veylor‍를 열‍어 두‍세‍요",
   "privateUsdBannerRelayerClaims": "릴‍레‍이‍어‍가 달‍러‍를 수‍령‍하‍니 Veylor‍를 나‍가‍도 돼‍요",
   "privateUsdBannerRelayerDetail": "{detail}\n릴‍레‍이‍어‍가 달‍러‍를 수‍령‍하‍니 Veylor‍를 나‍가‍도 돼‍요",
+  "privateUsdBridgeRelayerReview": "마켓 메이커가 입금을 확인할 때까지 Veylor를 열어 두세요. 이후 중계자가 받는 사람에게 지급합니다.",
+  "@privateUsdBridgeRelayerReview": {
+    "description": "Instructions while a relayer will claim a bridge to a recipient."
+  },
+  "privateUsdBridgeRelayerClaim": "입금이 확인되었습니다. 중계자가 받는 사람에게 지급합니다. 이제 Veylor를 닫아도 됩니다.",
+  "@privateUsdBridgeRelayerClaim": {
+    "description": "Progress once the relayer has accepted a bridge payment to a recipient."
+  },
+  "privateUsdBridgeRecipientQuote": "브리지할 ZEC를 입력하세요. 견적에 받는 사람이 받을 금액이 표시됩니다.",
+  "@privateUsdBridgeRecipientQuote": {
+    "description": "How a quote works when bridging to another wallet."
+  },
+  "privateUsdBridgePayingRecipient": "받는 사람에게 지급 중",
+  "@privateUsdBridgePayingRecipient": {
+    "description": "Progress step for a payout to a different wallet."
+  },
+  "privateUsdBridgePublicPaid": "선택한 이더리움 주소로 USDC를 지급했습니다.",
+  "@privateUsdBridgePublicPaid": {
+    "description": "Confirmed public USDC bridge payment to a recipient."
+  },
+  "privateUsdBridgeShieldedPaid": "선택한 Railgun 주소로 차폐 USD를 보냈습니다. Railgun의 검사가 끝나면 받는 사람이 사용할 수 있습니다.",
+  "@privateUsdBridgeShieldedPaid": {
+    "description": "Confirmed shielded bridge payment to a recipient who may still be screened."
+  },
+  "privateUsdBridgeDestination": "받는 주소",
+  "@privateUsdBridgeDestination": {
+    "description": "Heading above the bridge payout address."
+  },
+  "privateUsdBridgeWallet": "내 지갑",
+  "@privateUsdBridgeWallet": {
+    "description": "Bridge payout option that pays the active account."
+  },
+  "privateUsdBridgePublic": "공개",
+  "@privateUsdBridgePublic": {
+    "description": "Bridge payout option for a public Ethereum address."
+  },
+  "privateUsdBridgeOwnBalance": "내 비공개 USD 잔액",
+  "@privateUsdBridgeOwnBalance": {
+    "description": "Destination shown when bridging to the active account."
+  },
+  "privateUsdBridgePublicUnavailable": "현재 공개 USDC를 보낼 수 없어요.",
+  "@privateUsdBridgePublicUnavailable": {
+    "description": "The relayer is not offering public USDC bridge payouts."
+  },
+  "privateUsdBridgePublicFailed": "현재 이 주소로 공개 USDC를 보낼 수 없어요.",
+  "@privateUsdBridgePublicFailed": {
+    "description": "The selected Ethereum payout is unavailable."
+  },
+  "privateUsdBridgeInvalidRecipient": "받는 주소와 네트워크를 확인하세요.",
+  "@privateUsdBridgeInvalidRecipient": {
+    "description": "A bridge recipient failed address or network validation."
+  },
+  "privateUsdBridgeRecipientReceived": "받는 사람이 받은 금액",
+  "@privateUsdBridgeRecipientReceived": {
+    "description": "Amount delivered to the bridge recipient."
+  },
+  "privateUsdBridgeSentPublic": "USDC 보냄",
+  "@privateUsdBridgeSentPublic": {
+    "description": "Completed bridge payment to an Ethereum address."
+  },
+  "privateUsdBridgeSentShielded": "0zkUSDC 보냄",
+  "@privateUsdBridgeSentShielded": {
+    "description": "Completed bridge payment to a Railgun address."
+  },
+  "privateUsdBridgePublicInfo": "받는 사람은 중계 수수료를 뺀 USDC를 Ethereum에서 받아요. 주소와 금액은 공개돼요.",
+  "@privateUsdBridgePublicInfo": {
+    "description": "Explanation of a forward bridge payment in public USDC."
+  },
+  "privateUsdBridgeShieldedInfo": "받는 사람은 중계 및 Railgun 수수료를 뺀 비공개 USD를 받아요. Railgun 검사가 끝나면 사용할 수 있어요.",
+  "@privateUsdBridgeShieldedInfo": {
+    "description": "Explanation of a bridge payout to another Railgun wallet."
+  },
   "privateUsdBridgedTitle": "브‍리‍지 완‍료",
   "privateUsdBridgedYouPaid": "지‍불‍한 금‍액",
   "privateUsdBridgedYouReceived": "받‍은 금‍액",

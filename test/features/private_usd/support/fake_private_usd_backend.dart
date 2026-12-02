@@ -20,6 +20,7 @@ ApiForwardRecord forwardRecord({
   BigInt? maxTotalZat,
   String amount = '16000000',
   String receives = '15500000',
+  String? recipient,
   String relayerFee = '460000',
   int? t0,
   int? t1,
@@ -40,6 +41,7 @@ ApiForwardRecord forwardRecord({
   maxTotalZat: maxTotalZat ?? BigInt.from(48010000),
   amount: amount,
   receives: receives,
+  recipient: recipient,
   relayerFee: relayerFee,
   t0: t0,
   t1: t1,
@@ -109,6 +111,8 @@ class FakePrivateUsdBackend implements PrivateUsdSwapBackend {
   ApiActivity? currentActivity;
 
   ApiForwardQuote Function(int units)? onQuote;
+  final quotedRecipients = <String?>[];
+  final acceptedRecipients = <String?>[];
   ApiAcceptResult Function(int index)? onAccept;
 
   /// Answers a reverse quote for the total it names.
@@ -167,8 +171,10 @@ class FakePrivateUsdBackend implements PrivateUsdSwapBackend {
     String accountUuid,
     PrivateUsdSecretReader secret, {
     required int units,
+    String? recipient,
   }) async {
     await _secret(secret);
+    quotedRecipients.add(recipient);
     return onQuote!(units);
   }
 
@@ -180,9 +186,11 @@ class FakePrivateUsdBackend implements PrivateUsdSwapBackend {
     required int index,
     required BigInt maxTotalZat,
     required bool relayerClaims,
+    String? recipient,
   }) async {
     await _secret(secret);
     acceptedRelayerClaims.add(relayerClaims);
+    acceptedRecipients.add(recipient);
     final error = acceptError;
     if (error != null) throw error;
     return onAccept?.call(index) ??

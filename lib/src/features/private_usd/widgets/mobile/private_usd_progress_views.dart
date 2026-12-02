@@ -19,6 +19,7 @@ import '../../../swap/widgets/mobile/mobile_swap_status_content.dart';
 import '../../models/private_usd_record_key.dart';
 import '../../models/private_usd_reverse_presentation.dart';
 import '../../models/private_usd_status_presentation.dart';
+import '../../private_usd_copy.dart';
 import '../../providers/private_usd_engine_provider.dart';
 import '../../providers/private_usd_keep_awake_provider.dart';
 import '../../providers/private_usd_reverse_conversion_provider.dart';
@@ -100,6 +101,7 @@ class MobilePrivateUsdConversionView extends StatelessWidget {
               status: presentation.status,
               payAmountText: presentation.payAmountText,
               receiveAmountText: presentation.receiveAmountText,
+              publicPayout: presentation.publicPayout,
               bridged: presentation.bridged,
               celebrate: celebrate,
               onBridgedImpact: onBridgedImpact,
@@ -293,6 +295,7 @@ class PrivateUsdProgressBody extends StatelessWidget {
     required this.receiveAmountText,
     required this.onRetry,
     this.bridged = false,
+    this.publicPayout = false,
     this.celebrate = false,
     this.onBridgedImpact,
     this.resultTitle,
@@ -319,6 +322,7 @@ class PrivateUsdProgressBody extends StatelessWidget {
   /// It finished, screened: [PrivateUsdBridgedHero] stands for the result
   /// card.
   final bool bridged;
+  final bool publicPayout;
   final bool celebrate;
   final VoidCallback? onBridgedImpact;
   final String? resultTitle;
@@ -433,6 +437,7 @@ class PrivateUsdProgressBody extends StatelessWidget {
             status.receiveLabel,
             receiveAmountText,
             status.receiveAsset,
+            public: publicPayout,
           ),
           headerToBodyGap: AppSpacing.xs,
           activeTab: activeTab,
@@ -458,14 +463,17 @@ class PrivateUsdProgressBody extends StatelessWidget {
     AppLocalizations l10n,
     String label,
     String amountText,
-    SwapAsset asset,
-  ) => MobileSwapReviewHeaderRow(
+    SwapAsset asset, {
+    bool public = false,
+  }) => MobileSwapReviewHeaderRow(
     label: label,
     amountText: amountText,
     asset: asset,
-    icon: privateUsdHeaderIcon(asset),
+    icon: public ? null : privateUsdHeaderIcon(asset),
     bottomText: asset == SwapAsset.zec
         ? l10n.privateUsdShieldedZec
+        : public
+        ? PrivateUsdCopy.usdcSymbol
         : l10n.privateUsdTitle,
   );
 }

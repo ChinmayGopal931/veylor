@@ -19,6 +19,9 @@ import 'package:zcash_wallet/src/features/private_usd/services/private_usd_swap_
 import 'package:zcash_wallet/src/providers/account_provider.dart';
 import 'package:zcash_wallet/src/providers/network_upgrade_window_provider.dart';
 import 'package:zcash_wallet/src/rust/api/private_usd.dart';
+import 'package:zcash_wallet/src/rust/frb_generated.dart';
+import 'package:zcash_wallet/widgetbook/private_usd_use_cases.dart'
+    show previewPrivateUsdAddress;
 
 import 'support/fake_private_usd_backend.dart';
 import '../../support/test_l10n.dart';
@@ -53,12 +56,14 @@ void main() {
   void setHoldings(PrivateUsdZecHoldings holdings) =>
       container.read(_holdingsSource.notifier).set(holdings);
 
+  var supportsPublic = true;
   Future<void> start(
     WidgetTester tester, {
     PrivateUsdZecHoldings holdings = const PrivateUsdZecHoldings(
       spendable: null,
     ),
     bool pageStarts = false,
+    String? walletAddress,
     int reverseAvailable = 10000000,
   }) async {
     asked = [];
@@ -72,12 +77,20 @@ void main() {
         : _UnavailableReversePage();
     relayerClaims = MemoryRelayerClaimsStore();
     DateTime now() => tester.binding.clock.now();
+    supportsPublic = true;
     backend = FakePrivateUsdBackend(records: {account: []})
       ..onQuote = (units) {
         asked.add(units);
         final depositZat = BigInt.from(units * zatPerUnit);
         final fee = nextFee == null ? null : BigInt.from(nextFee!);
         return ApiForwardQuote(
+          publicPayoutAvailable: supportsPublic,
+          recipient: backend.quotedRecipients.last == walletAddress
+              ? null
+              : backend.quotedRecipients.last,
+          walletAddress: backend.quotedRecipients.last == walletAddress
+              ? walletAddress
+              : null,
           index: asked.length,
           expiresAt: now().add(validity).millisecondsSinceEpoch ~/ 1000,
           amount: '$units',
@@ -154,6 +167,164 @@ void main() {
   PrivateUsdZecHoldings spendable(int zatoshi) => PrivateUsdZecHoldings(
     spendable: BigInt.from(zatoshi),
     authoritative: true,
+  );
+
+  const firstRecipient = '0x1111111111111111111111111111111111111111';
+  const secondRecipient = '0x2222222222222222222222222222222222222222';
+
+  convertTest(
+    'editing on review invalidates the old quote and only confirms the last recipient',
+    (tester) async {
+      await start(tester, holdings: spendable(oneZec));
+      await type(tester, '0.5');
+      expect(notifier().openReview(), isTrue);
+      notifier().setDestination(PrivateUsdPayoutMode.public, '0x123');
+      expect(state().canConfirm, isFalse);
+      expect(state().canRefreshQuote, isFalse);
+      expect(state().quote, isNull);
+      expect(await notifier().confirm(), isNull);
+
+      final pending = Completer<void>();
+      quoteGate = pending;
+      notifier().setDestination(PrivateUsdPayoutMode.public, firstRecipient);
+      await settle(tester);
+      notifier().setDestination(PrivateUsdPayoutMode.public, secondRecipient);
+      pending.complete();
+      quoteGate = null;
+      await tester.pump(Duration.zero);
+      expect(state().canConfirm, isFalse);
+      await settle(tester);
+      expect(state().quote!.quote.recipient, secondRecipient);
+      expect(state().canConfirm, isTrue);
+      expect(await notifier().confirm(), isNotNull);
+      expect(backend.acceptedRecipients, [secondRecipient]);
+    },
+  );
+
+  convertTest(
+    'a failed replacement quote can be retried on review for the same recipient',
+    (tester) async {
+      await start(tester, holdings: spendable(oneZec));
+      await type(tester, '0.5');
+      expect(notifier().openReview(), isTrue);
+      final original = backend.onQuote;
+      backend.onQuote = (_) => throw const ApiPrivateUsdError(
+        code: ApiPrivateUsdErrorCode.relayerUnreachable,
+        message: 'relayer unavailable',
+      );
+      notifier().setDestination(PrivateUsdPayoutMode.public, firstRecipient);
+      await settle(tester);
+      expect(state().quote, isNull);
+      expect(state().canRefreshQuote, isTrue);
+      expect(state().canConfirm, isFalse);
+
+      backend.onQuote = original;
+      notifier().refreshQuote();
+      await settle(tester);
+      expect(state().quote!.quote.recipient, firstRecipient);
+      expect(state().canConfirm, isTrue);
+    },
+  );
+
+  convertTest(
+    'a pasted shielded address recognized by Rust returns to My wallet',
+    (tester) async {
+      RustLib.initMock(api: _WalletAddressRust());
+      addTearDown(RustLib.dispose);
+      await start(
+        tester,
+        holdings: spendable(oneZec),
+        walletAddress: previewPrivateUsdAddress,
+      );
+      await type(tester, '0.5');
+      expect(notifier().openReview(), isTrue);
+      notifier().setDestination(
+        PrivateUsdPayoutMode.shielded,
+        previewPrivateUsdAddress,
+      );
+      await settle(tester);
+      expect(backend.quotedRecipients.last, previewPrivateUsdAddress);
+      expect(state().toWallet, isTrue);
+      expect(state().canConfirm, isTrue);
+      expect(state().quote!.quote.walletAddress, previewPrivateUsdAddress);
+      expect(await notifier().confirm(), isNotNull);
+      expect(backend.acceptedRecipients, [null]);
+    },
+  );
+
+  convertTest(
+    'public payouts unavailable blocks review and switching to my wallet requotes',
+    (tester) async {
+      await start(tester, holdings: spendable(oneZec));
+      supportsPublic = false;
+      await type(tester, '0.5');
+      final count = asked.length;
+      notifier().setDestination(PrivateUsdPayoutMode.public, firstRecipient);
+      await settle(tester);
+      expect(asked, hasLength(count));
+      expect(state().canReview, isFalse);
+      notifier().setDestination(PrivateUsdPayoutMode.wallet, '');
+      await settle(tester);
+      expect(state().canReview, isTrue);
+      expect(state().quote!.quote.recipient, isNull);
+    },
+  );
+
+  convertTest(
+    'a temporary USDC payout restriction keeps the address and allows a retry',
+    (tester) async {
+      const blocked = ApiPrivateUsdError(
+        code: ApiPrivateUsdErrorCode.publicPayoutBlocked,
+        message: 'USDC transfers are paused',
+      );
+      await start(tester, holdings: spendable(oneZec));
+      notifier().setDestination(PrivateUsdPayoutMode.public, firstRecipient);
+      await type(tester, '0.5');
+      expect(notifier().openReview(), isTrue);
+      backend.acceptError = blocked;
+      expect(await notifier().confirm(), isNull);
+      expect(state().recipient, firstRecipient);
+      expect(state().canConfirm, isFalse);
+      expect(state().canRefreshQuote, isTrue);
+
+      final original = backend.onQuote;
+      backend.onQuote = (_) => throw blocked;
+      notifier().refreshQuote();
+      await settle(tester);
+      expect(state().recipient, firstRecipient);
+      expect(
+        state().reviewMessage(testL10n),
+        testL10n.privateUsdBridgePublicFailed,
+      );
+      expect(state().canRefreshQuote, isTrue);
+
+      backend.onQuote = original;
+      backend.acceptError = null;
+      notifier().refreshQuote();
+      await settle(tester);
+      expect(await notifier().confirm(), isNotNull);
+      expect(backend.acceptedRecipients.last, firstRecipient);
+    },
+  );
+
+  convertTest(
+    'live terms can withdraw a reviewed public payout before acceptance',
+    (tester) async {
+      await start(tester, holdings: spendable(oneZec));
+      notifier().setDestination(PrivateUsdPayoutMode.public, firstRecipient);
+      await type(tester, '0.5');
+      expect(notifier().openReview(), isTrue);
+      backend.acceptError = const ApiPrivateUsdError(
+        code: ApiPrivateUsdErrorCode.publicPayoutUnavailable,
+        message: 'not offered',
+      );
+      expect(await notifier().confirm(), isNull);
+      expect(state().publicPayoutAvailable, isFalse);
+      expect(state().canConfirm, isFalse);
+      expect(state().canRefreshQuote, isFalse);
+      expect(state().quote, isNull);
+      expect(state().isExpired, isFalse);
+    },
   );
 
   convertTest('a paused quote waits, then quotes the latest amount once', (
@@ -646,6 +817,16 @@ final _holdingsSource =
       () => _HoldingsNotifier(const PrivateUsdZecHoldings()),
     );
 
+class _WalletAddressRust implements RustLibApi {
+  @override
+  bool crateApiPrivateUsdPrivateUsdIsValidRailgunAddress({
+    required String address,
+  }) => address == previewPrivateUsdAddress;
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
 class _EmptyBalance extends PrivateUsdBalanceNotifier {
   _EmptyBalance(super.accountUuid);
 
@@ -780,10 +961,16 @@ class _GatedBackend extends FakePrivateUsdBackend {
     String accountUuid,
     PrivateUsdSecretReader secret, {
     required int units,
+    String? recipient,
   }) async {
     final hold = gate();
     if (hold != null) await hold.future;
-    return inner.forwardQuote(accountUuid, secret, units: units);
+    return inner.forwardQuote(
+      accountUuid,
+      secret,
+      units: units,
+      recipient: recipient,
+    );
   }
 
   @override
@@ -794,6 +981,7 @@ class _GatedBackend extends FakePrivateUsdBackend {
     required int index,
     required BigInt maxTotalZat,
     required bool relayerClaims,
+    String? recipient,
   }) async {
     final hold = gate();
     if (hold != null) await hold.future;
@@ -804,6 +992,7 @@ class _GatedBackend extends FakePrivateUsdBackend {
       index: index,
       maxTotalZat: maxTotalZat,
       relayerClaims: relayerClaims,
+      recipient: recipient,
     );
   }
 }

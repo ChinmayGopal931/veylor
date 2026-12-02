@@ -476,6 +476,8 @@ class PrivateUsdPreviewFrame extends StatelessWidget {
 PrivateUsdZecQuote previewPrivateUsdQuote({
   Duration holds = const Duration(minutes: 2, seconds: 35),
   int index = 7,
+  String? recipient,
+  bool publicPayoutAvailable = true,
 }) {
   final expiresAt = previewPrivateUsdNow
       .add(holds)
@@ -483,12 +485,14 @@ PrivateUsdZecQuote previewPrivateUsdQuote({
   return PrivateUsdZecQuote(
     requestedUnits: 16000000,
     quote: ApiForwardQuote(
+      publicPayoutAvailable: publicPayoutAvailable,
+      recipient: recipient,
       index: index,
       expiresAt: previewPrivateUsdUnix(expiresAt),
       amount: '16000000',
       networkCost: '40000',
       relayerFee: '460000',
-      receives: '15500000',
+      receives: recipient?.startsWith('0x') == true ? '15540000' : '15500000',
       depositZat: BigInt.from(49990000),
       depositFeeZat: BigInt.from(10000),
       maxTotalZat: BigInt.from(50000000),
@@ -501,6 +505,7 @@ PrivateUsdZecQuote previewPrivateUsdQuote({
 PrivateUsdConvertState previewPrivateUsdConvertState({
   String amountText = '0.5',
   PrivateUsdZecQuote? quote,
+  PrivateUsdPayoutMode payoutMode = PrivateUsdPayoutMode.wallet,
   bool quoting = false,
   BigInt? spendable,
   bool catchingUp = false,
@@ -513,6 +518,10 @@ PrivateUsdConvertState previewPrivateUsdConvertState({
   now: now ?? previewPrivateUsdNow,
   amountText: amountText,
   quote: quote,
+  payoutMode: payoutMode,
+  addressText: quote?.quote.recipient ?? '',
+  recipient: quote?.quote.recipient,
+  publicPayoutAvailable: quote?.quote.publicPayoutAvailable,
   quoting: quoting,
   step: step,
   quoteError: quoteError,
@@ -531,6 +540,7 @@ PrivateUsdConvertState previewPrivateUsdConvertState({
 /// fee of 20,000 zatoshis was paid.
 ApiForwardRecord previewPrivateUsdRecord({
   int index = 7,
+  String? recipient,
   String? openFeeTxid,
   bool openFeeMined = false,
   ApiForwardPhase phase = ApiForwardPhase.confirming,
@@ -546,6 +556,7 @@ ApiForwardRecord previewPrivateUsdRecord({
   final acceptedAt = previewPrivateUsdNow.subtract(ago);
   int at(Duration after) => previewPrivateUsdUnix(acceptedAt.add(after));
   return ApiForwardRecord(
+    recipient: recipient,
     index: index,
     swapId:
         '0x7b2d41c09e5f8a3b6c1d0e9f8a7b6c5d4e3f2a1b0c9d8e7f6a5b4c3d2e1f0a9b',
@@ -692,6 +703,18 @@ Widget buildMobilePrivateUsdReviewUseCase(BuildContext context) =>
     _reviewPreview(
       previewPrivateUsdConvertState(
         quote: previewPrivateUsdQuote(),
+        step: PrivateUsdConvertStep.review,
+      ),
+    );
+
+/// Public USDC paid to a recipient on Ethereum.
+Widget buildMobilePrivateUsdReviewRecipientUseCase(BuildContext context) =>
+    _reviewPreview(
+      previewPrivateUsdConvertState(
+        quote: previewPrivateUsdQuote(
+          recipient: '0x1111111111111111111111111111111111111111',
+        ),
+        payoutMode: PrivateUsdPayoutMode.public,
         step: PrivateUsdConvertStep.review,
       ),
     );

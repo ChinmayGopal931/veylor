@@ -146,6 +146,7 @@ abstract interface class PrivateUsdSwapBackend {
     String accountUuid,
     PrivateUsdSecretReader secret, {
     required int units,
+    String? recipient,
   });
 
   /// Accepts the quote of swap [index] under call [opId], which [cancel]
@@ -159,6 +160,7 @@ abstract interface class PrivateUsdSwapBackend {
     required int index,
     required BigInt maxTotalZat,
     required bool relayerClaims,
+    String? recipient,
   });
 
   /// One look at the chain for swap [index], then at most one key step.
@@ -343,6 +345,7 @@ class RustPrivateUsdSwapBackend implements PrivateUsdSwapBackend {
     String accountUuid,
     PrivateUsdSecretReader secret, {
     required int units,
+    String? recipient,
   }) async {
     final context = _context();
     // A quote takes the wallet's first swap index: the store may not exist.
@@ -361,6 +364,7 @@ class RustPrivateUsdSwapBackend implements PrivateUsdSwapBackend {
         lightwalletdUrl: lightwalletdUrl,
         ethRpcUrl: ethRpcUrl,
         units: units,
+        recipient: recipient,
       ),
     );
   }
@@ -373,6 +377,7 @@ class RustPrivateUsdSwapBackend implements PrivateUsdSwapBackend {
     required int index,
     required BigInt maxTotalZat,
     required bool relayerClaims,
+    String? recipient,
   }) async {
     final context = _context();
     final storeDir = await getPrivateUsdDirPath(context.network);
@@ -393,6 +398,7 @@ class RustPrivateUsdSwapBackend implements PrivateUsdSwapBackend {
         index: index,
         maxTotalZat: maxTotalZat,
         relayerClaims: relayerClaims,
+        recipient: recipient,
       ),
     );
   }

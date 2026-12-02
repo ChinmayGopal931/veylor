@@ -8689,6 +8689,66 @@ class AppLocalizationsKo extends AppLocalizations {
   }
 
   @override
+  String get privateUsdBridgeRelayerReview =>
+      '마켓 메이커가 입금을 확인할 때까지 Veylor를 열어 두세요. 이후 중계자가 받는 사람에게 지급합니다.';
+
+  @override
+  String get privateUsdBridgeRelayerClaim =>
+      '입금이 확인되었습니다. 중계자가 받는 사람에게 지급합니다. 이제 Veylor를 닫아도 됩니다.';
+
+  @override
+  String get privateUsdBridgeRecipientQuote =>
+      '브리지할 ZEC를 입력하세요. 견적에 받는 사람이 받을 금액이 표시됩니다.';
+
+  @override
+  String get privateUsdBridgePayingRecipient => '받는 사람에게 지급 중';
+
+  @override
+  String get privateUsdBridgePublicPaid => '선택한 이더리움 주소로 USDC를 지급했습니다.';
+
+  @override
+  String get privateUsdBridgeShieldedPaid =>
+      '선택한 Railgun 주소로 차폐 USD를 보냈습니다. Railgun의 검사가 끝나면 받는 사람이 사용할 수 있습니다.';
+
+  @override
+  String get privateUsdBridgeDestination => '받는 주소';
+
+  @override
+  String get privateUsdBridgeWallet => '내 지갑';
+
+  @override
+  String get privateUsdBridgePublic => '공개';
+
+  @override
+  String get privateUsdBridgeOwnBalance => '내 비공개 USD 잔액';
+
+  @override
+  String get privateUsdBridgePublicUnavailable => '현재 공개 USDC를 보낼 수 없어요.';
+
+  @override
+  String get privateUsdBridgePublicFailed => '현재 이 주소로 공개 USDC를 보낼 수 없어요.';
+
+  @override
+  String get privateUsdBridgeInvalidRecipient => '받는 주소와 네트워크를 확인하세요.';
+
+  @override
+  String get privateUsdBridgeRecipientReceived => '받는 사람이 받은 금액';
+
+  @override
+  String get privateUsdBridgeSentPublic => 'USDC 보냄';
+
+  @override
+  String get privateUsdBridgeSentShielded => '0zkUSDC 보냄';
+
+  @override
+  String get privateUsdBridgePublicInfo =>
+      '받는 사람은 중계 수수료를 뺀 USDC를 Ethereum에서 받아요. 주소와 금액은 공개돼요.';
+
+  @override
+  String get privateUsdBridgeShieldedInfo =>
+      '받는 사람은 중계 및 Railgun 수수료를 뺀 비공개 USD를 받아요. Railgun 검사가 끝나면 사용할 수 있어요.';
+
+  @override
   String get privateUsdBridgedTitle => '브‍리‍지 완‍료';
 
   @override

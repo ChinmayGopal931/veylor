@@ -2382,6 +2382,78 @@
   "privateUsdBannerKeepOpen": "请保持 Veylor 打开直至完成",
   "privateUsdBannerRelayerClaims": "可以离开了：中继者会代你领取美元",
   "privateUsdBannerRelayerDetail": "{detail}\n可以离开了：中继者会代你领取美元",
+  "privateUsdBridgeRelayerReview": "请保持 Veylor 打开，直到做市商确认你的存款。随后中继方会向收款人付款。",
+  "@privateUsdBridgeRelayerReview": {
+    "description": "Instructions while a relayer will claim a bridge to a recipient."
+  },
+  "privateUsdBridgeRelayerClaim": "你的存款已确认。中继方会向收款人付款。现在可以关闭 Veylor。",
+  "@privateUsdBridgeRelayerClaim": {
+    "description": "Progress once the relayer has accepted a bridge payment to a recipient."
+  },
+  "privateUsdBridgeRecipientQuote": "输入要跨链的 ZEC 数量。报价会显示收款人可收到的金额。",
+  "@privateUsdBridgeRecipientQuote": {
+    "description": "How a quote works when bridging to another wallet."
+  },
+  "privateUsdBridgePayingRecipient": "正在向收款人付款",
+  "@privateUsdBridgePayingRecipient": {
+    "description": "Progress step for a payout to a different wallet."
+  },
+  "privateUsdBridgePublicPaid": "USDC 已支付到你选择的以太坊地址。",
+  "@privateUsdBridgePublicPaid": {
+    "description": "Confirmed public USDC bridge payment to a recipient."
+  },
+  "privateUsdBridgeShieldedPaid": "屏蔽 USD 已发送到你选择的 Railgun 地址。Railgun 筛查完成后，收款人即可使用。",
+  "@privateUsdBridgeShieldedPaid": {
+    "description": "Confirmed shielded bridge payment to a recipient who may still be screened."
+  },
+  "privateUsdBridgeDestination": "收款地址",
+  "@privateUsdBridgeDestination": {
+    "description": "Heading above the bridge payout address."
+  },
+  "privateUsdBridgeWallet": "我的钱包",
+  "@privateUsdBridgeWallet": {
+    "description": "Bridge payout option that pays the active account."
+  },
+  "privateUsdBridgePublic": "公开",
+  "@privateUsdBridgePublic": {
+    "description": "Bridge payout option for a public Ethereum address."
+  },
+  "privateUsdBridgeOwnBalance": "我的隐私美元余额",
+  "@privateUsdBridgeOwnBalance": {
+    "description": "Destination shown when bridging to the active account."
+  },
+  "privateUsdBridgePublicUnavailable": "暂时无法支付公开 USDC。",
+  "@privateUsdBridgePublicUnavailable": {
+    "description": "The relayer is not offering public USDC bridge payouts."
+  },
+  "privateUsdBridgePublicFailed": "目前无法向此地址支付公开 USDC。",
+  "@privateUsdBridgePublicFailed": {
+    "description": "The selected Ethereum payout is unavailable."
+  },
+  "privateUsdBridgeInvalidRecipient": "请检查收款地址及其网络。",
+  "@privateUsdBridgeInvalidRecipient": {
+    "description": "A bridge recipient failed address or network validation."
+  },
+  "privateUsdBridgeRecipientReceived": "收款人实收",
+  "@privateUsdBridgeRecipientReceived": {
+    "description": "Amount delivered to the bridge recipient."
+  },
+  "privateUsdBridgeSentPublic": "已发送 USDC",
+  "@privateUsdBridgeSentPublic": {
+    "description": "Completed bridge payment to an Ethereum address."
+  },
+  "privateUsdBridgeSentShielded": "已发送 0zkUSDC",
+  "@privateUsdBridgeSentShielded": {
+    "description": "Completed bridge payment to a Railgun address."
+  },
+  "privateUsdBridgePublicInfo": "收款人在以太坊上收到扣除中继费后的 USDC。地址和金额均公开可见。",
+  "@privateUsdBridgePublicInfo": {
+    "description": "Explanation of a forward bridge payment in public USDC."
+  },
+  "privateUsdBridgeShieldedInfo": "收款人收到扣除中继费和 Railgun 费用后的隐私美元。Railgun 筛查完成后即可使用。",
+  "@privateUsdBridgeShieldedInfo": {
+    "description": "Explanation of a bridge payout to another Railgun wallet."
+  },
   "privateUsdBridgedTitle": "跨链完成",
   "privateUsdBridgedYouPaid": "已支付金额",
   "privateUsdBridgedYouReceived": "已收到金额",

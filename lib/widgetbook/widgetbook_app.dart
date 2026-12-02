@@ -777,6 +777,10 @@ class WidgetbookApp extends StatelessWidget {
                       builder: buildMobilePrivateUsdReviewUseCase,
                     ),
                     WidgetbookUseCase(
+                      name: 'To a public USDC recipient',
+                      builder: buildMobilePrivateUsdReviewRecipientUseCase,
+                    ),
+                    WidgetbookUseCase(
                       name: 'To 0zkUSDC, Veylor claims',
                       builder: buildMobilePrivateUsdReviewManualUseCase,
                     ),

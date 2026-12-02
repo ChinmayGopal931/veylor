@@ -31,6 +31,7 @@ void main() {
     final depositZat = BigInt.from((units + (cost ?? 0)) * zatPerUnit);
     final fees = fee == null ? null : BigInt.from(fee);
     return ApiForwardQuote(
+      publicPayoutAvailable: true,
       index: asked.length,
       expiresAt: clock + validity,
       amount: '$units',
@@ -114,6 +115,7 @@ void main() {
   test('a fee quote\'s total is what the bridge needs the wallet to hold', () {
     final quote = PrivateUsdZecQuote(
       quote: ApiForwardQuote(
+        publicPayoutAvailable: true,
         index: 0,
         expiresAt: now + validity,
         amount: '1000000',

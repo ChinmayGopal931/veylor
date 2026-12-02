@@ -197,6 +197,7 @@ class _MobilePrivateUsdConvertScreenState
     final notifier = ref.read(privateUsdConvertProvider.notifier);
     return MobilePrivateUsdConvertView(
       state: state,
+      onDestinationChanged: notifier.setDestination,
       controller: _amount,
       focusNode: _focus,
       privacyModeEnabled: privacyModeEnabled,

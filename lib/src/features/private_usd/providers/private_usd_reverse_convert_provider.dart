@@ -262,11 +262,7 @@ class PrivateUsdReverseConvertNotifier
 
   /// "Refresh quote" on the review: the same amount, a new index.
   void refreshQuote() {
-    if (state.step != PrivateUsdConvertStep.review ||
-        !state.isExpired ||
-        state.quoting) {
-      return;
-    }
+    if (!state.canRefreshQuote) return;
     final units = state.units;
     if (units == null) return;
     state = state.copyWith(clearStartError: true);

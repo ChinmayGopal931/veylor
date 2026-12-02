@@ -8510,6 +8510,7 @@ fn wire__crate__api__private_usd__private_usd_forward_accept_impl(
             let api_index = <u32>::sse_decode(&mut deserializer);
             let api_max_total_zat = <u64>::sse_decode(&mut deserializer);
             let api_relayer_claims = <bool>::sse_decode(&mut deserializer);
+            let api_recipient = <Option<String>>::sse_decode(&mut deserializer);
             deserializer.end();
             move |context| {
                 transform_result_sse::<_, crate::api::private_usd::ApiPrivateUsdError>(
@@ -8526,6 +8527,7 @@ fn wire__crate__api__private_usd__private_usd_forward_accept_impl(
                             api_index,
                             api_max_total_zat,
                             api_relayer_claims,
+                            api_recipient,
                         )?;
                         Ok(output_ok)
                     })(),
@@ -8617,6 +8619,7 @@ fn wire__crate__api__private_usd__private_usd_forward_quote_impl(
             let api_lightwalletd_url = <String>::sse_decode(&mut deserializer);
             let api_eth_rpc_url = <String>::sse_decode(&mut deserializer);
             let api_units = <u32>::sse_decode(&mut deserializer);
+            let api_recipient = <Option<String>>::sse_decode(&mut deserializer);
             deserializer.end();
             move |context| {
                 transform_result_sse::<_, crate::api::private_usd::ApiPrivateUsdError>(
@@ -8630,6 +8633,7 @@ fn wire__crate__api__private_usd__private_usd_forward_quote_impl(
                             api_lightwalletd_url,
                             api_eth_rpc_url,
                             api_units,
+                            api_recipient,
                         )?;
                         Ok(output_ok)
                     })(),
@@ -14474,6 +14478,9 @@ impl SseDecode for crate::api::private_usd::ApiForwardPhase {
 impl SseDecode for crate::api::private_usd::ApiForwardQuote {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_recipient = <Option<String>>::sse_decode(deserializer);
+        let mut var_publicPayoutAvailable = <bool>::sse_decode(deserializer);
+        let mut var_walletAddress = <Option<String>>::sse_decode(deserializer);
         let mut var_index = <u32>::sse_decode(deserializer);
         let mut var_expiresAt = <i64>::sse_decode(deserializer);
         let mut var_amount = <String>::sse_decode(deserializer);
@@ -14488,6 +14495,9 @@ impl SseDecode for crate::api::private_usd::ApiForwardQuote {
         let mut var_openFeeNetworkZat = <Option<u64>>::sse_decode(deserializer);
         let mut var_openFeePayBy = <Option<i64>>::sse_decode(deserializer);
         return crate::api::private_usd::ApiForwardQuote {
+            recipient: var_recipient,
+            public_payout_available: var_publicPayoutAvailable,
+            wallet_address: var_walletAddress,
             index: var_index,
             expires_at: var_expiresAt,
             amount: var_amount,
@@ -14508,6 +14518,7 @@ impl SseDecode for crate::api::private_usd::ApiForwardQuote {
 impl SseDecode for crate::api::private_usd::ApiForwardRecord {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_recipient = <Option<String>>::sse_decode(deserializer);
         let mut var_index = <u32>::sse_decode(deserializer);
         let mut var_swapId = <String>::sse_decode(deserializer);
         let mut var_phase = <crate::api::private_usd::ApiForwardPhase>::sse_decode(deserializer);
@@ -14541,6 +14552,7 @@ impl SseDecode for crate::api::private_usd::ApiForwardRecord {
         let mut var_openFeeMined = <bool>::sse_decode(deserializer);
         let mut var_openFeePending = <bool>::sse_decode(deserializer);
         return crate::api::private_usd::ApiForwardRecord {
+            recipient: var_recipient,
             index: var_index,
             swap_id: var_swapId,
             phase: var_phase,
@@ -14808,6 +14820,9 @@ impl SseDecode for crate::api::private_usd::ApiPrivateUsdErrorCode {
             25 => crate::api::private_usd::ApiPrivateUsdErrorCode::WalletSyncing,
             26 => crate::api::private_usd::ApiPrivateUsdErrorCode::ClockOff,
             27 => crate::api::private_usd::ApiPrivateUsdErrorCode::AmountOutOfRange,
+            28 => crate::api::private_usd::ApiPrivateUsdErrorCode::InvalidDestination,
+            29 => crate::api::private_usd::ApiPrivateUsdErrorCode::PublicPayoutUnavailable,
+            30 => crate::api::private_usd::ApiPrivateUsdErrorCode::PublicPayoutBlocked,
             _ => unreachable!("Invalid variant for ApiPrivateUsdErrorCode: {}", inner),
         };
     }
@@ -21883,6 +21898,9 @@ impl flutter_rust_bridge::IntoIntoDart<crate::api::private_usd::ApiForwardPhase>
 impl flutter_rust_bridge::IntoDart for crate::api::private_usd::ApiForwardQuote {
     fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
         [
+            self.recipient.into_into_dart().into_dart(),
+            self.public_payout_available.into_into_dart().into_dart(),
+            self.wallet_address.into_into_dart().into_dart(),
             self.index.into_into_dart().into_dart(),
             self.expires_at.into_into_dart().into_dart(),
             self.amount.into_into_dart().into_dart(),
@@ -21915,6 +21933,7 @@ impl flutter_rust_bridge::IntoIntoDart<crate::api::private_usd::ApiForwardQuote>
 impl flutter_rust_bridge::IntoDart for crate::api::private_usd::ApiForwardRecord {
     fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
         [
+            self.recipient.into_into_dart().into_dart(),
             self.index.into_into_dart().into_dart(),
             self.swap_id.into_into_dart().into_dart(),
             self.phase.into_into_dart().into_dart(),
@@ -22277,6 +22296,9 @@ impl flutter_rust_bridge::IntoDart for crate::api::private_usd::ApiPrivateUsdErr
             Self::WalletSyncing => 25.into_dart(),
             Self::ClockOff => 26.into_dart(),
             Self::AmountOutOfRange => 27.into_dart(),
+            Self::InvalidDestination => 28.into_dart(),
+            Self::PublicPayoutUnavailable => 29.into_dart(),
+            Self::PublicPayoutBlocked => 30.into_dart(),
             _ => unreachable!(),
         }
     }
@@ -28058,6 +28080,9 @@ impl SseEncode for crate::api::private_usd::ApiForwardPhase {
 impl SseEncode for crate::api::private_usd::ApiForwardQuote {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <Option<String>>::sse_encode(self.recipient, serializer);
+        <bool>::sse_encode(self.public_payout_available, serializer);
+        <Option<String>>::sse_encode(self.wallet_address, serializer);
         <u32>::sse_encode(self.index, serializer);
         <i64>::sse_encode(self.expires_at, serializer);
         <String>::sse_encode(self.amount, serializer);
@@ -28077,6 +28102,7 @@ impl SseEncode for crate::api::private_usd::ApiForwardQuote {
 impl SseEncode for crate::api::private_usd::ApiForwardRecord {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <Option<String>>::sse_encode(self.recipient, serializer);
         <u32>::sse_encode(self.index, serializer);
         <String>::sse_encode(self.swap_id, serializer);
         <crate::api::private_usd::ApiForwardPhase>::sse_encode(self.phase, serializer);
@@ -28297,6 +28323,9 @@ impl SseEncode for crate::api::private_usd::ApiPrivateUsdErrorCode {
                 crate::api::private_usd::ApiPrivateUsdErrorCode::WalletSyncing => 25,
                 crate::api::private_usd::ApiPrivateUsdErrorCode::ClockOff => 26,
                 crate::api::private_usd::ApiPrivateUsdErrorCode::AmountOutOfRange => 27,
+                crate::api::private_usd::ApiPrivateUsdErrorCode::InvalidDestination => 28,
+                crate::api::private_usd::ApiPrivateUsdErrorCode::PublicPayoutUnavailable => 29,
+                crate::api::private_usd::ApiPrivateUsdErrorCode::PublicPayoutBlocked => 30,
                 _ => {
                     unimplemented!("");
                 }

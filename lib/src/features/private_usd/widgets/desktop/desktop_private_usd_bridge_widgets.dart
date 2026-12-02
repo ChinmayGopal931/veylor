@@ -38,6 +38,7 @@ Future<void> showDesktopPrivateUsdConvertInfo(
   BuildContext context, {
   required Duration takes,
   required bool relayerClaims,
+  String? destinationInfo,
 }) {
   final l10n = context.l10n;
   final about = PrivateUsdCopy.about(l10n, takes);
@@ -45,14 +46,17 @@ Future<void> showDesktopPrivateUsdConvertInfo(
     context,
     title: l10n.privateUsdConvertInfoTitle,
     steps: [
-      l10n.privateUsdConvertInfoStepQuote,
+      destinationInfo == null
+          ? l10n.privateUsdConvertInfoStepQuote
+          : l10n.privateUsdBridgeRecipientQuote,
       l10n.privateUsdConvertInfoStepDeposit,
-      relayerClaims
-          ? l10n.privateUsdConvertInfoStepClaimRelayer
-          : l10n.privateUsdConvertInfoStepClaim,
+      destinationInfo ??
+          (relayerClaims
+              ? l10n.privateUsdConvertInfoStepClaimRelayer
+              : l10n.privateUsdConvertInfoStepClaim),
     ],
     notes: [
-      l10n.privateUsdConvertInfoNoteEither,
+      if (destinationInfo == null) l10n.privateUsdConvertInfoNoteEither,
       relayerClaims
           ? l10n.privateUsdConvertInfoNoteTimeRelayer(about)
           : l10n.privateUsdConvertInfoNoteTime(about),
@@ -65,6 +69,7 @@ Future<void> showDesktopPrivateUsdReviewInfo(
   BuildContext context, {
   required String railgunPercent,
   required bool relayerClaims,
+  String? destinationInfo,
 }) {
   final l10n = context.l10n;
   return showDesktopPrivateUsdInfo(
@@ -72,7 +77,8 @@ Future<void> showDesktopPrivateUsdReviewInfo(
     title: l10n.privateUsdConvertReviewInfoTitle,
     steps: [
       l10n.privateUsdConvertReviewInfoPay,
-      l10n.privateUsdConvertReviewInfoReceive(railgunPercent),
+      destinationInfo ??
+          l10n.privateUsdConvertReviewInfoReceive(railgunPercent),
       l10n.privateUsdConvertReviewInfoQuote,
     ],
     notes: [
@@ -90,6 +96,7 @@ Future<void> showDesktopPrivateUsdProgressInfo(
   required int zcashConfirmations,
   required Duration screening,
   required bool relayerClaims,
+  String? destinationInfo,
 }) {
   final l10n = context.l10n;
   return showDesktopPrivateUsdInfo(
@@ -99,12 +106,14 @@ Future<void> showDesktopPrivateUsdProgressInfo(
       l10n.privateUsdConvertProgressInfoOpen,
       l10n.privateUsdConvertProgressInfoDeposit,
       l10n.privateUsdConvertProgressInfoConfirm(zcashConfirmations),
-      relayerClaims
-          ? l10n.privateUsdConvertProgressInfoClaimRelayer
-          : l10n.privateUsdConvertProgressInfoClaim,
-      l10n.privateUsdConvertProgressInfoScreen(
-        PrivateUsdCopy.about(l10n, screening),
-      ),
+      destinationInfo ??
+          (relayerClaims
+              ? l10n.privateUsdConvertProgressInfoClaimRelayer
+              : l10n.privateUsdConvertProgressInfoClaim),
+      if (destinationInfo == null)
+        l10n.privateUsdConvertProgressInfoScreen(
+          PrivateUsdCopy.about(l10n, screening),
+        ),
     ],
     notes: [
       l10n.privateUsdConvertProgressInfoRefund,
@@ -157,15 +166,18 @@ MobileSwapReviewHeaderRow desktopPrivateUsdHeaderRow(
   required String amountText,
   required SwapAsset asset,
   String? bottomText,
+  bool public = false,
 }) => MobileSwapReviewHeaderRow(
   label: label,
   amountText: amountText,
   asset: asset,
-  icon: privateUsdHeaderIcon(asset),
+  icon: public ? null : privateUsdHeaderIcon(asset),
   bottomText:
       bottomText ??
       (asset == SwapAsset.zec
           ? l10n.privateUsdShieldedZec
+          : public
+          ? PrivateUsdCopy.usdcSymbol
           : l10n.privateUsdTitle),
 );
 
@@ -306,6 +318,7 @@ class DesktopPrivateUsdProgressBody extends StatelessWidget {
     required this.onTabChanged,
     required this.onToggleDetails,
     this.bridged = false,
+    this.publicPayout = false,
     this.celebrate = false,
     this.resultTitle,
     this.resultBody,
@@ -330,6 +343,7 @@ class DesktopPrivateUsdProgressBody extends StatelessWidget {
 
   /// It finished: [PrivateUsdBridgedHero] stands for the result.
   final bool bridged;
+  final bool publicPayout;
 
   /// The bridge finished in view: the sign switches on with its shockwave.
   final bool celebrate;
@@ -404,6 +418,7 @@ class DesktopPrivateUsdProgressBody extends StatelessWidget {
             label: status.receiveLabel,
             amountText: receiveAmountText,
             asset: status.receiveAsset,
+            public: publicPayout,
           ),
           headerToBodyGap: AppSpacing.xs,
           activeTab: activeTab,

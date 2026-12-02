@@ -18,7 +18,8 @@ use super::{ErrorCode, PrivateUsdError};
 struct QuoteRequest {
     units: u32,
     payout: Address,
-    payout_note: Word,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    payout_note: Option<Word>,
 }
 
 #[derive(Serialize)]
@@ -60,12 +61,12 @@ impl<'a, T: HttpTransport> MakerClient<'a, T> {
         &self,
         units: u32,
         payout: [u8; 20],
-        payout_note: [u8; 32],
+        payout_note: Option<[u8; 32]>,
     ) -> Result<SwapQuote, SwapHttpError> {
         let body = QuoteRequest {
             units,
             payout: Hex(payout),
-            payout_note: Hex(payout_note),
+            payout_note: payout_note.map(Hex),
         };
         post_json(
             self.transport,
@@ -195,7 +196,10 @@ mod tests {
             ErrorCode::Other,
             ErrorCode::MakerUnavailable,
         ] {
-            let error = maker.quote(50_000_000, [4; 20], [5; 32]).await.unwrap_err();
+            let error = maker
+                .quote(50_000_000, [4; 20], Some([5; 32]))
+                .await
+                .unwrap_err();
             assert_eq!(quote_error(error).code, expected);
         }
     }
@@ -235,7 +239,10 @@ mod tests {
         let maker = MakerClient::new(&transport, &format!("{}/maker/", server.url));
         let quote_id = hex(32, 0x22);
 
-        let quote = maker.quote(1_000_000, [4; 20], [5; 32]).await.unwrap();
+        let quote = maker
+            .quote(1_000_000, [4; 20], Some([5; 32]))
+            .await
+            .unwrap();
         assert_eq!(quote.amount.0, 1_000_000);
 
         // An accept names the deadlines, the ticket and the contract's late

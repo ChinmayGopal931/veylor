@@ -75,6 +75,12 @@ String? privateUsdErrorMessage(
   ApiPrivateUsdErrorCode.zcashWallet => l10n.privateUsdConvertErrorWallet,
   ApiPrivateUsdErrorCode.depositUnpayable =>
     l10n.privateUsdConvertErrorUnpayable,
+  ApiPrivateUsdErrorCode.invalidDestination =>
+    l10n.privateUsdBridgeInvalidRecipient,
+  ApiPrivateUsdErrorCode.publicPayoutBlocked =>
+    l10n.privateUsdBridgePublicFailed,
+  ApiPrivateUsdErrorCode.publicPayoutUnavailable =>
+    l10n.privateUsdBridgePublicUnavailable,
   ApiPrivateUsdErrorCode.quoteExpired => l10n.privateUsdConvertQuoteRanOut,
   ApiPrivateUsdErrorCode.makerUnavailable => l10n.privateUsdConvertErrorMaker,
   ApiPrivateUsdErrorCode.makerBusy => l10n.privateUsdConvertErrorMakerBusy,
@@ -128,6 +134,12 @@ String privateUsdProblemMessage(
   ApiPrivateUsdErrorCode.ethereumUnreachable ||
   ApiPrivateUsdErrorCode.chainLagging => l10n.privateUsdConvertProblemEthereum,
   ApiPrivateUsdErrorCode.clockOff => privateUsdClockProblemMessage(l10n),
+  ApiPrivateUsdErrorCode.publicPayoutUnavailable =>
+    l10n.privateUsdBridgePublicUnavailable,
+  ApiPrivateUsdErrorCode.publicPayoutBlocked =>
+    l10n.privateUsdBridgePublicFailed,
+  ApiPrivateUsdErrorCode.invalidDestination =>
+    l10n.privateUsdBridgeInvalidRecipient,
   ApiPrivateUsdErrorCode.railgunClosed => l10n.privateUsdConvertProblemRailgun,
   ApiPrivateUsdErrorCode.zcashWallet => l10n.privateUsdConvertProblemWallet,
   ApiPrivateUsdErrorCode.depositUnpayable =>

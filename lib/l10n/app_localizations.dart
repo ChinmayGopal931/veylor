@@ -14462,6 +14462,114 @@ abstract class AppLocalizations {
   /// **'{detail}\nYou can leave: the relayer claims your dollars'**
   String privateUsdBannerRelayerDetail(String detail);
 
+  /// Instructions while a relayer will claim a bridge to a recipient.
+  ///
+  /// In en, this message translates to:
+  /// **'Keep Veylor open until the market maker confirms your deposit. The relayer then pays the recipient.'**
+  String get privateUsdBridgeRelayerReview;
+
+  /// Progress once the relayer has accepted a bridge payment to a recipient.
+  ///
+  /// In en, this message translates to:
+  /// **'Your deposit is confirmed. The relayer will pay the recipient. You can close Veylor.'**
+  String get privateUsdBridgeRelayerClaim;
+
+  /// How a quote works when bridging to another wallet.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter the ZEC you want to bridge. The quote shows how much the recipient gets.'**
+  String get privateUsdBridgeRecipientQuote;
+
+  /// Progress step for a payout to a different wallet.
+  ///
+  /// In en, this message translates to:
+  /// **'Paying the recipient'**
+  String get privateUsdBridgePayingRecipient;
+
+  /// Confirmed public USDC bridge payment to a recipient.
+  ///
+  /// In en, this message translates to:
+  /// **'The USDC was paid to the Ethereum address you chose.'**
+  String get privateUsdBridgePublicPaid;
+
+  /// Confirmed shielded bridge payment to a recipient who may still be screened.
+  ///
+  /// In en, this message translates to:
+  /// **'The shielded USD was sent to the Railgun address you chose. Railgun screens it before the recipient can spend it.'**
+  String get privateUsdBridgeShieldedPaid;
+
+  /// Heading above the bridge payout address.
+  ///
+  /// In en, this message translates to:
+  /// **'Destination address'**
+  String get privateUsdBridgeDestination;
+
+  /// Bridge payout option that pays the active account.
+  ///
+  /// In en, this message translates to:
+  /// **'My wallet'**
+  String get privateUsdBridgeWallet;
+
+  /// Bridge payout option for a public Ethereum address.
+  ///
+  /// In en, this message translates to:
+  /// **'Public'**
+  String get privateUsdBridgePublic;
+
+  /// Destination shown when bridging to the active account.
+  ///
+  /// In en, this message translates to:
+  /// **'Your Shielded USD balance'**
+  String get privateUsdBridgeOwnBalance;
+
+  /// The relayer is not offering public USDC bridge payouts.
+  ///
+  /// In en, this message translates to:
+  /// **'Public USDC payouts are unavailable right now.'**
+  String get privateUsdBridgePublicUnavailable;
+
+  /// The selected Ethereum payout is unavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'Public USDC cannot be paid to this address right now.'**
+  String get privateUsdBridgePublicFailed;
+
+  /// A bridge recipient failed address or network validation.
+  ///
+  /// In en, this message translates to:
+  /// **'Check the destination address and its network.'**
+  String get privateUsdBridgeInvalidRecipient;
+
+  /// Amount delivered to the bridge recipient.
+  ///
+  /// In en, this message translates to:
+  /// **'Recipient received'**
+  String get privateUsdBridgeRecipientReceived;
+
+  /// Completed bridge payment to an Ethereum address.
+  ///
+  /// In en, this message translates to:
+  /// **'Sent USDC'**
+  String get privateUsdBridgeSentPublic;
+
+  /// Completed bridge payment to a Railgun address.
+  ///
+  /// In en, this message translates to:
+  /// **'Sent 0zkUSDC'**
+  String get privateUsdBridgeSentShielded;
+
+  /// Explanation of a forward bridge payment in public USDC.
+  ///
+  /// In en, this message translates to:
+  /// **'The recipient gets USDC on Ethereum after the relayer fee. The address and amount are public.'**
+  String get privateUsdBridgePublicInfo;
+
+  /// Explanation of a bridge payout to another Railgun wallet.
+  ///
+  /// In en, this message translates to:
+  /// **'The recipient gets shielded USD after the relayer and Railgun fees. Railgun screens it before it can be spent.'**
+  String get privateUsdBridgeShieldedInfo;
+
   /// Large lit sign on the progress screen when a bridge has finished successfully; drawn in uppercase, and also its screen-reader label.
   ///
   /// In en, this message translates to:

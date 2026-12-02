@@ -6,6 +6,13 @@ import '../../core/l10n/l10n.dart';
 /// "Shielded USD" is the feature's name: capitalized at the start of a
 /// sentence and as a title, "shielded USD" mid-sentence.
 abstract final class PrivateUsdCopy {
+  static String bridgeDestinationInfo(
+    AppLocalizations l10n, {
+    required bool public,
+  }) => public
+      ? l10n.privateUsdBridgePublicInfo
+      : l10n.privateUsdBridgeShieldedInfo;
+
   static const unknown = '—';
   static const usdcSymbol = 'USDC'; // l10n-ignore: currency ticker
   static const ethereum = 'Ethereum'; // l10n-ignore: product name

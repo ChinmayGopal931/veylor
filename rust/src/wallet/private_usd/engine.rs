@@ -106,6 +106,8 @@ pub(crate) fn delete_account(
 /// A forward quote for one swap index, not accepted yet.
 #[derive(Clone, Debug)]
 pub(crate) struct Offer {
+    pub destination: super::destination::ForwardDestination,
+    pub public_payout_available: bool,
     pub network: PrivateUsdNetwork,
     pub quote: SwapQuote,
     /// The relayer's fee when quoted, which the payout pays until

@@ -419,7 +419,10 @@ where
         sending.funding = Some(transaction.clone());
         sending.phase = ReversePhase::SendingUsdc;
         update(store, self.account, &sending)?;
-        match self.submit(store, &sending, &transaction, Post::First).await {
+        match self
+            .submit(store, &sending, &transaction, Post::First)
+            .await
+        {
             Ok(()) => load(store, self.account, index),
             Err(PostError::Refused(refusal)) => {
                 self.reprice(store, index, &transaction, refusal).await
@@ -743,7 +746,13 @@ where
             return fail(ErrorCode::Mismatch, "the quote is for another amount");
         }
         // Building the acceptance now checks the maker's share proof.
-        let acceptance = swap::acceptance(self.keys, self.pins, index, &quote.terms)?;
+        let acceptance = swap::acceptance(
+            self.keys,
+            self.pins,
+            index,
+            &quote.terms,
+            Some(self.keys.note(index)?.commitment()),
+        )?;
         let maker_share = terms::quote_maker_share(&quote.terms)?;
         let record = ReverseRecord {
             index,
@@ -1353,7 +1362,9 @@ where
         }
         if !record.cancel_requested && now < record.quote.funding_deadline {
             engine::check_cancelled(self.op)?;
-            self.view.submit(store, record, funding, Post::Again).await?;
+            self.view
+                .submit(store, record, funding, Post::Again)
+                .await?;
         }
         Ok(())
     }
@@ -1636,13 +1647,15 @@ where
                         .refund_payout(&record.swap_id.0, &self.pins.relayer, fee.0);
                 SwapPayout {
                     swap_id: record.swap_id,
-                    note: note.clone(),
+                    target: super::models::PayoutTarget::Note(note.clone()),
                     fee,
                     signature: Hex(self.keys.user_keys(index)?.auth.sign(&digest)),
                 }
             }
         };
-        if payout.swap_id != record.swap_id || payout.note != note {
+        if payout.swap_id != record.swap_id
+            || payout.target != super::models::PayoutTarget::Note(note)
+        {
             return fail(
                 ErrorCode::Mismatch,
                 "the kept refund payout is for another swap",

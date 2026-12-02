@@ -315,12 +315,21 @@ impl From<&zecswap_railgun::ShieldNote> for SwapNote {
     }
 }
 
-/// A payout into Railgun, paying the relayer at most `fee`.
+/// Encoded as the same `note` field used by existing records, or a public `to`.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) enum PayoutTarget {
+    Note(SwapNote),
+    To(Address),
+}
+
+/// A signed payout, paying the relayer `fee`.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct SwapPayout {
     pub swap_id: Word,
-    pub note: SwapNote,
+    #[serde(flatten)]
+    pub target: PayoutTarget,
     pub fee: Amount,
     pub signature: Signature,
 }
@@ -409,6 +418,7 @@ pub(crate) struct RelayerTerms {
     pub late_window: Option<u64>,
     pub contract_kind: Option<String>,
     pub fee: Amount,
+    pub payout_to: Option<PublicPayoutTerms>,
     pub reverse_funding: Option<ReverseFundingTerms>,
     pub railgun_sends: Option<RailgunSendsTerms>,
     pub fee_expires_at: Option<u64>,
@@ -417,6 +427,13 @@ pub(crate) struct RelayerTerms {
     /// and sends need; `deposits::pinned_terms` reads and checks it.
     #[serde(default)]
     pub deposits: Option<serde_json::Value>,
+}
+
+#[derive(Clone, Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct PublicPayoutTerms {
+    pub fee: Amount,
+    pub fee_expires_at: Option<u64>,
 }
 
 #[derive(Clone, Debug, Deserialize)]
@@ -643,6 +660,11 @@ pub(crate) enum OpenFeeProgress<'a> {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct ForwardRecord {
+    #[serde(
+        default,
+        skip_serializing_if = "super::destination::ForwardDestination::is_own"
+    )]
+    pub destination: super::destination::ForwardDestination,
     pub index: u32,
     pub quote: SwapQuote,
     pub swap_id: Word,

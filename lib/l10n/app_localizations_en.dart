@@ -8816,6 +8816,70 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
+  String get privateUsdBridgeRelayerReview =>
+      'Keep Veylor open until the market maker confirms your deposit. The relayer then pays the recipient.';
+
+  @override
+  String get privateUsdBridgeRelayerClaim =>
+      'Your deposit is confirmed. The relayer will pay the recipient. You can close Veylor.';
+
+  @override
+  String get privateUsdBridgeRecipientQuote =>
+      'Enter the ZEC you want to bridge. The quote shows how much the recipient gets.';
+
+  @override
+  String get privateUsdBridgePayingRecipient => 'Paying the recipient';
+
+  @override
+  String get privateUsdBridgePublicPaid =>
+      'The USDC was paid to the Ethereum address you chose.';
+
+  @override
+  String get privateUsdBridgeShieldedPaid =>
+      'The shielded USD was sent to the Railgun address you chose. Railgun screens it before the recipient can spend it.';
+
+  @override
+  String get privateUsdBridgeDestination => 'Destination address';
+
+  @override
+  String get privateUsdBridgeWallet => 'My wallet';
+
+  @override
+  String get privateUsdBridgePublic => 'Public';
+
+  @override
+  String get privateUsdBridgeOwnBalance => 'Your Shielded USD balance';
+
+  @override
+  String get privateUsdBridgePublicUnavailable =>
+      'Public USDC payouts are unavailable right now.';
+
+  @override
+  String get privateUsdBridgePublicFailed =>
+      'Public USDC cannot be paid to this address right now.';
+
+  @override
+  String get privateUsdBridgeInvalidRecipient =>
+      'Check the destination address and its network.';
+
+  @override
+  String get privateUsdBridgeRecipientReceived => 'Recipient received';
+
+  @override
+  String get privateUsdBridgeSentPublic => 'Sent USDC';
+
+  @override
+  String get privateUsdBridgeSentShielded => 'Sent 0zkUSDC';
+
+  @override
+  String get privateUsdBridgePublicInfo =>
+      'The recipient gets USDC on Ethereum after the relayer fee. The address and amount are public.';
+
+  @override
+  String get privateUsdBridgeShieldedInfo =>
+      'The recipient gets shielded USD after the relayer and Railgun fees. Railgun screens it before it can be spent.';
+
+  @override
   String get privateUsdBridgedTitle => 'Bridged';
 
   @override

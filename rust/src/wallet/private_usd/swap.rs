@@ -464,6 +464,7 @@ pub(crate) fn acceptance(
     pins: &Deployment,
     index: u32,
     quote: &SwapQuote,
+    note: Option<[u8; 32]>,
 ) -> Result<SwapAcceptance> {
     let (Some(quote_id), Some(proof)) = (quote.quote_id_bytes(), quote.maker_proof_bytes()) else {
         return fail(ErrorCode::Mismatch, "the quote's id or proof is malformed");
@@ -473,7 +474,13 @@ pub(crate) fn acceptance(
         contract: pins.swap_contract()?.address,
         quote_id,
     };
-    keys.acceptance(index, context, &terms::quote_maker_share(quote)?, &proof)
+    keys.acceptance(
+        index,
+        context,
+        &terms::quote_maker_share(quote)?,
+        &proof,
+        note,
+    )
 }
 
 // ---- records ----

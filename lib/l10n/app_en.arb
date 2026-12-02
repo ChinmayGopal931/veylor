@@ -11291,6 +11291,78 @@
       }
     }
   },
+  "privateUsdBridgeRelayerReview": "Keep Veylor open until the market maker confirms your deposit. The relayer then pays the recipient.",
+  "@privateUsdBridgeRelayerReview": {
+    "description": "Instructions while a relayer will claim a bridge to a recipient."
+  },
+  "privateUsdBridgeRelayerClaim": "Your deposit is confirmed. The relayer will pay the recipient. You can close Veylor.",
+  "@privateUsdBridgeRelayerClaim": {
+    "description": "Progress once the relayer has accepted a bridge payment to a recipient."
+  },
+  "privateUsdBridgeRecipientQuote": "Enter the ZEC you want to bridge. The quote shows how much the recipient gets.",
+  "@privateUsdBridgeRecipientQuote": {
+    "description": "How a quote works when bridging to another wallet."
+  },
+  "privateUsdBridgePayingRecipient": "Paying the recipient",
+  "@privateUsdBridgePayingRecipient": {
+    "description": "Progress step for a payout to a different wallet."
+  },
+  "privateUsdBridgePublicPaid": "The USDC was paid to the Ethereum address you chose.",
+  "@privateUsdBridgePublicPaid": {
+    "description": "Confirmed public USDC bridge payment to a recipient."
+  },
+  "privateUsdBridgeShieldedPaid": "The shielded USD was sent to the Railgun address you chose. Railgun screens it before the recipient can spend it.",
+  "@privateUsdBridgeShieldedPaid": {
+    "description": "Confirmed shielded bridge payment to a recipient who may still be screened."
+  },
+  "privateUsdBridgeDestination": "Destination address",
+  "@privateUsdBridgeDestination": {
+    "description": "Heading above the bridge payout address."
+  },
+  "privateUsdBridgeWallet": "My wallet",
+  "@privateUsdBridgeWallet": {
+    "description": "Bridge payout option that pays the active account."
+  },
+  "privateUsdBridgePublic": "Public",
+  "@privateUsdBridgePublic": {
+    "description": "Bridge payout option for a public Ethereum address."
+  },
+  "privateUsdBridgeOwnBalance": "Your Shielded USD balance",
+  "@privateUsdBridgeOwnBalance": {
+    "description": "Destination shown when bridging to the active account."
+  },
+  "privateUsdBridgePublicUnavailable": "Public USDC payouts are unavailable right now.",
+  "@privateUsdBridgePublicUnavailable": {
+    "description": "The relayer is not offering public USDC bridge payouts."
+  },
+  "privateUsdBridgePublicFailed": "Public USDC cannot be paid to this address right now.",
+  "@privateUsdBridgePublicFailed": {
+    "description": "The selected Ethereum payout is unavailable."
+  },
+  "privateUsdBridgeInvalidRecipient": "Check the destination address and its network.",
+  "@privateUsdBridgeInvalidRecipient": {
+    "description": "A bridge recipient failed address or network validation."
+  },
+  "privateUsdBridgeRecipientReceived": "Recipient received",
+  "@privateUsdBridgeRecipientReceived": {
+    "description": "Amount delivered to the bridge recipient."
+  },
+  "privateUsdBridgeSentPublic": "Sent USDC",
+  "@privateUsdBridgeSentPublic": {
+    "description": "Completed bridge payment to an Ethereum address."
+  },
+  "privateUsdBridgeSentShielded": "Sent 0zkUSDC",
+  "@privateUsdBridgeSentShielded": {
+    "description": "Completed bridge payment to a Railgun address."
+  },
+  "privateUsdBridgePublicInfo": "The recipient gets USDC on Ethereum after the relayer fee. The address and amount are public.",
+  "@privateUsdBridgePublicInfo": {
+    "description": "Explanation of a forward bridge payment in public USDC."
+  },
+  "privateUsdBridgeShieldedInfo": "The recipient gets shielded USD after the relayer and Railgun fees. Railgun screens it before it can be spent.",
+  "@privateUsdBridgeShieldedInfo": {
+    "description": "Explanation of a bridge payout to another Railgun wallet."
+  },
   "privateUsdBridgedTitle": "Bridged",
   "@privateUsdBridgedTitle": {
     "description": "Large lit sign on the progress screen when a bridge has finished successfully; drawn in uppercase, and also its screen-reader label."

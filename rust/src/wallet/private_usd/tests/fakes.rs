@@ -240,6 +240,9 @@ pub(super) struct State {
     // The relayer.
     pub relayer: [u8; 20],
     pub relayer_fee: u128,
+    pub public_fee: Option<u128>,
+    pub public_allowed: bool,
+    pub payout_recipient: Option<[u8; 20]>,
     pub fee_expires_at: Option<u64>,
     /// Payouts below this fee are refused `400 rejected`.
     pub least_fee: u128,
@@ -379,6 +382,9 @@ impl State {
             reads: 0,
             depth_reads: Vec::new(),
             payout_visible: true,
+            public_fee: None,
+            public_allowed: true,
+            payout_recipient: None,
             payout_hash: word(0),
             payout_fee: RELAYER_FEE,
             used_ids: Vec::new(),
@@ -750,9 +756,21 @@ impl ChainReader for FakeChain {
         Ok(self.0.get().railgun_accepts)
     }
 
-    async fn confirmed_payout(&self, id: &[u8; 32], _since: u64) -> Result<Option<PaidOut>> {
+    async fn public_payout_allowed(&self, _id: &[u8; 32], _to: &[u8; 20]) -> Result<bool> {
+        Ok(self.0.get().public_allowed)
+    }
+
+    async fn confirmed_payout(
+        &self,
+        id: &[u8; 32],
+        _since: u64,
+        recipient: Option<[u8; 20]>,
+    ) -> Result<Option<PaidOut>> {
         let state = self.0.get();
-        let visible = state.paid_out && state.payout_visible && state.swap_id.as_ref() == Some(id);
+        let visible = state.paid_out
+            && state.payout_visible
+            && state.swap_id.as_ref() == Some(id)
+            && state.payout_recipient == recipient;
         Ok(visible.then(|| PaidOut {
             transaction: state.payout_hash,
             relayer: pins().relayer,
@@ -1030,7 +1048,7 @@ impl FakeServices {
                     user: bytes(&request["payout"]),
                     t0,
                     t1,
-                    payout_note: bytes(&request["payoutNote"]),
+                    payout_note: request.get("payoutNote").map(bytes).unwrap_or_default(),
                 });
                 let opened = state.opened_terms.as_ref().unwrap();
                 assert_eq!(
@@ -1095,6 +1113,10 @@ impl FakeServices {
                         terms[name] = value.clone();
                     }
                 }
+                if let Some(fee) = state.public_fee {
+                    terms["payoutTo"] =
+                        json!({"fee": fee.to_string(), "feeExpiresAt": state.fee_expires_at});
+                }
                 if let Some(fee) = state.funding_fee {
                     terms["reverseFunding"] = json!({
                         "relayAdapt": hex0x(&pins.relay_adapt),
@@ -1139,6 +1161,9 @@ impl FakeServices {
                     state.paid_out = true;
                     state.payout_hash = word(1);
                     state.payout_fee = fee;
+                    state.payout_recipient = body["payout"]["to"]
+                        .as_str()
+                        .map(|to| super::super::models::Address::parse(to).unwrap().0);
                 }
                 if let Some(fee) = state.fee_after_claim {
                     state.relayer_fee = fee;
@@ -1589,7 +1614,7 @@ impl Harness {
 
     pub(super) async fn quote(&self) -> Result<Quoted> {
         self.forward()
-            .quote(&mut self.store(), u32::try_from(AMOUNT).unwrap())
+            .quote(&mut self.store(), u32::try_from(AMOUNT).unwrap(), None)
             .await
     }
 
@@ -1599,7 +1624,13 @@ impl Harness {
         let max_total = quoted.offer.max_total_zatoshi().unwrap();
         let relayer_claims = self.world.get().relayer_claims;
         self.forward()
-            .accept(&mut self.store(), quoted.index, max_total, relayer_claims)
+            .accept(
+                &mut self.store(),
+                quoted.index,
+                max_total,
+                relayer_claims,
+                None,
+            )
             .await
             .unwrap();
         self.record()
@@ -1637,6 +1668,9 @@ impl Harness {
         state.stage = SwapStage::Claimed;
         state.paid_out = true;
         state.payout_hash = word(2);
+        state.payout_recipient = held["payout"]["to"]
+            .as_str()
+            .map(|to| super::super::models::Address::parse(to).unwrap().0);
         state.payout_fee = held["payout"]["fee"].as_str().unwrap().parse().unwrap();
     }
 

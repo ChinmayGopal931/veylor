@@ -13,6 +13,7 @@ import 'package:zcash_wallet/src/features/private_usd/screens/mobile/mobile_priv
 import 'package:zcash_wallet/src/features/private_usd/services/private_usd_balance_repository.dart';
 import 'package:zcash_wallet/src/features/private_usd/services/private_usd_engine.dart';
 import 'package:zcash_wallet/src/features/private_usd/widgets/mobile/private_usd_banner.dart';
+import 'package:zcash_wallet/src/features/private_usd/widgets/mobile/private_usd_paste_button.dart';
 import 'package:zcash_wallet/src/core/widgets/app_button.dart';
 import 'package:zcash_wallet/src/core/widgets/mobile/neon_scramble_text.dart';
 import 'package:zcash_wallet/src/core/zcash/block_spacing.dart';
@@ -206,9 +207,11 @@ void main() {
       WidgetTester tester,
       PrivateUsdConvertState state, {
       bool relayerClaims = false,
+      void Function(PrivateUsdPayoutMode, String)? onDestinationChanged,
     }) => pump(
       tester,
       MobilePrivateUsdConvertReviewView(
+        onDestinationChanged: onDestinationChanged,
         state: state,
         privacyModeEnabled: false,
         relayerClaims: relayerClaims,
@@ -216,6 +219,50 @@ void main() {
         onConfirm: () {},
         onRefreshQuote: () {},
       ),
+    );
+
+    testWidgets(
+      'the destination above Bridge uses the reviewed recipient and the public fee',
+      (tester) async {
+        const recipient = '0x1111111111111111111111111111111111111111';
+        PrivateUsdPayoutMode? picked;
+        await pumpReview(
+          tester,
+          previewPrivateUsdConvertState(
+            quote: previewPrivateUsdQuote(recipient: recipient),
+            payoutMode: PrivateUsdPayoutMode.public,
+            step: PrivateUsdConvertStep.review,
+          ),
+          onDestinationChanged: (mode, _) => picked = mode,
+        );
+        expect(find.text(testL10n.commonRecipientGets), findsOneWidget);
+        expect(find.text(testL10n.privateUsdDetailsRelayerFee), findsOneWidget);
+        expect(find.text(testL10n.privateUsdConvertFees), findsNothing);
+        final field = find.byKey(
+          const ValueKey('private_usd_bridge_recipient'),
+        );
+        await tester.ensureVisible(field);
+        expect(
+          find.byType(PrivateUsdPasteButton).hitTestable(),
+          findsOneWidget,
+        );
+        expect(
+          find.descendant(of: field, matching: find.text(recipient)),
+          findsOneWidget,
+        );
+        final bridge = find.byKey(
+          const ValueKey('mobile_private_usd_review_convert'),
+        );
+        expect(
+          tester.getTopLeft(field).dy,
+          lessThan(tester.getTopLeft(bridge).dy),
+        );
+        final shielded = find.text(testL10n.poolShielded);
+        await tester.ensureVisible(shielded);
+        await tester.tap(shielded);
+        await tester.pump();
+        expect(picked, PrivateUsdPayoutMode.shielded);
+      },
     );
 
     testWidgets('the quote holds: its total, what arrives, and Convert', (
@@ -266,6 +313,27 @@ void main() {
         findsOneWidget,
       );
       expect(find.text(testL10n.privateUsdConvertBackgroundNote), findsNothing);
+    });
+
+    testWidgets('a missing recipient quote can be refreshed on review', (
+      tester,
+    ) async {
+      const recipient = '0x1111111111111111111111111111111111111111';
+      await pumpReview(
+        tester,
+        previewPrivateUsdConvertState(
+          payoutMode: PrivateUsdPayoutMode.public,
+          step: PrivateUsdConvertStep.review,
+        ).copyWith(recipient: recipient, addressText: recipient),
+      );
+      expect(
+        button(tester, 'mobile_private_usd_review_refresh').onPressed,
+        isNotNull,
+      );
+      expect(
+        find.text(testL10n.privateUsdQuoteExpired.toUpperCase()),
+        findsNothing,
+      );
     });
 
     testWidgets('an expired quote offers "Refresh quote" instead', (
@@ -334,6 +402,34 @@ void main() {
       // The keep-open card slides in a moment after the progress shows.
       await tester.pump(const Duration(seconds: 1));
     }
+
+    testWidgets(
+      'a confirmed public payout shows the recipient and finishes without waiting for the sender’s balance',
+      (tester) async {
+        await pumpProgress(
+          tester,
+          PrivateUsdConversionStatus(
+            record: previewPrivateUsdRecord(
+              phase: ApiForwardPhase.paid,
+              outcome: ApiForwardOutcome.paid,
+              recipient: '0x1111111111111111111111111111111111111111',
+            ),
+          ),
+        );
+        expect(find.text(testL10n.privateUsdBridgeSentPublic), findsOneWidget);
+        expect(find.text(testL10n.privateUsdBridgePublicPaid), findsOneWidget);
+        expect(
+          find.text(testL10n.privateUsdBridgeRecipientReceived),
+          findsOneWidget,
+        );
+        expect(
+          find.text(testL10n.privateUsdConvertResultViewBalance),
+          findsNothing,
+        );
+        expect(find.text(PrivateUsdCopy.usdcSymbol), findsOneWidget);
+        expect(find.text(testL10n.privateUsdConvertStepScreen), findsNothing);
+      },
+    );
 
     testWidgets('confirmations count up, and the keep-open card shows', (
       tester,

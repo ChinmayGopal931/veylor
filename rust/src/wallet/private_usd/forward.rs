@@ -55,6 +55,7 @@ use super::deployment::{
     MAX_T0_TO_T1_SECONDS, OPEN_FEE_RESEND_SECONDS, READY_DEPTH_BLOCKS, REVEAL_MARGIN_SECONDS,
     SIGNATURE_TTL_SECONDS, UNANSWERED_ACCEPT_WAIT_SECONDS,
 };
+use super::destination::ForwardDestination;
 use super::engine::{self, Activity, Clock, MakerChecks, Offer, OpHandle, SystemClock};
 use super::evm_rpc::{ChainReader, EvmRpc, SwapStage, SwapState};
 use super::joint::{SwapTxStatus, WalletZcash};
@@ -69,8 +70,8 @@ use super::models::{
 use super::relayer_client::RelayerClient;
 use super::store::SwapStore;
 use super::swap::{
-    self, find, load, payout_after_fees, pinned_relayer_terms, quote_error, require_payout_fee,
-    require_pays_out, save, serves, update, ClaimWindow, PostError, SwapCall, Wake, WindowView,
+    self, find, load, pinned_relayer_terms, quote_error, require_payout_fee, require_pays_out,
+    save, serves, update, ClaimWindow, PostError, SwapCall, Wake, WindowView,
 };
 use super::transport::{HttpTransport, Refusal, SwapErrorCode, SwapHttpError};
 use super::{fail, indices, open_fee, terms, ErrorCode, PrivateUsdError, Result};
@@ -171,6 +172,7 @@ pub(crate) enum AcceptOutcome {
 /// A quote for a fresh index, held in memory until accepted or expired.
 #[derive(Clone, Debug)]
 pub(crate) struct Quoted {
+    pub wallet_address: Option<String>,
     pub index: u32,
     pub offer: Offer,
 }
@@ -377,7 +379,10 @@ where
     pub(crate) async fn returned_payouts(&self, store: &SwapStore) -> Result<Vec<ReturnedPayout>> {
         let paid: Vec<ForwardRecord> = swap::records::<ForwardRecord>(store, self.account)?
             .into_iter()
-            .filter(|record| record.outcome == Some(ForwardOutcome::Paid))
+            .filter(|record| {
+                record.outcome == Some(ForwardOutcome::Paid)
+                    && record.destination.public().is_none()
+            })
             .collect();
         if paid.is_empty() {
             return Ok(Vec::new());
@@ -469,7 +474,13 @@ where
     /// offer stays in memory until accepted or expired; it is never
     /// persisted. `AmountOutOfRange`, with no index spent, for a size the
     /// maker does not quote.
-    pub(crate) async fn quote(&self, store: &mut SwapStore, units: u32) -> Result<Quoted> {
+    pub(crate) async fn quote(
+        &self,
+        store: &mut SwapStore,
+        units: u32,
+        recipient: Option<&str>,
+    ) -> Result<Quoted> {
+        let destination = ForwardDestination::parse(recipient, self.pins, self.keys)?;
         let session = engine::session();
         self.pins.swap_contract()?;
         self.pins.require_swap_size(u128::from(units))?;
@@ -483,11 +494,16 @@ where
         );
         let (index, relayer) = (index?, relayer?);
         // A fee above the cap is refused before anything is quoted.
-        deployment::require_within_fee_cap(relayer.fee.0)?;
-        let note = self.keys.note(index)?;
+        let (fee, fee_expires_at) = destination.fee(&relayer)?;
+        deployment::require_within_fee_cap(fee.0)?;
+        if let Some(to) = destination.public() {
+            let id = terms::swap_id(&self.pins.maker, &self.keys.user_share(index)?);
+            self.require_public_payout(&id, &to.0).await?;
+        }
+        let commitment = destination.commitment(self.keys, index)?;
         let quote = self
             .maker
-            .quote(units, self.keys.auth_address(index)?, note.commitment())
+            .quote(units, self.keys.auth_address(index)?, commitment)
             .await
             .map_err(quote_error)?;
         if !serves(self.pins, &quote) {
@@ -508,7 +524,7 @@ where
                 self.pins.open_fee_max_quote_life_seconds,
             )?;
         }
-        let receives = payout_after_fees(quote.amount, relayer.fee);
+        let receives = destination.receives(quote.amount, fee);
         // The preview pays the quote's share; the deposit itself goes to the
         // joint address of the confirmed on-chain terms.
         let address = self
@@ -531,10 +547,15 @@ where
             None => None,
         };
         let offer = Offer {
+            destination,
+            public_payout_available: relayer
+                .payout_to
+                .as_ref()
+                .is_some_and(|p| p.fee.0 <= deployment::MAX_RELAYER_FEE),
             network: self.keys.network(),
             quote,
-            relayer_fee: relayer.fee,
-            fee_expires_at: relayer.fee_expires_at,
+            relayer_fee: fee,
+            fee_expires_at,
             receives,
             deposit_fee_zatoshi,
             open_fee_network_zatoshi,
@@ -546,7 +567,16 @@ where
             self.clock.now(),
             session,
         );
-        Ok(Quoted { index, offer })
+        let wallet_address = match (&offer.destination, recipient) {
+            (ForwardDestination::Own, Some(address)) => Some(address.to_owned()),
+            (ForwardDestination::Own, None) => Some(self.keys.railgun_address()?),
+            _ => None,
+        };
+        Ok(Quoted {
+            index,
+            offer,
+            wallet_address,
+        })
     }
 
     /// Accepts the offer held for `index`, saving the record before the
@@ -566,8 +596,16 @@ where
         index: u32,
         max_total_zatoshi: u64,
         relayer_claims: bool,
+        recipient: Option<&str>,
     ) -> Result<AcceptOutcome> {
-        if let Some(record) = find(store, self.account, index)? {
+        let destination = ForwardDestination::parse(recipient, self.pins, self.keys)?;
+        if let Some(record) = find::<ForwardRecord>(store, self.account, index)? {
+            if record.destination != destination {
+                return fail(
+                    ErrorCode::Mismatch,
+                    "the saved bridge has another destination",
+                );
+            }
             return self.accept_again(store, record).await;
         }
         swap::require_none_under_way(store, self.account)?;
@@ -579,6 +617,12 @@ where
                     "the quote is no longer held: quote again",
                 )
             })?;
+        if offer.destination != destination {
+            return fail(
+                ErrorCode::Mismatch,
+                "the reviewed quote has another destination",
+            );
+        }
         let quote = offer.quote.clone();
         require_payout_fee(quote.amount, offer.relayer_fee)?;
         if offer.deposit_fee_zatoshi.is_none() {
@@ -594,8 +638,17 @@ where
             );
         }
         require_time_to_accept(&quote, now)?;
+        let swap_id = terms::swap_id(&self.pins.maker, &self.keys.user_share(index)?);
+        self.require_fundable_destination(
+            &offer.destination,
+            &swap_id,
+            quote.amount,
+            offer.relayer_fee,
+            offer.fee_expires_at,
+        )
+        .await?;
         // The maker's proof is checked before anything is paid.
-        let acceptance = self.acceptance(index, &quote)?;
+        let acceptance = self.acceptance(index, &quote, &offer.destination)?;
         // Read before the fee is proposed: nothing waits on the network
         // between its last time check and its creation.
         let zcash_height = self.zcash.chain_height().await?;
@@ -615,8 +668,8 @@ where
             }
             None => None,
         };
-        let swap_id = terms::swap_id(&self.pins.maker, &self.keys.user_share(index)?);
         let record = ForwardRecord {
+            destination: offer.destination.clone(),
             index,
             quote,
             swap_id: Hex(swap_id),
@@ -689,7 +742,7 @@ where
         // Too late to post again; the engine gives an unanswered accept up
         // once its quote is long expired.
         require_time_to_accept(&record.quote, self.clock.now())?;
-        let acceptance = self.acceptance(record.index, &record.quote)?;
+        let acceptance = self.acceptance(record.index, &record.quote, &record.destination)?;
         self.post_accept(store, record, &acceptance).await
     }
 
@@ -802,8 +855,19 @@ where
         Ok(AcceptOutcome::Accepted)
     }
 
-    fn acceptance(&self, index: u32, quote: &SwapQuote) -> Result<SwapAcceptance> {
-        swap::acceptance(self.keys, self.pins, index, quote)
+    fn acceptance(
+        &self,
+        index: u32,
+        quote: &SwapQuote,
+        destination: &ForwardDestination,
+    ) -> Result<SwapAcceptance> {
+        swap::acceptance(
+            self.keys,
+            self.pins,
+            index,
+            quote,
+            destination.commitment(self.keys, index)?,
+        )
     }
 
     // ---- the open fee ----
@@ -1018,6 +1082,14 @@ where
                 "the conversion has no approved total for its open fee",
             )
         })?;
+        self.require_fundable_destination(
+            &record.destination,
+            &record.swap_id.0,
+            record.quote.amount,
+            record.relayer_fee,
+            record.fee_expires_at,
+        )
+        .await?;
         engine::check_cancelled(self.op)?;
         let (proposal, network_fee) = self
             .zcash
@@ -1074,7 +1146,7 @@ where
         if pace.accept_after.is_some_and(|after| now < after) {
             return Ok(waiting(ForwardWait::FeeAccepting));
         }
-        let acceptance = self.acceptance(record.index, &record.quote)?;
+        let acceptance = self.acceptance(record.index, &record.quote, &record.destination)?;
         // What became of the posts before this one: an earlier process's are
         // unknown here.
         if !pace.posted {
@@ -1429,6 +1501,14 @@ where
                 if !self.zcash.synced().await? {
                     return Ok(Deposit::Syncing);
                 }
+                self.require_fundable_destination(
+                    &current.destination,
+                    &current.swap_id.0,
+                    current.quote.amount,
+                    current.relayer_fee,
+                    current.fee_expires_at,
+                )
+                .await?;
                 engine::check_cancelled(self.op)?;
                 let max_total = current.max_total_zat.ok_or_else(|| {
                     PrivateUsdError::new(
@@ -1685,7 +1765,7 @@ where
         terms: &Terms,
     ) -> Result<()> {
         let payout = self.signed_payout(store, record, terms, None).await?;
-        self.require_railgun_open().await?;
+        self.require_payout_open(record).await?;
         self.send_payout(store, record, terms, payout, PayoutPost::Payout)
             .await?;
         self.caught_up(record, terms, |swap| {
@@ -1702,7 +1782,7 @@ where
     /// stays paid, so it never holds up another conversion.
     pub(crate) async fn rescue(&self, store: &mut SwapStore, index: u32) -> Result<ForwardRecord> {
         let record: ForwardRecord = load(store, self.account, index)?;
-        if record.outcome != Some(ForwardOutcome::Paid) {
+        if record.outcome != Some(ForwardOutcome::Paid) || record.destination.public().is_some() {
             return fail(ErrorCode::Other, "only a paid conversion is rescued");
         }
         let Some(terms) = self.terms(&record)? else {
@@ -1726,7 +1806,9 @@ where
             self.chain.clock_ahead(),
         )?;
         let deadline = now + SIGNATURE_TTL_SECONDS;
-        let note = self.keys.note(index)?;
+        let note = record.destination.note(self.keys, index)?.ok_or_else(|| {
+            PrivateUsdError::new(ErrorCode::Mismatch, "public payouts have no shield vault")
+        })?;
         let digest = self.pins.domain()?.rescue(
             &record.swap_id.0,
             &note.commitment(),
@@ -1767,32 +1849,32 @@ where
         if current.finished() {
             return fail(ErrorCode::Other, "the conversion has ended");
         }
-        let note = SwapNote::from(&self.keys.note(current.index)?);
+        let target = current.destination.target(self.keys, current.index)?;
         if let Some(saved) = &current.payout {
-            if saved.swap_id != current.swap_id || saved.note != note {
+            if saved.swap_id != current.swap_id || saved.target != target {
                 return fail(ErrorCode::Mismatch, "the saved payout is for another swap");
             }
         }
-        let asked = self.relayer_terms().await?.fee;
-        let fee = match (repriced, current.fee_expires_at) {
-            (Some(fee), _) => fee,
-            (None, Some(expires_at)) if self.clock.now() < expires_at => current.relayer_fee,
-            (None, _) => asked,
-        };
+        let (asked, _) = current.destination.fee(&self.relayer_terms().await?)?;
+        let fee = repriced.unwrap_or_else(|| {
+            effective_payout_fee(
+                current.relayer_fee,
+                current.fee_expires_at,
+                self.clock.now(),
+                asked,
+            )
+        });
         require_payout_fee(Amount(terms.amount), fee)?;
         if let Some(saved) = &current.payout {
             if saved.fee == fee {
                 return Ok(saved.clone());
             }
         }
-        let digest = self
-            .pins
-            .domain()?
-            .payout(&current.swap_id.0, &self.pins.relayer, fee.0);
+        let digest = target.digest(self.pins, &current.swap_id.0, fee)?;
         let signature = self.keys.user_keys(current.index)?.auth.sign(&digest);
         let payout = SwapPayout {
             swap_id: current.swap_id,
-            note,
+            target,
             fee,
             signature: Hex(signature),
         };
@@ -1820,7 +1902,7 @@ where
             }
             Err(failed) => return Err(failed.into()),
         };
-        let fee = self.relayer_terms().await?.fee;
+        let (fee, _) = record.destination.fee(&self.relayer_terms().await?)?;
         if fee <= payout.fee {
             return Err(SwapHttpError::Refused(refusal).into());
         }
@@ -1929,8 +2011,22 @@ where
         record: &ForwardRecord,
         terms: &Terms,
     ) -> Result<()> {
+        if record.destination.public().is_some() {
+            self.require_payout_open(record).await?;
+        }
         let payout = match (record.claim_hold, &record.payout) {
-            (Some(ClaimHold::Posted), Some(kept)) => kept.clone(),
+            (Some(ClaimHold::Posted), Some(kept)) => {
+                if kept.swap_id != record.swap_id
+                    || kept.target != record.destination.target(self.keys, record.index)?
+                {
+                    return fail(
+                        ErrorCode::Mismatch,
+                        "the held payout has another destination",
+                    );
+                }
+                require_payout_fee(Amount(terms.amount), kept.fee)?;
+                kept.clone()
+            }
             _ => self.signed_payout(store, record, terms, None).await?,
         };
         self.keep_hold(store, record, ClaimHold::Posted)?;
@@ -1939,7 +2035,7 @@ where
             Some(refusal) => refusal,
         };
         if refusal.code == Some(SwapErrorCode::Rejected) {
-            let fee = self.relayer_terms().await?.fee;
+            let (fee, _) = record.destination.fee(&self.relayer_terms().await?)?;
             if fee > payout.fee && require_payout_fee(Amount(terms.amount), fee).is_ok() {
                 let repriced = self.signed_payout(store, record, terms, Some(fee)).await?;
                 match self.hold(record, terms, &repriced).await? {
@@ -1994,7 +2090,39 @@ where
         Ok(())
     }
 
-    async fn require_railgun_open(&self) -> Result<()> {
+    // A public payout may stop being offered or payable while the maker opens
+    // the swap. Check before paying either a fresh open fee or a fresh deposit.
+    async fn require_fundable_destination(
+        &self,
+        destination: &ForwardDestination,
+        id: &[u8; 32],
+        amount: Amount,
+        quoted_fee: Amount,
+        fee_expires_at: Option<u64>,
+    ) -> Result<()> {
+        if let Some(to) = destination.public() {
+            let (asked, _) = destination.fee(&self.relayer_terms().await?)?;
+            let fee = effective_payout_fee(quoted_fee, fee_expires_at, self.clock.now(), asked);
+            require_payout_fee(amount, fee)?;
+            self.require_public_payout(id, &to.0).await?;
+        }
+        Ok(())
+    }
+
+    async fn require_public_payout(&self, id: &[u8; 32], to: &[u8; 20]) -> Result<()> {
+        if !self.chain.public_payout_allowed(id, to).await? {
+            return fail(
+                ErrorCode::PublicPayoutBlocked,
+                "the token cannot pay this recipient",
+            );
+        }
+        Ok(())
+    }
+
+    async fn require_payout_open(&self, record: &ForwardRecord) -> Result<()> {
+        if let Some(to) = record.destination.public() {
+            return self.require_public_payout(&record.swap_id.0, &to.0).await;
+        }
         if !self.chain.railgun_accepts().await? {
             return fail(
                 ErrorCode::RailgunClosed,
@@ -2034,20 +2162,15 @@ where
             ClaimWindow::Open if record.claim_handed_over() => {
                 let then = view.before_relayer_wait();
                 let ready_then = self.ready_block(record, terms, &then).await?;
-                match swap::claim_window(&then, ready_then, true) {
-                    ClaimWindow::Open => {
-                        swap::claim_window(&view, ready_block, self.chain.railgun_accepts().await?)
-                    }
-                    waiting => waiting,
-                }
-            }
-            ClaimWindow::Open => {
-                swap::claim_window(&view, ready_block, self.chain.railgun_accepts().await?)
+                swap::claim_window(&then, ready_then, true)
             }
             held => held,
         };
         match window {
-            ClaimWindow::Open => Ok(None),
+            ClaimWindow::Open => {
+                self.require_payout_open(record).await?;
+                Ok(None)
+            }
             ClaimWindow::NotYet | ClaimWindow::Shut => Ok(Some(ForwardWait::Confirming)),
             ClaimWindow::Unwinding => Ok(Some(ForwardWait::Unwinding)),
             ClaimWindow::RailgunClosed => fail(
@@ -2106,7 +2229,7 @@ where
     }
 
     /// A relayer's answer is not the payout receipt: the swap ends paid only
-    /// on the confirmed `PaidOut` event, with the amount it paid.
+    /// on its confirmed `PaidOut` or recipient-matching `PaidTo` event.
     async fn finish_paid(
         &self,
         store: &mut SwapStore,
@@ -2114,7 +2237,11 @@ where
     ) -> Result<ForwardStep> {
         let Some(paid) = self
             .chain
-            .confirmed_payout(&record.swap_id.0, record.accepted_at)
+            .confirmed_payout(
+                &record.swap_id.0,
+                record.accepted_at,
+                record.destination.public().map(|to| to.0),
+            )
             .await?
         else {
             return fail(ErrorCode::ChainLagging, "the payout event isn't confirmed");
@@ -2125,6 +2252,8 @@ where
                 "another deployment's relayer paid out",
             );
         }
+        // A confirmed receipt is the fee actually charged. The cap applies
+        // when approving a fee to sign, including a repriced request.
         let fee = Amount(paid.fee);
         require_pays_out(record.quote.amount, fee)?;
         self.finish(
@@ -2132,7 +2261,7 @@ where
             record,
             ForwardOutcome::Paid,
             Some(Hex(paid.transaction)),
-            Some(payout_after_fees(record.quote.amount, fee)),
+            Some((record.destination.receives(record.quote.amount, fee), fee)),
         )
     }
 
@@ -2146,7 +2275,7 @@ where
         record: &ForwardRecord,
         outcome: ForwardOutcome,
         payout_tx: Option<Word>,
-        receives: Option<Amount>,
+        settlement: Option<(Amount, Amount)>,
     ) -> Result<ForwardStep> {
         end(
             store,
@@ -2154,7 +2283,7 @@ where
             record,
             outcome.clone(),
             payout_tx,
-            receives,
+            settlement,
             self.clock.now(),
         )?;
         engine::remove_fee_pace(self.account, record.index);
@@ -2174,7 +2303,10 @@ where
             self.keys.auth_address(record.index)?,
             t0,
             t1,
-            self.keys.note(record.index)?.commitment(),
+            record
+                .destination
+                .commitment(self.keys, record.index)?
+                .unwrap_or_default(),
         )?))
     }
 
@@ -2237,6 +2369,19 @@ pub(crate) async fn abandon<C: ChainReader, K: Clock>(
 }
 
 // ---- rules ----
+
+fn effective_payout_fee(
+    quoted: Amount,
+    expires_at: Option<u64>,
+    now: u64,
+    asked: Amount,
+) -> Amount {
+    if expires_at.is_some_and(|until| now < until) {
+        quoted
+    } else {
+        asked
+    }
+}
 
 fn require_time_to_accept(quote: &SwapQuote, now: u64) -> Result<()> {
     if now.saturating_add(ACCEPT_MARGIN_SECONDS) >= quote.expires_at {
@@ -2327,7 +2472,7 @@ fn end(
     record: &ForwardRecord,
     outcome: ForwardOutcome,
     payout_tx: Option<Word>,
-    receives: Option<Amount>,
+    settlement: Option<(Amount, Amount)>,
     now: u64,
 ) -> Result<()> {
     let mut ended = find(store, account, record.index)?.unwrap_or_else(|| record.clone());
@@ -2336,8 +2481,9 @@ fn end(
     if payout_tx.is_some() {
         ended.payout_tx = payout_tx;
     }
-    if let Some(receives) = receives {
+    if let Some((receives, charged_fee)) = settlement {
         ended.receives = receives;
+        ended.relayer_fee = charged_fee;
     }
     update(store, account, &ended)
 }

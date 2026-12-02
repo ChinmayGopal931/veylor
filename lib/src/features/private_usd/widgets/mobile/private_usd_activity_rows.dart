@@ -80,11 +80,14 @@ ActivityRowData? buildPrivateUsdActivityRow({
       privacyModeEnabled: privacyModeEnabled,
     ),
   );
+  final recipient = record.recipient;
   switch (record.outcome) {
     case null:
       return ActivityRowData(
         stableId: base.stableId,
-        title: context.l10n.privateUsdConvertingToUsd,
+        title: recipient == null
+            ? l10n.privateUsdConvertingToUsd
+            : l10n.privateUsdConvertProgressTitle,
         leadingIconName: _glyph,
         leading: _logo,
         leadingBackgroundColor: base.leadingBackgroundColor,
@@ -95,7 +98,9 @@ ActivityRowData? buildPrivateUsdActivityRow({
           zcashConfirmations: zcashConfirmations,
         ),
         amountText: activityAmountTextForFormFactor(
-          PrivateUsdCopy.activityIn(usd),
+          recipient == null
+              ? PrivateUsdCopy.activityIn(usd)
+              : PrivateUsdCopy.activityOut(usd),
         ),
         amountColor: outgoingAmountColor(colors),
         statusText: '',
@@ -111,16 +116,24 @@ ActivityRowData? buildPrivateUsdActivityRow({
       );
       return ActivityRowData(
         stableId: base.stableId,
-        title: context.l10n.privateUsdActivityConverted,
+        title: recipient == null
+            ? l10n.privateUsdActivityConverted
+            : recipient.startsWith('0x')
+            ? l10n.privateUsdBridgeSentPublic
+            : l10n.privateUsdBridgeSentShielded,
         leadingIconName: _glyph,
         leading: _logo,
         leadingBackgroundColor: base.leadingBackgroundColor,
         leadingIconColor: base.leadingIconColor,
         subtitle: zec,
         amountText: activityAmountTextForFormFactor(
-          PrivateUsdCopy.activityIn(usd),
+          recipient == null
+              ? PrivateUsdCopy.activityIn(usd)
+              : PrivateUsdCopy.activityOut(usd),
         ),
-        amountColor: colors.text.positiveStrong,
+        amountColor: recipient == null
+            ? colors.text.positiveStrong
+            : outgoingAmountColor(colors),
         statusText: '',
         timestampText: timestamp,
         details: unfold.details,

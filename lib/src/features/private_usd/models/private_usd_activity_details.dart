@@ -186,6 +186,7 @@ List<PrivateUsdActivityDetail> privateUsdForwardDetails(
   ApiForwardRecord record, {
   bool privacyModeEnabled = false,
 }) {
+  final recipient = record.recipient;
   final openFee = record.openFeeZat;
   final openFeeTxid = record.openFeeTxid;
   final deposit = record.depositTxid;
@@ -195,6 +196,12 @@ List<PrivateUsdActivityDetail> privateUsdForwardDetails(
   final feeLost =
       record.outcome == ApiForwardOutcome.nothingSent && record.openFeeMined;
   return [
+    if (recipient != null)
+      PrivateUsdDetailValue(
+        l10n.privateUsdBridgeDestination,
+        truncatedAddress(recipient),
+        copyText: recipient,
+      ),
     if (record.outcome == ApiForwardOutcome.refunded)
       PrivateUsdDetailNote(
         privateUsdRefundedMessage(
@@ -214,7 +221,9 @@ List<PrivateUsdActivityDetail> privateUsdForwardDetails(
         ),
       ),
       PrivateUsdDetailValue(
-        l10n.privateUsdBridgedYouReceived,
+        recipient == null
+            ? l10n.privateUsdBridgedYouReceived
+            : l10n.privateUsdBridgeRecipientReceived,
         _usd(_units(record.receives), privacyModeEnabled),
       ),
       PrivateUsdDetailValue(

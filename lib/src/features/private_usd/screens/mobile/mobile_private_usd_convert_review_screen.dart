@@ -47,10 +47,11 @@ class MobilePrivateUsdConvertReviewScreen extends ConsumerWidget {
         ref.watch(privateUsdRelayerClaimsProvider).value ?? true;
     return _guarded(
       context,
-      reviewable: state.quote != null,
+      reviewable: state.step != PrivateUsdConvertStep.amount,
       confirming: state.isConfirming,
       notifier: notifier,
       view: (onBack) => MobilePrivateUsdConvertReviewView(
+        onDestinationChanged: notifier.setDestination,
         state: state,
         privacyModeEnabled: privacyModeEnabled,
         relayerClaims: relayerClaims,

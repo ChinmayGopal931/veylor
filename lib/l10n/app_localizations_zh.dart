@@ -8162,6 +8162,64 @@ class AppLocalizationsZh extends AppLocalizations {
   }
 
   @override
+  String get privateUsdBridgeRelayerReview =>
+      '请保持 Veylor 打开，直到做市商确认你的存款。随后中继方会向收款人付款。';
+
+  @override
+  String get privateUsdBridgeRelayerClaim =>
+      '你的存款已确认。中继方会向收款人付款。现在可以关闭 Veylor。';
+
+  @override
+  String get privateUsdBridgeRecipientQuote => '输入要跨链的 ZEC 数量。报价会显示收款人可收到的金额。';
+
+  @override
+  String get privateUsdBridgePayingRecipient => '正在向收款人付款';
+
+  @override
+  String get privateUsdBridgePublicPaid => 'USDC 已支付到你选择的以太坊地址。';
+
+  @override
+  String get privateUsdBridgeShieldedPaid =>
+      '屏蔽 USD 已发送到你选择的 Railgun 地址。Railgun 筛查完成后，收款人即可使用。';
+
+  @override
+  String get privateUsdBridgeDestination => '收款地址';
+
+  @override
+  String get privateUsdBridgeWallet => '我的钱包';
+
+  @override
+  String get privateUsdBridgePublic => '公开';
+
+  @override
+  String get privateUsdBridgeOwnBalance => '我的隐私美元余额';
+
+  @override
+  String get privateUsdBridgePublicUnavailable => '暂时无法支付公开 USDC。';
+
+  @override
+  String get privateUsdBridgePublicFailed => '目前无法向此地址支付公开 USDC。';
+
+  @override
+  String get privateUsdBridgeInvalidRecipient => '请检查收款地址及其网络。';
+
+  @override
+  String get privateUsdBridgeRecipientReceived => '收款人实收';
+
+  @override
+  String get privateUsdBridgeSentPublic => '已发送 USDC';
+
+  @override
+  String get privateUsdBridgeSentShielded => '已发送 0zkUSDC';
+
+  @override
+  String get privateUsdBridgePublicInfo => '收款人在以太坊上收到扣除中继费后的 USDC。地址和金额均公开可见。';
+
+  @override
+  String get privateUsdBridgeShieldedInfo =>
+      '收款人收到扣除中继费和 Railgun 费用后的隐私美元。Railgun 筛查完成后即可使用。';
+
+  @override
   String get privateUsdBridgedTitle => '跨链完成';
 
   @override

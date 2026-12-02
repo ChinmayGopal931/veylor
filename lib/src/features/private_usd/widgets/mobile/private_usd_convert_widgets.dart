@@ -567,6 +567,7 @@ class PrivateUsdQuoteLedger extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final networkCost = quote.networkCost;
+    final recipient = quote.quote.recipient;
     final rows = <(String, String)>[
       if (showsTotal)
         (
@@ -579,16 +580,24 @@ class PrivateUsdQuoteLedger extends StatelessWidget {
       ),
       if (showsTotal)
         (
-          context.l10n.privateUsdConvertYouReceive,
+          recipient == null
+              ? context.l10n.privateUsdConvertYouReceive
+              : context.l10n.commonRecipientGets,
           _masked(formatPrivateUsd(quote.receives)),
         ),
-      (
-        context.l10n.privateUsdConvertFees,
-        context.l10n.privateUsdConvertFeesValue(
+      if (recipient?.startsWith('0x') == true)
+        (
+          context.l10n.privateUsdDetailsRelayerFee,
           formatPrivateUsd(quote.relayerFee),
-          kPrivateUsdRailgunFeePercent,
+        )
+      else
+        (
+          context.l10n.privateUsdConvertFees,
+          context.l10n.privateUsdConvertFeesValue(
+            formatPrivateUsd(quote.relayerFee),
+            kPrivateUsdRailgunFeePercent,
+          ),
         ),
-      ),
       if (networkCost != null && networkCost > BigInt.zero)
         (
           context.l10n.privateUsdConvertMakerCost,
