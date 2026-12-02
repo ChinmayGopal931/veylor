@@ -89,6 +89,7 @@ class _MobilePrivateUsdConversionScreenState
             context.l10n,
             status: status,
             now: state.now,
+            tokenSymbol: PrivateUsdCopy.bridgeTokenSymbol(deployment),
             zcashConfirmations: deployment.zcashConfirmations,
             screening: screening,
             balance: balance,
@@ -135,6 +136,9 @@ class _MobilePrivateUsdConversionScreenState
                     : PrivateUsdCopy.bridgeDestinationInfo(
                         context.l10n,
                         public: recipient.startsWith('0x'),
+                        tokenSymbol: PrivateUsdCopy.bridgeTokenSymbol(
+                          deployment,
+                        ),
                       ),
                 relayerClaims: status?.claimHandedOver ?? false,
               ),

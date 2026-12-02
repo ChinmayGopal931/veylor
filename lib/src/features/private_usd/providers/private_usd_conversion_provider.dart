@@ -148,6 +148,7 @@ class PrivateUsdBannerState {
     required this.zcashConfirmations,
     required this.attention,
     this.claimHandedOver = false,
+    this.tokenSymbol = PrivateUsdCopy.usdcSymbol,
   }) : reverse = null;
 
   const PrivateUsdBannerState.reverse({
@@ -156,7 +157,8 @@ class PrivateUsdBannerState {
     required this.attention,
   }) : forward = null,
        zcashConfirmations = 0,
-       claimHandedOver = false;
+       claimHandedOver = false,
+       tokenSymbol = PrivateUsdCopy.usdcSymbol;
 
   final PrivateUsdRoutePath path;
 
@@ -172,11 +174,18 @@ class PrivateUsdBannerState {
 
   /// The relayer holds the claim: the user can leave.
   final bool claimHandedOver;
+  final String tokenSymbol;
+
+  bool get publicPayout => forward?.record.recipient?.startsWith('0x') == true;
 
   String title(AppLocalizations l10n) => attention
       ? l10n.privateUsdBannerAttention
       : forward != null
-      ? l10n.privateUsdConvertingToUsd
+      ? l10n.privateUsdBridgingToAsset(
+          publicPayout
+              ? tokenSymbol
+              : PrivateUsdCopy.receiveShieldedTab(tokenSymbol),
+        )
       : l10n.privateUsdConvertingToZec;
 
   /// The stage it is at.
@@ -201,7 +210,8 @@ class PrivateUsdBannerState {
       identical(other.reverse, reverse) &&
       other.zcashConfirmations == zcashConfirmations &&
       other.attention == attention &&
-      other.claimHandedOver == claimHandedOver;
+      other.claimHandedOver == claimHandedOver &&
+      other.tokenSymbol == tokenSymbol;
 
   @override
   int get hashCode => Object.hash(
@@ -211,6 +221,7 @@ class PrivateUsdBannerState {
     zcashConfirmations,
     attention,
     claimHandedOver,
+    tokenSymbol,
   );
 }
 
@@ -231,14 +242,13 @@ final privateUsdConversionBannerProvider = Provider.autoDispose
         }),
       );
       if (status == null) return _reverseBanner(ref, accountUuid);
-      final confirmations =
-          ref.watch(privateUsdCurrentDeploymentProvider)?.zcashConfirmations ??
-          2;
+      final deployment = ref.watch(privateUsdCurrentDeploymentProvider);
       final attention = status.value.problem != null;
       return PrivateUsdBannerState.forward(
         path: status.key.path,
         forward: status.value,
-        zcashConfirmations: confirmations,
+        zcashConfirmations: deployment?.zcashConfirmations ?? 2,
+        tokenSymbol: PrivateUsdCopy.bridgeTokenSymbol(deployment),
         attention: attention,
         claimHandedOver: status.value.claimHandedOver,
       );

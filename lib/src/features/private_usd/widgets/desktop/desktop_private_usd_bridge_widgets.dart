@@ -166,19 +166,17 @@ MobileSwapReviewHeaderRow desktopPrivateUsdHeaderRow(
   required String amountText,
   required SwapAsset asset,
   String? bottomText,
-  bool public = false,
+  String? publicPayoutSymbol,
 }) => MobileSwapReviewHeaderRow(
   label: label,
   amountText: amountText,
   asset: asset,
-  icon: public ? null : privateUsdHeaderIcon(asset),
+  icon: privateUsdHeaderIcon(asset, publicPayout: publicPayoutSymbol != null),
   bottomText:
       bottomText ??
       (asset == SwapAsset.zec
           ? l10n.privateUsdShieldedZec
-          : public
-          ? PrivateUsdCopy.usdcSymbol
-          : l10n.privateUsdTitle),
+          : (publicPayoutSymbol ?? l10n.privateUsdTitle)),
 );
 
 /// A bridge's outcome, when it ended without the "Bridged" sign: its title
@@ -318,7 +316,7 @@ class DesktopPrivateUsdProgressBody extends StatelessWidget {
     required this.onTabChanged,
     required this.onToggleDetails,
     this.bridged = false,
-    this.publicPayout = false,
+    this.publicPayoutSymbol,
     this.celebrate = false,
     this.resultTitle,
     this.resultBody,
@@ -343,7 +341,7 @@ class DesktopPrivateUsdProgressBody extends StatelessWidget {
 
   /// It finished: [PrivateUsdBridgedHero] stands for the result.
   final bool bridged;
-  final bool publicPayout;
+  final String? publicPayoutSymbol;
 
   /// The bridge finished in view: the sign switches on with its shockwave.
   final bool celebrate;
@@ -418,7 +416,7 @@ class DesktopPrivateUsdProgressBody extends StatelessWidget {
             label: status.receiveLabel,
             amountText: receiveAmountText,
             asset: status.receiveAsset,
-            public: publicPayout,
+            publicPayoutSymbol: publicPayoutSymbol,
           ),
           headerToBodyGap: AppSpacing.xs,
           activeTab: activeTab,

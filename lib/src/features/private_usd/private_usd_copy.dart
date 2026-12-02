@@ -1,4 +1,5 @@
 import '../../core/l10n/l10n.dart';
+import '../../rust/api/private_usd.dart' show ApiDeployment;
 
 /// Shielded USD text that is not a single message: names and formats that
 /// are never translated, and the messages that choose between keys. Every
@@ -6,11 +7,22 @@ import '../../core/l10n/l10n.dart';
 /// "Shielded USD" is the feature's name: capitalized at the start of a
 /// sentence and as a title, "shielded USD" mid-sentence.
 abstract final class PrivateUsdCopy {
+  static String bridgeTokenSymbol(ApiDeployment? deployment) {
+    if (deployment == null) return unknown;
+    for (final token in deployment.usdTokens) {
+      if (token.address.toLowerCase() == deployment.token.toLowerCase()) {
+        return token.symbol;
+      }
+    }
+    return unknown;
+  }
+
   static String bridgeDestinationInfo(
     AppLocalizations l10n, {
     required bool public,
+    required String tokenSymbol,
   }) => public
-      ? l10n.privateUsdBridgePublicInfo
+      ? l10n.privateUsdBridgePublicInfo(tokenSymbol)
       : l10n.privateUsdBridgeShieldedInfo;
 
   static const unknown = '—';

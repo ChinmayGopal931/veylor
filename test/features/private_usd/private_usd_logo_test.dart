@@ -6,6 +6,7 @@ import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:zcash_wallet/src/core/formatting/address_display.dart';
 import 'package:zcash_wallet/src/core/l10n/app_language.dart';
 import 'package:zcash_wallet/src/core/theme/app_theme.dart';
 import 'package:zcash_wallet/src/features/activity/widgets/activity_feed.dart';
@@ -176,6 +177,100 @@ void main() {
     expect(logo, findsNWidgets(2));
   });
 
+  testWidgets(
+    'external bridges show the payee and payout asset in the feed and banner',
+    (tester) async {
+      for (final recipient in [
+        previewPrivateUsdRecipient,
+        previewPrivateUsdEthereumAddress,
+      ]) {
+        final public = recipient == previewPrivateUsdEthereumAddress;
+        final asset = public ? 'tUSD' : '0zktUSD';
+        final to = testL10n.privateUsdActivityTo(truncatedAddress(recipient));
+        for (final paid in [false, true]) {
+          final record = previewPrivateUsdRecord(
+            recipient: recipient,
+            phase: paid ? ApiForwardPhase.paid : ApiForwardPhase.confirming,
+            outcome: paid ? ApiForwardOutcome.paid : null,
+          );
+          await pump(
+            tester,
+            Builder(
+              builder: (context) {
+                final row = buildPrivateUsdActivityRow(
+                  context: context,
+                  record: record,
+                  zcashConfirmations: 2,
+                  tokenSymbol: 'tUSD',
+                )!;
+                expect(row.amountText, startsWith('−'));
+                return ActivityFeedRowGroup(row: row);
+              },
+            ),
+          );
+          final title = paid
+              ? testL10n.privateUsdBridgeSentAsset(asset)
+              : testL10n.privateUsdBridgingToAsset(asset);
+          expect(find.text(title), findsOneWidget);
+          expect(find.textContaining(to), findsOneWidget);
+          expect(coin(SwapAsset.usdc), public ? findsOneWidget : findsNothing);
+          expect(
+            find.byKey(const ValueKey('private_usd_logo')),
+            public ? findsNothing : findsOneWidget,
+          );
+        }
+        final preview = previewPrivateUsdBanner();
+        await pump(
+          tester,
+          PrivateUsdConversionBannerView(
+            banner: PrivateUsdBannerState.forward(
+              path: preview.path,
+              forward: PrivateUsdConversionStatus(
+                record: previewPrivateUsdRecord(recipient: recipient),
+              ),
+              zcashConfirmations: 2,
+              tokenSymbol: 'tUSD',
+              attention: false,
+            ),
+            onTap: () {},
+          ),
+        );
+        expect(
+          find.text(testL10n.privateUsdBridgingToAsset(asset)),
+          findsOneWidget,
+        );
+        expect(coin(SwapAsset.usdc), public ? findsOneWidget : findsNothing);
+      }
+    },
+  );
+
+  testWidgets('a public bridge that only paid the ZEC fee shows the ZEC coin', (
+    tester,
+  ) async {
+    await pump(
+      tester,
+      Builder(
+        builder: (context) {
+          final row = buildPrivateUsdActivityRow(
+            context: context,
+            record: previewPrivateUsdRecord(
+              recipient: previewPrivateUsdEthereumAddress,
+              phase: ApiForwardPhase.nothingSent,
+              outcome: ApiForwardOutcome.nothingSent,
+              openFeeTxid: previewPrivateUsdTxHash,
+              openFeeMined: true,
+            ),
+            zcashConfirmations: 2,
+          )!;
+          return ActivityFeedRowGroup(row: row);
+        },
+      ),
+    );
+    expect(find.text(testL10n.privateUsdActivityFeeLost), findsOneWidget);
+    expect(coin(SwapAsset.zec), findsOneWidget);
+    expect(logo, findsNothing);
+  });
+
   testWidgets('each convert panel names its asset with its logo, both ways', (
     tester,
   ) async {
@@ -202,6 +297,35 @@ void main() {
       findsOneWidget,
     );
     expect(within('mobile_private_usd_convert_estimate', logo), findsOneWidget);
+
+    await pump(
+      tester,
+      MobilePrivateUsdConvertView(
+        state: previewPrivateUsdConvertState(
+          quote: previewPrivateUsdQuote(
+            recipient: previewPrivateUsdEthereumAddress,
+          ),
+          payoutMode: PrivateUsdPayoutMode.public,
+        ),
+        tokenSymbol: 'tUSD',
+        controller: forward,
+        autofocus: false,
+        relayerClaims: true,
+        onAmountChanged: (_) {},
+        onMax: () {},
+        onReview: () {},
+        onBack: () {},
+      ),
+    );
+    expect(
+      within('mobile_private_usd_convert_estimate', coin(SwapAsset.usdc)),
+      findsOneWidget,
+    );
+    expect(
+      within('mobile_private_usd_convert_estimate', find.text('tUSD')),
+      findsOneWidget,
+    );
+    expect(find.byKey(const ValueKey('private_usd_logo')), findsNothing);
 
     await pump(
       tester,

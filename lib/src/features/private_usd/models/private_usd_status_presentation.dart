@@ -43,7 +43,7 @@ class PrivateUsdProgressPresentation {
     this.action,
     required this.title,
     this.bridged = false,
-    this.publicPayout = false,
+    this.publicPayoutSymbol,
   });
 
   final SwapActivityStatusPresentation status;
@@ -73,7 +73,7 @@ class PrivateUsdProgressPresentation {
 
   /// It finished, screened: the "Bridged" sign in place of the result card.
   final bool bridged;
-  final bool publicPayout;
+  final String? publicPayoutSymbol;
 }
 
 /// The forward progress for [status] at [now]. [balance] is the account's
@@ -92,6 +92,7 @@ PrivateUsdProgressPresentation privateUsdProgressPresentation(
   PrivateUsdBalanceState? balance,
   bool privacyModeEnabled = false,
   String? explorerTxPrefix,
+  String tokenSymbol = PrivateUsdCopy.usdcSymbol,
   bool bridgeAvailable = true,
   bool relayerClaims = false,
   BlockTimeEstimate blockTimes = BlockTimeEstimate.preNu7,
@@ -143,7 +144,9 @@ PrivateUsdProgressPresentation privateUsdProgressPresentation(
     payAmountText: zecText,
     receiveAmountText: usdText,
     amountsText: amountsText,
-    publicPayout: recipient?.startsWith('0x') == true,
+    publicPayoutSymbol: recipient?.startsWith('0x') == true
+        ? tokenSymbol
+        : null,
     resultTitle: title,
     resultBody: body,
     action: action,
@@ -160,9 +163,11 @@ PrivateUsdProgressPresentation privateUsdProgressPresentation(
         final public = recipient.startsWith('0x');
         return ended(
           badgeKind: SwapStatusBadgeKind.completed,
-          title: public
-              ? l10n.privateUsdBridgeSentPublic
-              : l10n.privateUsdBridgeSentShielded,
+          title: l10n.privateUsdBridgeSentAsset(
+            public
+                ? tokenSymbol
+                : PrivateUsdCopy.receiveShieldedTab(tokenSymbol),
+          ),
           body: public
               ? l10n.privateUsdBridgePublicPaid
               : l10n.privateUsdBridgeShieldedPaid,
@@ -180,7 +185,9 @@ PrivateUsdProgressPresentation privateUsdProgressPresentation(
       if (synced && arriving == BigInt.zero) {
         return ended(
           badgeKind: SwapStatusBadgeKind.completed,
-          title: l10n.privateUsdConvertResultPaidTitle,
+          title: l10n.privateUsdConvertResultPaidTitle(
+            PrivateUsdCopy.receiveShieldedTab(tokenSymbol),
+          ),
           body: l10n.privateUsdConvertResultScreenedBody(usdText),
           action: PrivateUsdProgressAction.viewBalance,
         );
@@ -188,7 +195,9 @@ PrivateUsdProgressPresentation privateUsdProgressPresentation(
       final active = synced ? 5 : 4;
       return ended(
         badgeKind: SwapStatusBadgeKind.liveQuote,
-        title: l10n.privateUsdConvertResultPaidTitle,
+        title: l10n.privateUsdConvertResultPaidTitle(
+          PrivateUsdCopy.receiveShieldedTab(tokenSymbol),
+        ),
         body: l10n.privateUsdConvertResultPaidBody(usdText, about),
         action: PrivateUsdProgressAction.viewBalance,
         steps: _forwardSteps(
@@ -358,7 +367,9 @@ PrivateUsdProgressPresentation privateUsdProgressPresentation(
     payAmountText: zecText,
     receiveAmountText: usdText,
     amountsText: amountsText,
-    publicPayout: recipient?.startsWith('0x') == true,
+    publicPayoutSymbol: recipient?.startsWith('0x') == true
+        ? tokenSymbol
+        : null,
     note: note,
     problem: problem == null ? null : privateUsdProblemMessage(l10n, problem),
     showsCallOff: slowOpening && problem == null,

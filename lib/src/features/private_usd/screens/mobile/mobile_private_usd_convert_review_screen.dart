@@ -4,6 +4,8 @@ import 'package:go_router/go_router.dart';
 
 import '../../../../providers/privacy_mode_provider.dart';
 import '../../models/private_usd_record_key.dart';
+import '../../private_usd_copy.dart';
+import '../../providers/private_usd_available_provider.dart';
 import '../../providers/private_usd_convert_provider.dart';
 import '../../providers/private_usd_least_fee_provider.dart';
 import '../../providers/private_usd_relayer_claims_provider.dart';
@@ -41,6 +43,8 @@ class MobilePrivateUsdConvertReviewScreen extends ConsumerWidget {
         ),
       );
     }
+    final deployment = ref.watch(privateUsdCurrentDeploymentProvider);
+    final tokenSymbol = PrivateUsdCopy.bridgeTokenSymbol(deployment);
     final state = ref.watch(privateUsdConvertProvider);
     final notifier = ref.read(privateUsdConvertProvider.notifier);
     final relayerClaims =
@@ -52,6 +56,8 @@ class MobilePrivateUsdConvertReviewScreen extends ConsumerWidget {
       notifier: notifier,
       view: (onBack) => MobilePrivateUsdConvertReviewView(
         onDestinationChanged: notifier.setDestination,
+        chainId: deployment?.chainId,
+        tokenSymbol: tokenSymbol,
         state: state,
         privacyModeEnabled: privacyModeEnabled,
         relayerClaims: relayerClaims,

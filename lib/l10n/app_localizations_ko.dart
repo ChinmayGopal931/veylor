@@ -8592,7 +8592,9 @@ class AppLocalizationsKo extends AppLocalizations {
   String get privateUsdActionWithdraw => '출‍금';
 
   @override
-  String get privateUsdActivityConverted => '0zkUSDC‍로 브‍리‍지 완‍료';
+  String privateUsdActivityConverted(String asset) {
+    return '$asset‍로 브‍리‍지 완‍료';
+  }
 
   @override
   String get privateUsdActivityConvertedToZec => 'ZEC‍로 브‍리‍지 완‍료';
@@ -8704,14 +8706,24 @@ class AppLocalizationsKo extends AppLocalizations {
   String get privateUsdBridgePayingRecipient => '받는 사람에게 지급 중';
 
   @override
-  String get privateUsdBridgePublicPaid => '선택한 이더리움 주소로 USDC를 지급했습니다.';
+  String get privateUsdBridgePublicPaid => '선택한 공개 주소로 지급됐어요.';
 
   @override
   String get privateUsdBridgeShieldedPaid =>
       '선택한 Railgun 주소로 차폐 USD를 보냈습니다. Railgun의 검사가 끝나면 받는 사람이 사용할 수 있습니다.';
 
   @override
+  String get privateUsdBridgeScanSelectPublic => '이 이더리움 주소를 사용하려면 공개를 선택하세요.';
+
+  @override
+  String get privateUsdBridgeScanSelectShielded =>
+      '이 Railgun 주소를 사용하려면 비공개를 선택하세요.';
+
+  @override
   String get privateUsdBridgeDestination => '받는 주소';
+
+  @override
+  String get privateUsdBridgeWalletAddress => '내 지갑 주소';
 
   @override
   String get privateUsdBridgeWallet => '내 지갑';
@@ -8723,10 +8735,16 @@ class AppLocalizationsKo extends AppLocalizations {
   String get privateUsdBridgeOwnBalance => '내 비공개 USD 잔액';
 
   @override
-  String get privateUsdBridgePublicUnavailable => '현재 공개 USDC를 보낼 수 없어요.';
+  String get privateUsdBridgePublicUnavailable =>
+      '현재 이 네트워크에서는 공개 주소로 보낼 수 없어요.';
 
   @override
-  String get privateUsdBridgePublicFailed => '현재 이 주소로 공개 USDC를 보낼 수 없어요.';
+  String privateUsdBridgePublicUnavailableChoice(String symbol) {
+    return '현재 이 네트워크에서는 공개 주소로 $symbol을 보낼 수 없어요. Railgun 주소로 보내려면 비공개를 선택하세요.';
+  }
+
+  @override
+  String get privateUsdBridgePublicFailed => '현재 릴레이어가 이 공개 주소로 보낼 수 없어요.';
 
   @override
   String get privateUsdBridgeInvalidRecipient => '받는 주소와 네트워크를 확인하세요.';
@@ -8735,14 +8753,19 @@ class AppLocalizationsKo extends AppLocalizations {
   String get privateUsdBridgeRecipientReceived => '받는 사람이 받은 금액';
 
   @override
-  String get privateUsdBridgeSentPublic => 'USDC 보냄';
+  String privateUsdBridgingToAsset(String asset) {
+    return '$asset(으)로 브리지 중';
+  }
 
   @override
-  String get privateUsdBridgeSentShielded => '0zkUSDC 보냄';
+  String privateUsdBridgeSentAsset(String asset) {
+    return '$asset(으)로 브리지해 보냄';
+  }
 
   @override
-  String get privateUsdBridgePublicInfo =>
-      '받는 사람은 중계 수수료를 뺀 USDC를 Ethereum에서 받아요. 주소와 금액은 공개돼요.';
+  String privateUsdBridgePublicInfo(String symbol) {
+    return '수취인은 릴레이어 수수료를 뺀 $symbol을 받아요. 주소와 금액은 공개돼요.';
+  }
 
   @override
   String get privateUsdBridgeShieldedInfo =>
@@ -8827,7 +8850,7 @@ class AppLocalizationsKo extends AppLocalizations {
 
   @override
   String get privateUsdConvertErrorFeeCap =>
-      '지‍금‍은 릴‍레‍이‍어 수‍수‍료‍가 한‍도‍인 2 USDC‍를 넘‍어‍서 아‍무‍것‍도 보‍내‍지 않‍았‍어‍요. 나‍중‍에 다‍시 시‍도‍해 주‍세‍요.';
+      '지‍금‍은 릴‍레‍이‍어 수‍수‍료‍가 한‍도‍인 2달러‍를 넘‍어‍서 아‍무‍것‍도 보‍내‍지 않‍았‍어‍요. 나‍중‍에 다‍시 시‍도‍해 주‍세‍요.';
 
   @override
   String get privateUsdConvertErrorGeneric =>
@@ -8981,7 +9004,7 @@ class AppLocalizationsKo extends AppLocalizations {
 
   @override
   String get privateUsdConvertProblemRelayerFee =>
-      '릴‍레‍이‍어 수‍수‍료‍가 이 브‍리‍지‍의 지‍급‍액‍보‍다 많‍거‍나 2 USDC 한‍도‍를 넘‍어‍서, 수‍수‍료‍가 내‍려‍갈 때‍까‍지 Veylor‍가 기‍다‍려‍요.';
+      '릴‍레‍이‍어 수‍수‍료‍가 이 브‍리‍지‍의 지‍급‍액‍보‍다 많‍거‍나 2달러 한‍도‍를 넘‍어‍서, 수‍수‍료‍가 내‍려‍갈 때‍까‍지 Veylor‍가 기‍다‍려‍요.';
 
   @override
   String get privateUsdConvertProblemRelayerRefused =>
@@ -9132,7 +9155,9 @@ class AppLocalizationsKo extends AppLocalizations {
   }
 
   @override
-  String get privateUsdConvertResultPaidTitle => '0zkUSDC‍가 오‍고 있‍어‍요';
+  String privateUsdConvertResultPaidTitle(String asset) {
+    return '$asset‍가 오‍고 있‍어‍요';
+  }
 
   @override
   String get privateUsdConvertResultQuoteExpired =>
@@ -9276,9 +9301,6 @@ class AppLocalizationsKo extends AppLocalizations {
   String privateUsdConvertZecSyncingProgress(int percent) {
     return '지‍갑‍이 아‍직 동‍기‍화 중‍이‍에‍요($percent%). 동‍기‍화‍가 끝‍나‍면 나‍머‍지 ZEC‍도 사‍용‍할 수 있‍어‍요.';
   }
-
-  @override
-  String get privateUsdConvertingToUsd => '0zkUSDC‍로 브‍리‍지 중';
 
   @override
   String get privateUsdConvertingToZec => 'ZEC‍로 브‍리‍지 중';

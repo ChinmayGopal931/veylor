@@ -14294,11 +14294,11 @@ abstract class AppLocalizations {
   /// **'Withdraw'**
   String get privateUsdActionWithdraw;
 
-  /// Title of an activity row for a finished bridge from ZEC into 0zkUSDC (shielded dollars).
+  /// Completed bridge to the sender’s own shielded balance. Asset is the shielded token ticker.
   ///
   /// In en, this message translates to:
-  /// **'Bridged to 0zkUSDC'**
-  String get privateUsdActivityConverted;
+  /// **'Bridged to {asset}'**
+  String privateUsdActivityConverted(String asset);
 
   /// Title of an activity row for a finished bridge from shielded dollars back to ZEC.
   ///
@@ -14489,7 +14489,7 @@ abstract class AppLocalizations {
   /// Confirmed public USDC bridge payment to a recipient.
   ///
   /// In en, this message translates to:
-  /// **'The USDC was paid to the Ethereum address you chose.'**
+  /// **'The recipient was paid at the public address you chose.'**
   String get privateUsdBridgePublicPaid;
 
   /// Confirmed shielded bridge payment to a recipient who may still be screened.
@@ -14498,11 +14498,29 @@ abstract class AppLocalizations {
   /// **'The shielded USD was sent to the Railgun address you chose. Railgun screens it before the recipient can spend it.'**
   String get privateUsdBridgeShieldedPaid;
 
+  /// Bridge scanner feedback when a public address is scanned with Shielded selected.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose Public to use this Ethereum address.'**
+  String get privateUsdBridgeScanSelectPublic;
+
+  /// Bridge scanner feedback when a shielded address is scanned with Public selected.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose Shielded to use this Railgun address.'**
+  String get privateUsdBridgeScanSelectShielded;
+
   /// Heading above the bridge payout address.
   ///
   /// In en, this message translates to:
   /// **'Destination address'**
   String get privateUsdBridgeDestination;
+
+  /// Shows the active wallet’s full shielded bridge address for verification.
+  ///
+  /// In en, this message translates to:
+  /// **'My wallet address'**
+  String get privateUsdBridgeWalletAddress;
 
   /// Bridge payout option that pays the active account.
   ///
@@ -14525,13 +14543,19 @@ abstract class AppLocalizations {
   /// The relayer is not offering public USDC bridge payouts.
   ///
   /// In en, this message translates to:
-  /// **'Public USDC payouts are unavailable right now.'**
+  /// **'Public payouts are unavailable on this network right now.'**
   String get privateUsdBridgePublicUnavailable;
+
+  /// Explains public payouts are unavailable for the pinned bridge token and offers the shielded alternative.
+  ///
+  /// In en, this message translates to:
+  /// **'Public {symbol} payouts are unavailable on this network right now. Choose Shielded to send to a Railgun address.'**
+  String privateUsdBridgePublicUnavailableChoice(String symbol);
 
   /// The selected Ethereum payout is unavailable.
   ///
   /// In en, this message translates to:
-  /// **'Public USDC cannot be paid to this address right now.'**
+  /// **'The relayer cannot pay this public address right now.'**
   String get privateUsdBridgePublicFailed;
 
   /// A bridge recipient failed address or network validation.
@@ -14546,23 +14570,23 @@ abstract class AppLocalizations {
   /// **'Recipient received'**
   String get privateUsdBridgeRecipientReceived;
 
-  /// Completed bridge payment to an Ethereum address.
+  /// Activity and banner title while bridging to an external address. Asset is the pinned public or shielded dollar token.
   ///
   /// In en, this message translates to:
-  /// **'Sent USDC'**
-  String get privateUsdBridgeSentPublic;
+  /// **'Bridging to {asset}'**
+  String privateUsdBridgingToAsset(String asset);
 
-  /// Completed bridge payment to a Railgun address.
+  /// Paid bridge to an external address. Asset is the pinned token, shielded or public.
   ///
   /// In en, this message translates to:
-  /// **'Sent 0zkUSDC'**
-  String get privateUsdBridgeSentShielded;
+  /// **'Bridged and sent {asset}'**
+  String privateUsdBridgeSentAsset(String asset);
 
-  /// Explanation of a forward bridge payment in public USDC.
+  /// How the public payout to the recipient works for the pinned bridge token.
   ///
   /// In en, this message translates to:
-  /// **'The recipient gets USDC on Ethereum after the relayer fee. The address and amount are public.'**
-  String get privateUsdBridgePublicInfo;
+  /// **'The recipient gets {symbol} after the relayer fee. The address and amount are public.'**
+  String privateUsdBridgePublicInfo(String symbol);
 
   /// Explanation of a bridge payout to another Railgun wallet.
   ///
@@ -14689,7 +14713,7 @@ abstract class AppLocalizations {
   /// Error on the bridge screens when the relayer's fee is above Veylor's 2 USDC cap, so Veylor refused to send anything.
   ///
   /// In en, this message translates to:
-  /// **'The relayer\'s fee is above the 2 USDC limit right now, so nothing was sent. Try again later.'**
+  /// **'The relayer\'s fee is above the \$2 limit right now, so nothing was sent. Try again later.'**
   String get privateUsdConvertErrorFeeCap;
 
   /// Error on the bridge screens when getting a quote, or starting from it, failed for another reason; nothing was sent.
@@ -14923,7 +14947,7 @@ abstract class AppLocalizations {
   /// Problem card message: the relayer's fee is more than this bridge pays out or above the 2 USDC fee cap, so Veylor waits for the fee to drop.
   ///
   /// In en, this message translates to:
-  /// **'The relayer\'s fee is more than this bridge pays out, or above the 2 USDC limit, so Veylor waits for it to come down.'**
+  /// **'The relayer\'s fee is more than this bridge pays out, or above the \$2 limit, so Veylor waits for it to come down.'**
   String get privateUsdConvertProblemRelayerFee;
 
   /// Problem card message, in either bridge direction: the relayer keeps rejecting this bridge's transaction; Veylor keeps retrying while the app is open.
@@ -15148,11 +15172,11 @@ abstract class AppLocalizations {
   /// **'{usd} is in your shielded balance. Railgun screens new funds for {about} before they can be spent.'**
   String privateUsdConvertResultPaidBody(String usd, String about);
 
-  /// Result title on the bridge progress screen once the dollars (0zkUSDC, Railgun's shielded USDC) have been paid out and are arriving in the shielded balance.
+  /// Progress title for a payout arriving in the sender’s own shielded balance. Asset is the shielded token ticker.
   ///
   /// In en, this message translates to:
-  /// **'0zkUSDC on its way'**
-  String get privateUsdConvertResultPaidTitle;
+  /// **'{asset} on its way'**
+  String privateUsdConvertResultPaidTitle(String asset);
 
   /// Result body when a bridge ended with nothing sent: the quote expired before the market maker accepted it, so no ZEC left the wallet.
   ///
@@ -15387,12 +15411,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Your wallet is still syncing ({percent}%). The rest of your ZEC is available once it catches up.'**
   String privateUsdConvertZecSyncingProgress(int percent);
-
-  /// Title of the banner on Home and of the Activity row while a bridge from shielded ZEC into 0zkUSDC (shielded dollars) is under way.
-  ///
-  /// In en, this message translates to:
-  /// **'Bridging to 0zkUSDC'**
-  String get privateUsdConvertingToUsd;
 
   /// Title of the banner on Home and of the Activity row while a bridge from shielded dollars back to ZEC is under way.
   ///

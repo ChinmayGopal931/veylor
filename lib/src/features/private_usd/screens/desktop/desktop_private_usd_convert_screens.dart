@@ -25,6 +25,7 @@ import '../../models/private_usd_balances.dart';
 import '../../models/private_usd_record_key.dart';
 import '../../models/private_usd_reverse_presentation.dart';
 import '../../private_usd_copy.dart';
+import '../../providers/private_usd_available_provider.dart';
 import '../../providers/private_usd_balance_provider.dart';
 import '../../providers/private_usd_convert_provider.dart';
 import '../../providers/private_usd_engine_provider.dart';
@@ -281,6 +282,8 @@ class _DesktopPrivateUsdConvertScreenState
       privateUsdConvertProvider.select((s) => s.amountText),
       (_, text) => _syncAmount(text),
     );
+    final deployment = ref.watch(privateUsdCurrentDeploymentProvider);
+    final tokenSymbol = PrivateUsdCopy.bridgeTokenSymbol(deployment);
     final state = ref.watch(privateUsdConvertProvider);
     final balance = uuid == null
         ? null
@@ -310,6 +313,7 @@ class _DesktopPrivateUsdConvertScreenState
               : PrivateUsdCopy.bridgeDestinationInfo(
                   context.l10n,
                   public: state.toPublic,
+                  tokenSymbol: tokenSymbol,
                 ),
           relayerClaims: relayerClaims,
         ),
@@ -347,8 +351,14 @@ class _DesktopPrivateUsdConvertScreenState
             : null,
       ),
       receive: PrivateUsdEstimatePanel(
+        destination: PrivateUsdBridgeDestination(
+          state: state,
+          chainId: deployment?.chainId,
+          tokenSymbol: tokenSymbol,
+          onChanged: notifier.setDestination,
+        ),
         caption: state.toPublic
-            ? const PrivateUsdPanelCaption(PrivateUsdCopy.usdcSymbol)
+            ? PrivateUsdPanelCaption.publicToken(tokenSymbol)
             : const PrivateUsdPanelCaption.privateUsd(),
         quoting: state.quoting,
         estimate: quoted
@@ -374,12 +384,6 @@ class _DesktopPrivateUsdConvertScreenState
       expiresIn: state.expiresIn,
       message: state.message(l10n),
       canReview: state.canReview,
-      extra: [
-        PrivateUsdBridgeDestination(
-          state: state,
-          onChanged: notifier.setDestination,
-        ),
-      ],
       onReview: () => unawaited(_review(notifier)),
     );
   }
@@ -551,6 +555,8 @@ class DesktopPrivateUsdConvertReviewScreen extends ConsumerWidget {
         onRefreshQuote: notifier.refreshQuote,
       );
     }
+    final deployment = ref.watch(privateUsdCurrentDeploymentProvider);
+    final tokenSymbol = PrivateUsdCopy.bridgeTokenSymbol(deployment);
     final state = ref.watch(privateUsdConvertProvider);
     final notifier = ref.read(privateUsdConvertProvider.notifier);
     final relayerClaims =
@@ -564,6 +570,8 @@ class DesktopPrivateUsdConvertReviewScreen extends ConsumerWidget {
         key: const ValueKey('bridge_review_destination'),
         state: state,
         onChanged: notifier.setDestination,
+        chainId: deployment?.chainId,
+        tokenSymbol: tokenSymbol,
       ),
       onInfo: () => unawaited(
         showDesktopPrivateUsdReviewInfo(
@@ -574,34 +582,30 @@ class DesktopPrivateUsdConvertReviewScreen extends ConsumerWidget {
               : PrivateUsdCopy.bridgeDestinationInfo(
                   context.l10n,
                   public: state.toPublic,
+                  tokenSymbol: tokenSymbol,
                 ),
           relayerClaims: relayerClaims,
         ),
       ),
-      pay: quote == null
-          ? null
-          : MobileSwapReviewHeaderRow(
-              label: l10n.privateUsdConvertYouPay,
-              amountText: _masked(_zec(quote.totalZat), privacyModeEnabled),
-              asset: SwapAsset.zec,
-              bottomText: privateUsdZecIncludesFeeNote(l10n, quote),
-            ),
-      receive: quote == null
-          ? null
-          : MobileSwapReviewHeaderRow(
-              label: state.toWallet
-                  ? l10n.privateUsdConvertYouReceive
-                  : l10n.commonRecipientGets,
-              amountText: _masked(
-                formatPrivateUsd(quote.receives),
-                privacyModeEnabled,
-              ),
-              asset: SwapAsset.usdc,
-              icon: state.toPublic ? null : const PrivateUsdLogo(),
-              bottomText: state.toPublic
-                  ? PrivateUsdCopy.usdcSymbol
-                  : l10n.privateUsdTitle,
-            ),
+      pay: MobileSwapReviewHeaderRow(
+        label: l10n.privateUsdConvertYouPay,
+        amountText: quote == null
+            ? PrivateUsdCopy.unknown
+            : _masked(_zec(quote.totalZat), privacyModeEnabled),
+        asset: SwapAsset.zec,
+        bottomText: privateUsdZecIncludesFeeNote(l10n, quote),
+      ),
+      receive: MobileSwapReviewHeaderRow(
+        label: state.toWallet
+            ? l10n.privateUsdConvertYouReceive
+            : l10n.commonRecipientGets,
+        amountText: quote == null
+            ? PrivateUsdCopy.unknown
+            : _masked(formatPrivateUsd(quote.receives), privacyModeEnabled),
+        asset: SwapAsset.usdc,
+        icon: PrivateUsdLogo(publicPayout: state.toPublic),
+        bottomText: state.toPublic ? tokenSymbol : l10n.privateUsdTitle,
+      ),
       ledger: quote == null
           ? null
           : PrivateUsdQuoteLedger(
@@ -712,8 +716,13 @@ class _DesktopReviewLayout<S extends PrivateUsdConvertFlowState<S>>
         onInfo: onInfo,
         action: action,
         children: [
-          if (pay != null && receive != null && ledger != null) ...[
-            MobileSwapReviewHeader(pay: pay, receive: receive),
+          if (pay != null && receive != null)
+            MobileSwapReviewHeader(
+              pay: pay,
+              receive: receive,
+              receiveTrailing: destination,
+            ),
+          if (ledger != null) ...[
             ledger,
             const SizedBox(height: AppSpacing.xs),
             PrivateUsdQuoteExpiry(
@@ -739,10 +748,6 @@ class _DesktopReviewLayout<S extends PrivateUsdConvertFlowState<S>>
               key: const ValueKey('desktop_private_usd_review_message'),
               message: message,
             ),
-          ],
-          if (destination != null) ...[
-            const SizedBox(height: AppSpacing.s),
-            destination!,
           ],
         ],
       ),

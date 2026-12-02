@@ -5,6 +5,7 @@ import 'package:flutter/services.dart' show LogicalKeyboardKey;
 import 'package:flutter/widgets.dart';
 
 import '../../../../core/formatting/zec_amount.dart';
+import '../../../../core/layout/app_form_factor.dart';
 import '../../../../core/privacy/privacy_mask.dart';
 import '../../../../core/theme/app_theme.dart';
 import '../../../../core/widgets/app_button.dart';
@@ -30,10 +31,12 @@ const _captionLogoSize = 20.0;
 /// A panel's caption as a red HUD caption: the asset it holds, after the
 /// asset's logo, or what the panel is about.
 class PrivateUsdPanelCaption extends StatelessWidget {
-  const PrivateUsdPanelCaption(String this.text, {this.logo, super.key});
+  const PrivateUsdPanelCaption(String this.text, {this.logo, super.key})
+    : _uppercase = true;
 
   const PrivateUsdPanelCaption.zec({super.key})
-    : text = PrivateUsdCopy.convertAssetZec,
+    : _uppercase = false,
+      text = PrivateUsdCopy.convertAssetZec,
       logo = const SwapAssetIcon(
         asset: SwapAsset.zec,
         size: _captionLogoSize,
@@ -41,18 +44,25 @@ class PrivateUsdPanelCaption extends StatelessWidget {
       );
 
   const PrivateUsdPanelCaption.privateUsd({super.key})
-    : text = null,
+    : _uppercase = true,
+      text = null,
       logo = const PrivateUsdLogo(size: _captionLogoSize);
+
+  const PrivateUsdPanelCaption.publicToken(String this.text, {super.key})
+    : _uppercase = false,
+      logo = const PrivateUsdLogo(size: _captionLogoSize, publicPayout: true);
 
   /// The caption; the feature's name when null.
   final String? text;
   final Widget? logo;
+  final bool _uppercase;
 
   @override
   Widget build(BuildContext context) {
     final glow = context.colors.neon.glow;
+    final label = text ?? context.l10n.privateUsdTitle;
     final caption = Text(
-      (text ?? context.l10n.privateUsdTitle).toUpperCase(),
+      _uppercase ? label.toUpperCase() : label,
       style: kNeonHudCaptionStyle.copyWith(
         color: glow,
         shadows: Neon.textGlow(glow, intensity: 0.3),
@@ -133,31 +143,59 @@ class PrivateUsdAmountPanel extends StatelessWidget {
       color: invalid ? colors.text.destructive : colors.text.accent,
     );
     final small = AppTypography.bodySmall;
+    final field = TextField(
+      key: ValueKey('${keyPrefix}_amount'),
+      controller: controller,
+      focusNode: focusNode,
+      autofocus: autofocus,
+      readOnly: readOnly,
+      keyboardType: const TextInputType.numberWithOptions(decimal: true),
+      inputFormatters: [
+        const CommaToDotInputFormatter(),
+        DecimalAmountInputFormatter(maxFractionDigits: maxFractionDigits),
+      ],
+      onChanged: onChanged,
+      style: amountStyle,
+      cursorColor: colors.neon.glow,
+      decoration: InputDecoration.collapsed(
+        hintText: '0',
+        hintStyle: amountStyle.copyWith(color: colors.text.muted),
+      ),
+    );
+    final maxButton = Semantics(
+      label: context.l10n.privateUsdUseAvailable,
+      button: true,
+      excludeSemantics: true,
+      child: AppButton(
+        key: ValueKey('${keyPrefix}_max'),
+        variant: AppButtonVariant.secondary,
+        size: AppButtonSize.small,
+        onPressed: onMax,
+        child: Text(context.l10n.privateUsdMax),
+      ),
+    );
     return MobileSurfaceCard(
+      padding: kDesktopFormFactor
+          ? const EdgeInsets.symmetric(
+              horizontal: AppSpacing.sm,
+              vertical: AppSpacing.xs,
+            )
+          : const EdgeInsets.all(AppSpacing.sm),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           caption,
           const SizedBox(height: AppSpacing.xs),
-          TextField(
-            key: ValueKey('${keyPrefix}_amount'),
-            controller: controller,
-            focusNode: focusNode,
-            autofocus: autofocus,
-            readOnly: readOnly,
-            keyboardType: const TextInputType.numberWithOptions(decimal: true),
-            inputFormatters: [
-              const CommaToDotInputFormatter(),
-              DecimalAmountInputFormatter(maxFractionDigits: maxFractionDigits),
-            ],
-            onChanged: onChanged,
-            style: amountStyle,
-            cursorColor: colors.neon.glow,
-            decoration: InputDecoration.collapsed(
-              hintText: '0',
-              hintStyle: amountStyle.copyWith(color: colors.text.muted),
-            ),
-          ),
+          if (kDesktopFormFactor)
+            Row(
+              children: [
+                Expanded(child: field),
+                const SizedBox(width: AppSpacing.s),
+                maxButton,
+              ],
+            )
+          else
+            field,
           if (note != null || marketValue != null) ...[
             const SizedBox(height: AppSpacing.xxs),
             _UnderAmountLine(text: note, marketValue: marketValue),
@@ -170,7 +208,7 @@ class PrivateUsdAmountPanel extends StatelessWidget {
               style: small.copyWith(color: colors.text.destructive),
             ),
           ],
-          const SizedBox(height: AppSpacing.s),
+          SizedBox(height: kDesktopFormFactor ? AppSpacing.xxs : AppSpacing.s),
           Row(
             children: [
               Expanded(
@@ -180,18 +218,7 @@ class PrivateUsdAmountPanel extends StatelessWidget {
                   style: small.copyWith(color: colors.text.secondary),
                 ),
               ),
-              Semantics(
-                label: context.l10n.privateUsdUseAvailable,
-                button: true,
-                excludeSemantics: true,
-                child: AppButton(
-                  key: ValueKey('${keyPrefix}_max'),
-                  variant: AppButtonVariant.secondary,
-                  size: AppButtonSize.small,
-                  onPressed: onMax,
-                  child: Text(context.l10n.privateUsdMax),
-                ),
-              ),
+              if (!kDesktopFormFactor) maxButton,
             ],
           ),
           if (footer != null) ...[
@@ -212,11 +239,13 @@ class PrivateUsdEstimatePanel extends StatelessWidget {
     required this.quoting,
     required this.estimate,
     this.available,
+    this.destination,
     this.marketValue,
     super.key,
   });
 
   final Widget caption;
+  final Widget? destination;
   final bool quoting;
 
   /// Null while unknown.
@@ -243,10 +272,27 @@ class PrivateUsdEstimatePanel extends StatelessWidget {
     );
     return MobileSurfaceCard(
       key: const ValueKey('mobile_private_usd_convert_estimate'),
+      padding: kDesktopFormFactor
+          ? const EdgeInsets.symmetric(
+              horizontal: AppSpacing.sm,
+              vertical: AppSpacing.xs,
+            )
+          : const EdgeInsets.all(AppSpacing.sm),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          caption,
+          if (destination case final action?)
+            Row(
+              children: [
+                Expanded(child: caption),
+                const SizedBox(width: AppSpacing.xs),
+                Flexible(
+                  child: Align(alignment: Alignment.centerRight, child: action),
+                ),
+              ],
+            )
+          else
+            caption,
           const SizedBox(height: AppSpacing.xs),
           if (quoting)
             NeonCipherChurn(

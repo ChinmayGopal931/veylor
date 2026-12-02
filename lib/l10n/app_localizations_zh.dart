@@ -8068,7 +8068,9 @@ class AppLocalizationsZh extends AppLocalizations {
   String get privateUsdActionWithdraw => '提取';
 
   @override
-  String get privateUsdActivityConverted => '已跨链到 0zkUSDC';
+  String privateUsdActivityConverted(String asset) {
+    return '已跨链到 $asset';
+  }
 
   @override
   String get privateUsdActivityConvertedToZec => '已跨链到 ZEC';
@@ -8176,14 +8178,23 @@ class AppLocalizationsZh extends AppLocalizations {
   String get privateUsdBridgePayingRecipient => '正在向收款人付款';
 
   @override
-  String get privateUsdBridgePublicPaid => 'USDC 已支付到你选择的以太坊地址。';
+  String get privateUsdBridgePublicPaid => '已向你选择的公开地址付款。';
 
   @override
   String get privateUsdBridgeShieldedPaid =>
       '屏蔽 USD 已发送到你选择的 Railgun 地址。Railgun 筛查完成后，收款人即可使用。';
 
   @override
+  String get privateUsdBridgeScanSelectPublic => '要使用此以太坊地址，请选择“公开”。';
+
+  @override
+  String get privateUsdBridgeScanSelectShielded => '要使用此 Railgun 地址，请选择“隐私”。';
+
+  @override
   String get privateUsdBridgeDestination => '收款地址';
+
+  @override
+  String get privateUsdBridgeWalletAddress => '我的钱包地址';
 
   @override
   String get privateUsdBridgeWallet => '我的钱包';
@@ -8195,10 +8206,15 @@ class AppLocalizationsZh extends AppLocalizations {
   String get privateUsdBridgeOwnBalance => '我的隐私美元余额';
 
   @override
-  String get privateUsdBridgePublicUnavailable => '暂时无法支付公开 USDC。';
+  String get privateUsdBridgePublicUnavailable => '此网络暂不支持向公开地址付款。';
 
   @override
-  String get privateUsdBridgePublicFailed => '目前无法向此地址支付公开 USDC。';
+  String privateUsdBridgePublicUnavailableChoice(String symbol) {
+    return '此网络暂不支持向公开地址支付 $symbol。若要发送到 Railgun 地址，请选择“隐私”。';
+  }
+
+  @override
+  String get privateUsdBridgePublicFailed => '中继方暂时无法向此公开地址付款。';
 
   @override
   String get privateUsdBridgeInvalidRecipient => '请检查收款地址及其网络。';
@@ -8207,13 +8223,19 @@ class AppLocalizationsZh extends AppLocalizations {
   String get privateUsdBridgeRecipientReceived => '收款人实收';
 
   @override
-  String get privateUsdBridgeSentPublic => '已发送 USDC';
+  String privateUsdBridgingToAsset(String asset) {
+    return '正在跨链到 $asset';
+  }
 
   @override
-  String get privateUsdBridgeSentShielded => '已发送 0zkUSDC';
+  String privateUsdBridgeSentAsset(String asset) {
+    return '已跨链并发送 $asset';
+  }
 
   @override
-  String get privateUsdBridgePublicInfo => '收款人在以太坊上收到扣除中继费后的 USDC。地址和金额均公开可见。';
+  String privateUsdBridgePublicInfo(String symbol) {
+    return '收款人将收到扣除中继费后的 $symbol。地址和金额均公开可见。';
+  }
 
   @override
   String get privateUsdBridgeShieldedInfo =>
@@ -8292,7 +8314,7 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get privateUsdConvertErrorFeeCap =>
-      '目前中继者手续费超过 2 USDC 的上限，因此未发送任何内容。请稍后重试。';
+      '目前中继者手续费超过 2 美元 的上限，因此未发送任何内容。请稍后重试。';
 
   @override
   String get privateUsdConvertErrorGeneric => '无法获取报价，请稍后重试。';
@@ -8433,7 +8455,7 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get privateUsdConvertProblemRelayerFee =>
-      '中继者手续费高于此跨链的支付金额，或超过 2 USDC 的上限，因此 Veylor 会等待手续费回落。';
+      '中继者手续费高于此跨链的支付金额，或超过 2 美元 的上限，因此 Veylor 会等待手续费回落。';
 
   @override
   String get privateUsdConvertProblemRelayerRefused =>
@@ -8578,7 +8600,9 @@ class AppLocalizationsZh extends AppLocalizations {
   }
 
   @override
-  String get privateUsdConvertResultPaidTitle => '0zkUSDC 正在到账';
+  String privateUsdConvertResultPaidTitle(String asset) {
+    return '$asset 正在到账';
+  }
 
   @override
   String get privateUsdConvertResultQuoteExpired =>
@@ -8716,9 +8740,6 @@ class AppLocalizationsZh extends AppLocalizations {
   String privateUsdConvertZecSyncingProgress(int percent) {
     return '钱包仍在同步（$percent%）。同步完成后，其余 ZEC 即可使用。';
   }
-
-  @override
-  String get privateUsdConvertingToUsd => '正在跨链到 0zkUSDC';
 
   @override
   String get privateUsdConvertingToZec => '正在跨链到 ZEC';

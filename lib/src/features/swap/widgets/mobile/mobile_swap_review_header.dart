@@ -60,6 +60,7 @@ class MobileSwapReviewHeader extends StatelessWidget {
     required this.pay,
     required this.receive,
     this.flowConnector,
+    this.receiveTrailing,
     super.key,
   });
 
@@ -68,6 +69,7 @@ class MobileSwapReviewHeader extends StatelessWidget {
 
   /// Optional replacement for the whole flow arrow row.
   final Widget? flowConnector;
+  final Widget? receiveTrailing;
 
   @override
   Widget build(BuildContext context) {
@@ -75,12 +77,19 @@ class MobileSwapReviewHeader extends StatelessWidget {
       padding: const EdgeInsets.symmetric(vertical: AppSpacing.sm),
       child: ReviewInfoFlow(
         connector: flowConnector ?? const MobileSwapFlowArrow.row(),
-        rows: [_row(context, pay), _row(context, receive)],
+        rows: [
+          _row(context, pay),
+          _row(context, receive, trailing: receiveTrailing),
+        ],
       ),
     );
   }
 
-  Widget _row(BuildContext context, MobileSwapReviewHeaderRow row) {
+  Widget _row(
+    BuildContext context,
+    MobileSwapReviewHeaderRow row, {
+    Widget? trailing,
+  }) {
     final fullAddress = row.fullAddress;
     return ReviewInfoRow(
       label: row.label,
@@ -93,9 +102,11 @@ class MobileSwapReviewHeader extends StatelessWidget {
             showChainBadge: !row.asset.isNativeZec,
           ),
       bottomLeftText: row.bottomText,
-      trailing: fullAddress == null && row.oneTimeAddress != null
-          ? OneTimeAddressLabel(role: row.oneTimeAddress!)
-          : null,
+      trailing:
+          trailing ??
+          (fullAddress == null && row.oneTimeAddress != null
+              ? OneTimeAddressLabel(role: row.oneTimeAddress!)
+              : null),
       trailingActionLabel: fullAddress == null
           ? null
           : context.l10n.commonFullAddress,

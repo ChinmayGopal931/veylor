@@ -3,7 +3,6 @@ import 'package:zcash_wallet/src/features/address_scan/widgets/mobile_address_sc
     show MobileScanOutcome;
 import 'package:zcash_wallet/src/features/private_usd/models/private_usd_scan.dart';
 import 'package:zcash_wallet/src/features/private_usd/models/private_usd_send.dart';
-import 'package:zcash_wallet/widgetbook/private_usd_send_use_cases.dart';
 import 'package:zcash_wallet/widgetbook/private_usd_use_cases.dart';
 import '../../support/test_l10n.dart';
 
@@ -20,11 +19,13 @@ void main() {
     String raw, {
     PrivateUsdSendMode mode = PrivateUsdSendMode.private,
     int? chainId = mainnet,
+    bool forBridge = false,
   }) => privateUsdScanOutcome(
     testL10n,
     raw,
     mode: mode,
     chainId: chainId,
+    forBridge: forBridge,
     isRailgunAddress: previewPrivateUsdIsRailgunAddress,
   );
 
@@ -37,6 +38,69 @@ void main() {
     expect(outcome.isAccepted, isFalse);
     expect(outcome.error, error);
   }
+
+  test('bridge scans name the matching mode and check the chain', () {
+    expectRejected(
+      scan(previewPrivateUsdEthereumAddress, forBridge: true),
+      testL10n.privateUsdBridgeScanSelectPublic,
+    );
+    expectRejected(
+      scan(
+        previewPrivateUsdRecipient,
+        mode: PrivateUsdSendMode.withdraw,
+        forBridge: true,
+      ),
+      testL10n.privateUsdBridgeScanSelectShielded,
+    );
+    expectRejected(
+      scan(
+        'ethereum:$previewPrivateUsdEthereumAddress@137',
+        mode: PrivateUsdSendMode.withdraw,
+        forBridge: true,
+      ),
+      testL10n.privateUsdScanOtherNetwork,
+    );
+  });
+
+  test(
+    'bridge QR parsing checks explicit chain IDs after decoding the target',
+    () {
+      for (final chain in ['%40137', '@1x', '@', '@99999999999999999999999']) {
+        expectRejected(
+          scan(
+            'ethereum:$previewPrivateUsdEthereumAddress$chain',
+            mode: PrivateUsdSendMode.withdraw,
+            forBridge: true,
+          ),
+          testL10n.privateUsdScanOtherNetwork,
+        );
+      }
+      expectAccepted(
+        scan(
+          'ethereum:$previewPrivateUsdEthereumAddress%4011155111',
+          mode: PrivateUsdSendMode.withdraw,
+          chainId: 11155111,
+          forBridge: true,
+        ),
+        previewPrivateUsdEthereumAddress,
+      );
+    },
+  );
+
+  test('refuses Zcash payment URIs for both bridge destinations', () {
+    expectRejected(
+      scan('zcash:$previewPrivateUsdRecipient', forBridge: true),
+      testL10n.privateUsdScanNot0zk,
+    );
+    expectRejected(
+      scan(
+        'zcash:$previewPrivateUsdEthereumAddress',
+        mode: PrivateUsdSendMode.withdraw,
+        forBridge: true,
+      ),
+      testL10n.privateUsdScanNot0x,
+    );
+  });
 
   group('Send', () {
     test('takes a 0zk address, as the Receive sheet shows it', () {

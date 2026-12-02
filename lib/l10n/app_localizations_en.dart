@@ -8719,7 +8719,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get privateUsdActionWithdraw => 'Withdraw';
 
   @override
-  String get privateUsdActivityConverted => 'Bridged to 0zkUSDC';
+  String privateUsdActivityConverted(String asset) {
+    return 'Bridged to $asset';
+  }
 
   @override
   String get privateUsdActivityConvertedToZec => 'Bridged to ZEC';
@@ -8832,14 +8834,25 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get privateUsdBridgePublicPaid =>
-      'The USDC was paid to the Ethereum address you chose.';
+      'The recipient was paid at the public address you chose.';
 
   @override
   String get privateUsdBridgeShieldedPaid =>
       'The shielded USD was sent to the Railgun address you chose. Railgun screens it before the recipient can spend it.';
 
   @override
+  String get privateUsdBridgeScanSelectPublic =>
+      'Choose Public to use this Ethereum address.';
+
+  @override
+  String get privateUsdBridgeScanSelectShielded =>
+      'Choose Shielded to use this Railgun address.';
+
+  @override
   String get privateUsdBridgeDestination => 'Destination address';
+
+  @override
+  String get privateUsdBridgeWalletAddress => 'My wallet address';
 
   @override
   String get privateUsdBridgeWallet => 'My wallet';
@@ -8852,11 +8865,16 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get privateUsdBridgePublicUnavailable =>
-      'Public USDC payouts are unavailable right now.';
+      'Public payouts are unavailable on this network right now.';
+
+  @override
+  String privateUsdBridgePublicUnavailableChoice(String symbol) {
+    return 'Public $symbol payouts are unavailable on this network right now. Choose Shielded to send to a Railgun address.';
+  }
 
   @override
   String get privateUsdBridgePublicFailed =>
-      'Public USDC cannot be paid to this address right now.';
+      'The relayer cannot pay this public address right now.';
 
   @override
   String get privateUsdBridgeInvalidRecipient =>
@@ -8866,14 +8884,19 @@ class AppLocalizationsEn extends AppLocalizations {
   String get privateUsdBridgeRecipientReceived => 'Recipient received';
 
   @override
-  String get privateUsdBridgeSentPublic => 'Sent USDC';
+  String privateUsdBridgingToAsset(String asset) {
+    return 'Bridging to $asset';
+  }
 
   @override
-  String get privateUsdBridgeSentShielded => 'Sent 0zkUSDC';
+  String privateUsdBridgeSentAsset(String asset) {
+    return 'Bridged and sent $asset';
+  }
 
   @override
-  String get privateUsdBridgePublicInfo =>
-      'The recipient gets USDC on Ethereum after the relayer fee. The address and amount are public.';
+  String privateUsdBridgePublicInfo(String symbol) {
+    return 'The recipient gets $symbol after the relayer fee. The address and amount are public.';
+  }
 
   @override
   String get privateUsdBridgeShieldedInfo =>
@@ -8958,7 +8981,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get privateUsdConvertErrorFeeCap =>
-      'The relayer\'s fee is above the 2 USDC limit right now, so nothing was sent. Try again later.';
+      'The relayer\'s fee is above the \$2 limit right now, so nothing was sent. Try again later.';
 
   @override
   String get privateUsdConvertErrorGeneric =>
@@ -9112,7 +9135,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get privateUsdConvertProblemRelayerFee =>
-      'The relayer\'s fee is more than this bridge pays out, or above the 2 USDC limit, so Veylor waits for it to come down.';
+      'The relayer\'s fee is more than this bridge pays out, or above the \$2 limit, so Veylor waits for it to come down.';
 
   @override
   String get privateUsdConvertProblemRelayerRefused =>
@@ -9269,7 +9292,9 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
-  String get privateUsdConvertResultPaidTitle => '0zkUSDC on its way';
+  String privateUsdConvertResultPaidTitle(String asset) {
+    return '$asset on its way';
+  }
 
   @override
   String get privateUsdConvertResultQuoteExpired =>
@@ -9416,9 +9441,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String privateUsdConvertZecSyncingProgress(int percent) {
     return 'Your wallet is still syncing ($percent%). The rest of your ZEC is available once it catches up.';
   }
-
-  @override
-  String get privateUsdConvertingToUsd => 'Bridging to 0zkUSDC';
 
   @override
   String get privateUsdConvertingToZec => 'Bridging to ZEC';

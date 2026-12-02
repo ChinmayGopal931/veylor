@@ -28,6 +28,11 @@ import '../src/rust/api/private_usd.dart';
 /// Deterministic Private USD fixtures: fixed balances, addresses and times;
 /// no WebView, Rust, network or clock.
 
+/// Previews have no Rust: a full-length `0zk1` address reads as valid.
+bool previewPrivateUsdIsRailgunAddress(String address) =>
+    address.startsWith('0zk1') &&
+    address.length == previewPrivateUsdRecipient.length;
+
 /// Mainnet USDC, the token the home and screen previews hold.
 const previewPrivateUsdUsdc = PrivateUsdToken(
   address: '0xa0b86991c6218b36c1d19d4a2e9eb0ce3606eb48',
@@ -282,8 +287,8 @@ Widget buildMobilePrivateUsdBridgeOffUseCase(BuildContext context) =>
       bridgeAvailable: false,
     );
 
-/// A send, a received send and a bridge, the send unfolded into its
-/// details.
+/// A send, a received send and bridges to both recipient types. The send
+/// starts unfolded into its details.
 Widget buildMobilePrivateUsdActivityDetailsUseCase(BuildContext context) =>
     _PrivateUsdScreenPreview(
       state: previewPrivateUsdBalance(available: 1250.4),
@@ -292,9 +297,17 @@ Widget buildMobilePrivateUsdActivityDetailsUseCase(BuildContext context) =>
       records: [
         previewPrivateUsdRecord(
           index: 4,
+          recipient: previewPrivateUsdRecipient,
           phase: ApiForwardPhase.paid,
           outcome: ApiForwardOutcome.paid,
           ago: const Duration(days: 1),
+        ),
+        previewPrivateUsdRecord(
+          index: 3,
+          recipient: previewPrivateUsdEthereumAddress,
+          phase: ApiForwardPhase.paid,
+          outcome: ApiForwardOutcome.paid,
+          ago: const Duration(days: 2),
         ),
       ],
       unfoldFirstRow: true,
@@ -487,6 +500,7 @@ PrivateUsdZecQuote previewPrivateUsdQuote({
     quote: ApiForwardQuote(
       publicPayoutAvailable: publicPayoutAvailable,
       recipient: recipient,
+      walletAddress: recipient == null ? previewPrivateUsdAddress : null,
       index: index,
       expiresAt: previewPrivateUsdUnix(expiresAt),
       amount: '16000000',
@@ -597,24 +611,58 @@ ApiForwardRecord previewPrivateUsdRecord({
   );
 }
 
-Widget _convertPreview(PrivateUsdConvertState state) => PrivateUsdPreviewFrame(
-  child: PrivateUsdPreviewControllers(
-    texts: [state.amountText],
-    builder: (context, controllers) => MobilePrivateUsdConvertView(
-      state: state,
-      controller: controllers.single,
-      autofocus: false,
-      relayerClaims: true,
-      privateUsdAvailable: BigInt.from(1250400000),
-      zecUsdPrice: 70,
-      onAmountChanged: (_) {},
-      onMax: () {},
-      onReview: () {},
-      onBack: () {},
-      // The direction switch is live on the amount step, as in the app.
-      onSwitchDirection: state.step == PrivateUsdConvertStep.amount
-          ? () {}
-          : null,
+Widget _destinationPreview(
+  PrivateUsdConvertState state,
+  Widget Function(
+    PrivateUsdConvertState,
+    void Function(PrivateUsdPayoutMode, String),
+  )
+  builder,
+) => StatefulBuilder(
+  builder: (context, setState) {
+    void change(PrivateUsdPayoutMode mode, String address) {
+      final recipient = mode == PrivateUsdPayoutMode.wallet ? null : address;
+      setState(
+        () => state = state.copyWith(
+          payoutMode: mode,
+          addressText: address,
+          recipient: recipient,
+          clearRecipient: recipient == null,
+          quote: state.quote == null
+              ? null
+              : previewPrivateUsdQuote(recipient: recipient),
+        ),
+      );
+    }
+
+    return builder(state, change);
+  },
+);
+
+Widget _convertPreview(PrivateUsdConvertState initial) => _destinationPreview(
+  initial,
+  (state, change) => PrivateUsdPreviewFrame(
+    child: PrivateUsdPreviewControllers(
+      texts: [state.amountText],
+      builder: (context, controllers) => MobilePrivateUsdConvertView(
+        state: state,
+        controller: controllers.single,
+        chainId: 1,
+        isRailgunAddress: previewPrivateUsdIsRailgunAddress,
+        onDestinationChanged: change,
+        autofocus: false,
+        relayerClaims: true,
+        privateUsdAvailable: BigInt.from(1250400000),
+        zecUsdPrice: 70,
+        onAmountChanged: (_) {},
+        onMax: () {},
+        onReview: () {},
+        onBack: () {},
+        // The direction switch is live on the amount step, as in the app.
+        onSwitchDirection: state.step == PrivateUsdConvertStep.amount
+            ? () {}
+            : null,
+      ),
     ),
   ),
 );
@@ -685,16 +733,22 @@ Widget buildMobilePrivateUsdConvertSyncingUseCase(BuildContext context) =>
     );
 
 Widget _reviewPreview(
-  PrivateUsdConvertState state, {
+  PrivateUsdConvertState initial, {
   bool relayerClaims = true,
-}) => PrivateUsdPreviewFrame(
-  child: MobilePrivateUsdConvertReviewView(
-    state: state,
-    privacyModeEnabled: false,
-    relayerClaims: relayerClaims,
-    onBack: () {},
-    onConfirm: () {},
-    onRefreshQuote: () {},
+}) => _destinationPreview(
+  initial,
+  (state, change) => PrivateUsdPreviewFrame(
+    child: MobilePrivateUsdConvertReviewView(
+      state: state,
+      chainId: 1,
+      isRailgunAddress: previewPrivateUsdIsRailgunAddress,
+      onDestinationChanged: change,
+      privacyModeEnabled: false,
+      relayerClaims: relayerClaims,
+      onBack: () {},
+      onConfirm: () {},
+      onRefreshQuote: () {},
+    ),
   ),
 );
 

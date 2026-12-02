@@ -110,6 +110,7 @@ class _DesktopPrivateUsdConversionScreenState
             l10n,
             status: status,
             now: state.now,
+            tokenSymbol: PrivateUsdCopy.bridgeTokenSymbol(deployment),
             zcashConfirmations: deployment.zcashConfirmations,
             screening: screening,
             balance: balance,
@@ -151,6 +152,9 @@ class _DesktopPrivateUsdConversionScreenState
                       : PrivateUsdCopy.bridgeDestinationInfo(
                           context.l10n,
                           public: recipient.startsWith('0x'),
+                          tokenSymbol: PrivateUsdCopy.bridgeTokenSymbol(
+                            deployment,
+                          ),
                         ),
                   relayerClaims: status?.claimHandedOver ?? false,
                 ),
@@ -179,7 +183,7 @@ class _DesktopPrivateUsdConversionScreenState
               status: presentation.status,
               payAmountText: presentation.payAmountText,
               receiveAmountText: presentation.receiveAmountText,
-              publicPayout: presentation.publicPayout,
+              publicPayoutSymbol: presentation.publicPayoutSymbol,
               bridged: presentation.bridged,
               celebrate: celebrate,
               resultTitle: presentation.resultTitle,
