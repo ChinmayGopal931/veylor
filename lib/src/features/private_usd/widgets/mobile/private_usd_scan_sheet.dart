@@ -16,6 +16,8 @@ Future<String?> showPrivateUsdScanSheet(
   required PrivateUsdSendMode mode,
   required int? chainId,
   MobileScannerController? controller,
+  bool forBridge = false,
+  PrivateUsdRailgunAddressCheck isRailgunAddress = privateUsdIsRailgunAddress,
 }) {
   return showAppMobileSheet<String>(
     context: context,
@@ -32,6 +34,8 @@ Future<String?> showPrivateUsdScanSheet(
         raw,
         mode: mode,
         chainId: chainId,
+        forBridge: forBridge,
+        isRailgunAddress: isRailgunAddress,
       ),
       onScanned: (address) => Navigator.of(sheetContext).pop(address),
       onClose: () => Navigator.of(sheetContext).pop(),

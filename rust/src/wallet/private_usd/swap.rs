@@ -309,7 +309,7 @@ pub(crate) fn payout_after_fees(amount: Amount, relayer_fee: Amount) -> Amount {
 pub(crate) fn require_pays_out(amount: Amount, fee: Amount) -> Result<()> {
     if fee >= amount {
         return fail(
-            ErrorCode::RelayerFee,
+            ErrorCode::PayoutBelowFee,
             format!("a relayer fee of {} leaves nothing", fee.0),
         );
     }
@@ -319,8 +319,8 @@ pub(crate) fn require_pays_out(amount: Amount, fee: Amount) -> Result<()> {
 /// A fee a payout may be signed for: it leaves something of `amount`, and it
 /// is within the cap.
 pub(crate) fn require_payout_fee(amount: Amount, fee: Amount) -> Result<()> {
-    require_pays_out(amount, fee)?;
-    deployment::require_within_fee_cap(fee.0)
+    deployment::require_within_fee_cap(fee.0)?;
+    require_pays_out(amount, fee)
 }
 
 /// A relayer post that failed: turned down, so nothing was sent, or
@@ -464,6 +464,7 @@ pub(crate) fn acceptance(
     pins: &Deployment,
     index: u32,
     quote: &SwapQuote,
+    note: Option<[u8; 32]>,
 ) -> Result<SwapAcceptance> {
     let (Some(quote_id), Some(proof)) = (quote.quote_id_bytes(), quote.maker_proof_bytes()) else {
         return fail(ErrorCode::Mismatch, "the quote's id or proof is malformed");
@@ -473,7 +474,13 @@ pub(crate) fn acceptance(
         contract: pins.swap_contract()?.address,
         quote_id,
     };
-    keys.acceptance(index, context, &terms::quote_maker_share(quote)?, &proof)
+    keys.acceptance(
+        index,
+        context,
+        &terms::quote_maker_share(quote)?,
+        &proof,
+        note,
+    )
 }
 
 // ---- records ----

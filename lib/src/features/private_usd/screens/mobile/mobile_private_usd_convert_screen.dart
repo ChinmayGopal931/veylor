@@ -12,6 +12,8 @@ import '../../../../providers/privacy_mode_provider.dart';
 import '../../../../providers/sync_provider.dart';
 import '../../models/private_usd_record_key.dart';
 import '../../providers/private_usd_balance_provider.dart';
+import '../../private_usd_copy.dart';
+import '../../providers/private_usd_available_provider.dart';
 import '../../providers/private_usd_convert_provider.dart';
 import '../../providers/private_usd_engine_provider.dart';
 import '../../providers/private_usd_least_fee_provider.dart';
@@ -195,8 +197,13 @@ class _MobilePrivateUsdConvertScreenState
         ? null
         : ref.watch(privateUsdBalanceProvider(uuid)).balances;
     final notifier = ref.read(privateUsdConvertProvider.notifier);
+    final deployment = ref.watch(privateUsdCurrentDeploymentProvider);
+    final tokenSymbol = PrivateUsdCopy.bridgeTokenSymbol(deployment);
     return MobilePrivateUsdConvertView(
       state: state,
+      onDestinationChanged: notifier.setDestination,
+      chainId: deployment?.chainId,
+      tokenSymbol: tokenSymbol,
       controller: _amount,
       focusNode: _focus,
       privacyModeEnabled: privacyModeEnabled,

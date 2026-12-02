@@ -58,7 +58,13 @@ fn nothing_sent(cause: NothingSentCause) -> ForwardStep {
 /// Accepts swap `index`'s offer, approving its deposit and that deposit's fee.
 async fn accept(h: &Harness, index: u32) -> Result<AcceptOutcome> {
     h.forward()
-        .accept(&mut h.store(), index, DEPOSIT_ZAT + DEPOSIT_FEE_ZAT, false)
+        .accept(
+            &mut h.store(),
+            index,
+            DEPOSIT_ZAT + DEPOSIT_FEE_ZAT,
+            false,
+            None,
+        )
         .await
 }
 
@@ -68,6 +74,44 @@ fn accepts(h: &Harness) -> usize {
 
 fn mine(h: &Harness, name: &str) {
     h.world.set().statuses.insert(tx_id(name), mined(1));
+}
+
+#[tokio::test]
+async fn a_resumed_open_fee_rechecks_the_public_relayer_price_before_paying() {
+    let h = asking(FEE, fee_address());
+    let to = "0x1111111111111111111111111111111111111111";
+    h.world.set().public_fee = Some(12_000);
+    h.world.set().fee_expires_at = Some(NOW + 10);
+    let quote = h
+        .forward()
+        .quote(&mut h.store(), AMOUNT as u32, Some(to))
+        .await
+        .unwrap();
+    h.world.set().fee_create_fails = true;
+    let result = h
+        .forward()
+        .accept(
+            &mut h.store(),
+            quote.index,
+            quote.offer.max_total_zatoshi().unwrap(),
+            false,
+            Some(to),
+        )
+        .await;
+    assert_eq!(result.unwrap_err().code, ErrorCode::ZcashWallet);
+    assert!(h.world.get().fee_payments.is_empty());
+
+    h.world.set().fee_create_fails = false;
+    h.world.set().public_fee = Some(super::super::deployment::MAX_RELAYER_FEE + 1);
+    h.world.set().public_check_seconds = 11;
+    assert_eq!(h.advance().await.unwrap_err().code, ErrorCode::RelayerFee);
+    assert!(h.world.get().fee_payments.is_empty());
+    h.world.set().public_fee = Some(12_000);
+    assert_eq!(
+        h.advance().await.unwrap(),
+        waiting(ForwardWait::FeeConfirming)
+    );
+    assert_eq!(h.world.get().fee_payments.len(), 1);
 }
 
 /// Done when 1: a fee above the cap, of nothing, to an address of another
@@ -618,7 +662,7 @@ async fn a_deposit_after_the_fee_fits_its_approved_total_with_an_input_more() {
     assert_eq!(max_total, DEPOSIT_ZAT + DEPOSIT_FEE_ZAT + slack);
     assert_eq!(
         h.forward()
-            .accept(&mut h.store(), quoted.index, max_total, false)
+            .accept(&mut h.store(), quoted.index, max_total, false, None)
             .await
             .unwrap(),
         AcceptOutcome::Accepted
@@ -671,6 +715,7 @@ async fn a_cancelled_accept_saves_and_pays_no_fee() {
                 quoted.index,
                 DEPOSIT_ZAT + DEPOSIT_FEE_ZAT,
                 false,
+                None,
             )
             .await
             .unwrap_err()
@@ -706,6 +751,7 @@ async fn a_no_fee_accept_cancelled_during_its_post_still_records_the_answer() {
                 quoted.index,
                 DEPOSIT_ZAT + DEPOSIT_FEE_ZAT,
                 false,
+                None,
             )
             .await
     };
@@ -885,6 +931,91 @@ async fn the_engine_waits_for_the_wallet_before_paying_a_fee() {
         nothing_sent(NothingSentCause::QuoteExpired)
     );
     assert!(h.world.get().fee_payments.is_empty(), "nothing paid");
+}
+
+#[tokio::test]
+async fn a_public_bridge_funds_at_the_guaranteed_fee_until_it_expires() {
+    let to = "0x1111111111111111111111111111111111111111";
+    for expires_before_deposit in [false, true] {
+        let h = asking(FEE, fee_address());
+        h.world.set().public_fee = Some(12_000);
+        h.world.set().fee_expires_at = Some(NOW + 60);
+        let quoted = h
+            .forward()
+            .quote(&mut h.store(), AMOUNT as u32, Some(to))
+            .await
+            .unwrap();
+        h.world.set().public_fee = Some(super::super::deployment::MAX_RELAYER_FEE + 1);
+        h.forward()
+            .accept(
+                &mut h.store(),
+                quoted.index,
+                quoted.offer.max_total_zatoshi().unwrap(),
+                false,
+                Some(to),
+            )
+            .await
+            .unwrap();
+        assert_eq!(h.world.get().fee_payments.len(), 1);
+        mine(&h, "openfee1");
+        assert_eq!(h.advance().await.unwrap(), waiting(ForwardWait::Opening));
+        if expires_before_deposit {
+            h.world.set().pass(60);
+            assert_eq!(h.advance().await.unwrap_err().code, ErrorCode::RelayerFee);
+            assert!(h.world.get().deposits.is_empty());
+            h.world.set().public_fee = Some(12_000);
+        }
+        assert_eq!(h.advance().await.unwrap(), h.confirming());
+        assert_eq!(h.world.get().deposits.len(), 1);
+    }
+}
+
+#[tokio::test]
+async fn resuming_a_public_bridge_rechecks_the_recipient_before_paying_the_open_fee() {
+    let h = asking(FEE, fee_address());
+    let recipient = "0x1111111111111111111111111111111111111111";
+    h.world.set().public_fee = Some(12_000);
+    let quote = h
+        .forward()
+        .quote(&mut h.store(), AMOUNT as u32, Some(recipient))
+        .await
+        .unwrap();
+    h.world.set().fee_create_fails = true;
+    let accepted = h
+        .forward()
+        .accept(
+            &mut h.store(),
+            quote.index,
+            quote.offer.max_total_zatoshi().unwrap(),
+            false,
+            Some(recipient),
+        )
+        .await;
+    assert_eq!(accepted.unwrap_err().code, ErrorCode::ZcashWallet);
+    assert_eq!(h.record().open_fee_progress(), OpenFeeProgress::Started);
+    h.world.set().fee_create_fails = false;
+
+    h.world.set().public_fee = None;
+    assert_eq!(
+        h.advance().await.unwrap_err().code,
+        ErrorCode::PublicPayoutUnavailable
+    );
+    h.world.set().public_fee = Some(12_000);
+    h.world.set().public_allowed = false;
+    assert_eq!(
+        h.advance().await.unwrap_err().code,
+        ErrorCode::PublicPayoutBlocked
+    );
+    assert!(h.world.get().fee_payments.is_empty());
+    assert!(h.world.get().submitted.is_empty());
+
+    h.world.set().public_allowed = true;
+    assert_eq!(
+        h.advance().await.unwrap(),
+        waiting(ForwardWait::FeeConfirming)
+    );
+    assert_eq!(h.world.get().fee_payments.len(), 1);
+    assert_eq!(h.world.get().submitted, [tx_id("openfee1")]);
 }
 
 /// At the quote's end with the fee shown unmined (a reorg took its block

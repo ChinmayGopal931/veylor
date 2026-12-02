@@ -154,6 +154,7 @@ Future<ApiForwardQuote> privateUsdForwardQuote({
   required String lightwalletdUrl,
   required String ethRpcUrl,
   required int units,
+  String? recipient,
 }) => RustLib.instance.api.crateApiPrivateUsdPrivateUsdForwardQuote(
   dbPath: dbPath,
   network: network,
@@ -163,6 +164,7 @@ Future<ApiForwardQuote> privateUsdForwardQuote({
   lightwalletdUrl: lightwalletdUrl,
   ethRpcUrl: ethRpcUrl,
   units: units,
+  recipient: recipient,
 );
 
 /// Accepts the quote of swap `index`: saves the record, then posts the
@@ -195,6 +197,7 @@ Future<ApiAcceptResult> privateUsdForwardAccept({
   required int index,
   required BigInt maxTotalZat,
   required bool relayerClaims,
+  String? recipient,
 }) => RustLib.instance.api.crateApiPrivateUsdPrivateUsdForwardAccept(
   dbPath: dbPath,
   network: network,
@@ -207,6 +210,7 @@ Future<ApiAcceptResult> privateUsdForwardAccept({
   index: index,
   maxTotalZat: maxTotalZat,
   relayerClaims: relayerClaims,
+  recipient: recipient,
 );
 
 /// One look at the chain for swap `index`, then at most one key-using step
@@ -1422,6 +1426,11 @@ enum ApiForwardPhase {
 
 /// A forward quote, held in Rust until accepted or expired.
 class ApiForwardQuote {
+  /// None pays the account’s own shielded balance.
+  final String? recipient;
+  final bool publicPayoutAvailable;
+  final String? walletAddress;
+
   /// The swap index the quote spent.
   final int index;
 
@@ -1463,6 +1472,9 @@ class ApiForwardQuote {
   final PlatformInt64? openFeePayBy;
 
   const ApiForwardQuote({
+    this.recipient,
+    required this.publicPayoutAvailable,
+    this.walletAddress,
     required this.index,
     required this.expiresAt,
     required this.amount,
@@ -1480,6 +1492,9 @@ class ApiForwardQuote {
 
   @override
   int get hashCode =>
+      recipient.hashCode ^
+      publicPayoutAvailable.hashCode ^
+      walletAddress.hashCode ^
       index.hashCode ^
       expiresAt.hashCode ^
       amount.hashCode ^
@@ -1499,6 +1514,9 @@ class ApiForwardQuote {
       identical(this, other) ||
       other is ApiForwardQuote &&
           runtimeType == other.runtimeType &&
+          recipient == other.recipient &&
+          publicPayoutAvailable == other.publicPayoutAvailable &&
+          walletAddress == other.walletAddress &&
           index == other.index &&
           expiresAt == other.expiresAt &&
           amount == other.amount &&
@@ -1516,6 +1534,7 @@ class ApiForwardQuote {
 
 /// A flat view of a forward record; the record itself stays in Rust.
 class ApiForwardRecord {
+  final String? recipient;
   final int index;
 
   /// `0x`, 32 bytes.
@@ -1587,6 +1606,7 @@ class ApiForwardRecord {
   final bool openFeePending;
 
   const ApiForwardRecord({
+    this.recipient,
     required this.index,
     required this.swapId,
     required this.phase,
@@ -1620,6 +1640,7 @@ class ApiForwardRecord {
 
   @override
   int get hashCode =>
+      recipient.hashCode ^
       index.hashCode ^
       swapId.hashCode ^
       phase.hashCode ^
@@ -1655,6 +1676,7 @@ class ApiForwardRecord {
       identical(this, other) ||
       other is ApiForwardRecord &&
           runtimeType == other.runtimeType &&
+          recipient == other.recipient &&
           index == other.index &&
           swapId == other.swapId &&
           phase == other.phase &&
@@ -1892,6 +1914,12 @@ enum ApiPrivateUsdErrorCode {
   /// conversion to ZEC's totals are `private_usd_reverse_range`'s): no
   /// swap index was spent.
   amountOutOfRange,
+  invalidDestination,
+  publicPayoutUnavailable,
+  publicPayoutBlocked,
+
+  /// The payout is too small to cover the relayer fee.
+  payoutBelowFee,
 }
 
 /// A proved send or withdrawal, as Dart hands it to Rust to keep before it is

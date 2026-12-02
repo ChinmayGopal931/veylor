@@ -8592,7 +8592,9 @@ class AppLocalizationsKo extends AppLocalizations {
   String get privateUsdActionWithdraw => '출‍금';
 
   @override
-  String get privateUsdActivityConverted => '0zkUSDC‍로 브‍리‍지 완‍료';
+  String privateUsdActivityConverted(String asset) {
+    return '$asset‍로 브‍리‍지 완‍료';
+  }
 
   @override
   String get privateUsdActivityConvertedToZec => 'ZEC‍로 브‍리‍지 완‍료';
@@ -8635,7 +8637,7 @@ class AppLocalizationsKo extends AppLocalizations {
   String get privateUsdActivityRefundedDetail => 'ZEC‍가 돌‍아‍왔‍어‍요';
 
   @override
-  String get privateUsdActivityRefundedZecDetail => '달‍러‍가 돌‍아‍왔‍어‍요';
+  String get privateUsdActivityRefundedZecDetail => '비‍공‍개 잔‍액‍으‍로 돌‍아‍왔‍어‍요';
 
   @override
   String get privateUsdActivitySenderHidden => '보‍낸 사‍람 비‍공‍개';
@@ -8680,13 +8682,98 @@ class AppLocalizationsKo extends AppLocalizations {
   String get privateUsdBannerKeepOpen => '끝‍날 때‍까‍지 Veylor‍를 열‍어 두‍세‍요';
 
   @override
-  String get privateUsdBannerRelayerClaims =>
-      '릴‍레‍이‍어‍가 달‍러‍를 수‍령‍하‍니 Veylor‍를 나‍가‍도 돼‍요';
+  String privateUsdBannerRelayerClaims(String asset) {
+    return 'Veylor‍를 닫‍아‍도 돼‍요. 릴‍레‍이‍어‍가 내 지‍갑‍으‍로 $asset‍을 보‍내‍요.';
+  }
 
   @override
-  String privateUsdBannerRelayerDetail(String detail) {
-    return '$detail\n릴‍레‍이‍어‍가 달‍러‍를 수‍령‍하‍니 Veylor‍를 나‍가‍도 돼‍요';
+  String privateUsdBannerRelayerDetail(String detail, String message) {
+    return '$detail\n$message';
   }
+
+  @override
+  String get privateUsdBridgeDestination => '받‍는 주‍소';
+
+  @override
+  String privateUsdBridgeFeeLimit(String amount, String symbol) {
+    return '릴‍레‍이‍어 수‍수‍료‍가 한‍도‍인 $amount $symbol‍을 넘‍어‍서 아‍무‍것‍도 보‍내‍지 않‍았‍어‍요. 나‍중‍에 다‍시 시‍도‍해 주‍세‍요.';
+  }
+
+  @override
+  String get privateUsdBridgeInvalidRecipient =>
+      '받‍는 주‍소‍와 네‍트‍워‍크‍를 확‍인‍하‍세‍요.';
+
+  @override
+  String get privateUsdBridgePayingRecipient => '수‍취‍인‍에‍게 지‍급 중';
+
+  @override
+  String get privateUsdBridgePublic => '공‍개';
+
+  @override
+  String get privateUsdBridgePublicFailed =>
+      '이 공‍개 주‍소 지‍급‍은 차‍단‍됐‍어‍요. 토‍큰 전‍송‍이 일‍시 중‍지‍됐‍거‍나 이 지‍급‍에 쓰‍이‍는 주‍소‍가 제‍한‍됐‍을 수 있‍어‍요.';
+
+  @override
+  String privateUsdBridgePublicInfo(String symbol) {
+    return '수‍취‍인‍은 릴‍레‍이‍어 수‍수‍료‍를 뺀 $symbol‍을 받‍아‍요. 주‍소‍와 금‍액‍은 공‍개‍돼‍요.';
+  }
+
+  @override
+  String get privateUsdBridgePublicPaid => '선‍택‍한 공‍개 주‍소‍로 지‍급‍됐‍어‍요.';
+
+  @override
+  String get privateUsdBridgePublicUnavailable =>
+      '현‍재 이 네‍트‍워‍크‍에‍서‍는 공‍개 주‍소‍로 보‍낼 수 없‍어‍요.';
+
+  @override
+  String privateUsdBridgePublicUnavailableChoice(String symbol) {
+    return '현‍재 공‍개 주‍소‍로 $symbol‍을 보‍낼 수 없‍어‍요. 다‍시 시‍도‍하‍거‍나 비‍공‍개‍를 선‍택‍해 Railgun 주‍소‍로 보‍내‍세‍요.';
+  }
+
+  @override
+  String get privateUsdBridgeRecipientQuote =>
+      '브‍리‍지‍할 ZEC‍를 입‍력‍하‍세‍요. 견‍적‍에‍서 수‍취‍인‍이 받‍을 금‍액‍을 확‍인‍할 수 있‍어‍요.';
+
+  @override
+  String get privateUsdBridgeRecipientReceived => '수‍취‍인‍이 받‍은 금‍액';
+
+  @override
+  String privateUsdBridgeRelayerClaim(String asset) {
+    return '입‍금‍이 확‍인‍됐‍어‍요. 릴‍레‍이‍어‍가 수‍취‍인‍에‍게 $asset‍을 보‍내‍요. 이‍제 Veylor‍를 닫‍아‍도 돼‍요.';
+  }
+
+  @override
+  String privateUsdBridgeRelayerReview(String asset) {
+    return '마‍켓 메‍이‍커‍가 입‍금‍을 확‍인‍할 때‍까‍지 Veylor‍를 열‍어 두‍세‍요. 그‍다‍음 릴‍레‍이‍어‍가 수‍취‍인‍에‍게 $asset‍을 보‍내‍요.';
+  }
+
+  @override
+  String get privateUsdBridgeScanSelectPublic =>
+      '이 이‍더‍리‍움 주‍소‍를 사‍용‍하‍려‍면 공‍개‍를 선‍택‍하‍세‍요.';
+
+  @override
+  String get privateUsdBridgeScanSelectShielded =>
+      '이 Railgun 주‍소‍를 사‍용‍하‍려‍면 비‍공‍개‍를 선‍택‍하‍세‍요.';
+
+  @override
+  String privateUsdBridgeSentAsset(String asset) {
+    return '$asset 브‍리‍지 및 전‍송 완‍료';
+  }
+
+  @override
+  String privateUsdBridgeShieldedInfo(String asset) {
+    return '수‍취‍인‍은 릴‍레‍이‍어 수‍수‍료‍와 Railgun 수‍수‍료‍를 뺀 $asset‍을 받‍아‍요. Railgun 검‍사‍가 끝‍나‍면 사‍용‍할 수 있‍어‍요.';
+  }
+
+  @override
+  String get privateUsdBridgeShieldedPaid =>
+      '선‍택‍한 Railgun 주‍소‍로 비‍공‍개 USD‍를 보‍냈‍어‍요. Railgun 검‍사‍가 끝‍나‍면 수‍취‍인‍이 사‍용‍할 수 있‍어‍요.';
+
+  @override
+  String get privateUsdBridgeWallet => '내 지‍갑';
+
+  @override
+  String get privateUsdBridgeWalletAddress => '내 지‍갑 주‍소';
 
   @override
   String get privateUsdBridgedTitle => '브‍리‍지 완‍료';
@@ -8696,6 +8783,11 @@ class AppLocalizationsKo extends AppLocalizations {
 
   @override
   String get privateUsdBridgedYouReceived => '받‍은 금‍액';
+
+  @override
+  String privateUsdBridgingToAsset(String asset) {
+    return '$asset 브‍리‍지 중';
+  }
 
   @override
   String get privateUsdCheckingPayments => '대‍기 중‍인 송‍금‍을 확‍인‍하‍는 중…';
@@ -8767,7 +8859,7 @@ class AppLocalizationsKo extends AppLocalizations {
 
   @override
   String get privateUsdConvertErrorFeeCap =>
-      '지‍금‍은 릴‍레‍이‍어 수‍수‍료‍가 한‍도‍인 2 USDC‍를 넘‍어‍서 아‍무‍것‍도 보‍내‍지 않‍았‍어‍요. 나‍중‍에 다‍시 시‍도‍해 주‍세‍요.';
+      '릴‍레‍이‍어 수‍수‍료‍가 Veylor‍의 한‍도‍를 넘‍어‍서 아‍무‍것‍도 보‍내‍지 않‍았‍어‍요. 나‍중‍에 다‍시 시‍도‍해 주‍세‍요.';
 
   @override
   String get privateUsdConvertErrorGeneric =>
@@ -8827,8 +8919,9 @@ class AppLocalizationsKo extends AppLocalizations {
   }
 
   @override
-  String get privateUsdConvertInfoNoteEither =>
-      '달‍러‍가 비‍공‍개 잔‍액‍에 들‍어‍오‍거‍나, 아‍니‍면 ZEC‍가 돌‍아‍와‍요.';
+  String privateUsdConvertInfoNoteEither(String asset) {
+    return '비‍공‍개 잔‍액‍으‍로 $asset‍을 받‍거‍나 ZEC‍를 환‍불‍받‍아‍요.';
+  }
 
   @override
   String privateUsdConvertInfoNoteTime(String about) {
@@ -8841,12 +8934,14 @@ class AppLocalizationsKo extends AppLocalizations {
   }
 
   @override
-  String get privateUsdConvertInfoStepClaim =>
-      '입‍금‍이 확‍인‍되‍면 Veylor‍가 달‍러‍를 비‍공‍개 잔‍액‍으‍로 수‍령‍해‍요.';
+  String privateUsdConvertInfoStepClaim(String asset) {
+    return '입‍금‍이 확‍인‍되‍면 Veylor‍가 비‍공‍개 잔‍액‍으‍로 $asset‍을 받‍아‍요.';
+  }
 
   @override
-  String get privateUsdConvertInfoStepClaimRelayer =>
-      '입‍금‍이 확‍인‍되‍면 릴‍레‍이‍어‍가 달‍러‍를 비‍공‍개 잔‍액‍으‍로 수‍령‍해‍요.';
+  String privateUsdConvertInfoStepClaimRelayer(String asset) {
+    return '입‍금‍이 확‍인‍되‍면 릴‍레‍이‍어‍가 비‍공‍개 잔‍액‍으‍로 $asset‍을 보‍내‍요.';
+  }
 
   @override
   String get privateUsdConvertInfoStepDeposit =>
@@ -8868,8 +8963,8 @@ class AppLocalizationsKo extends AppLocalizations {
   String get privateUsdConvertMakerCost => '마‍켓 메‍이‍커 네‍트‍워‍크 비‍용';
 
   @override
-  String privateUsdConvertMakerSilent(String time) {
-    return '마‍켓 메‍이‍커‍가 아‍직 입‍금‍을 확‍인‍하‍지 않‍았‍어‍요. $time‍까‍지‍도 확‍인‍하‍지 않‍으‍면 Veylor‍가 직‍접 달‍러‍를 수‍령‍해‍요. 그‍때‍까‍지 Veylor‍를 열‍어 두‍세‍요.';
+  String privateUsdConvertMakerSilent(String time, String asset) {
+    return '마‍켓 메‍이‍커‍가 아‍직 입‍금‍을 확‍인‍하‍지 않‍았‍어‍요. $time‍까‍지 확‍인‍하‍지 않‍으‍면 Veylor‍가 수‍취 주‍소‍로 $asset‍을 보‍내‍요. 그‍때‍까‍지 Veylor‍를 열‍어 두‍세‍요.';
   }
 
   @override
@@ -8921,7 +9016,7 @@ class AppLocalizationsKo extends AppLocalizations {
 
   @override
   String get privateUsdConvertProblemRelayerFee =>
-      '릴‍레‍이‍어 수‍수‍료‍가 이 브‍리‍지‍의 지‍급‍액‍보‍다 많‍거‍나 2 USDC 한‍도‍를 넘‍어‍서, 수‍수‍료‍가 내‍려‍갈 때‍까‍지 Veylor‍가 기‍다‍려‍요.';
+      '릴‍레‍이‍어 수‍수‍료‍가 Veylor‍의 한‍도‍를 넘‍거‍나 지‍급‍액 전‍부‍를 차‍지‍해‍요. 수‍수‍료‍가 내‍려‍가‍면 Veylor‍가 다‍시 시‍도‍해‍요.';
 
   @override
   String get privateUsdConvertProblemRelayerRefused =>
@@ -8955,12 +9050,14 @@ class AppLocalizationsKo extends AppLocalizations {
   }
 
   @override
-  String get privateUsdConvertProgressInfoClaim =>
-      'Veylor‍가 달‍러‍를 비‍공‍개 잔‍액‍으‍로 수‍령‍해‍요. Ethereum 수‍수‍료‍는 릴‍레‍이‍어‍가 내‍요.';
+  String privateUsdConvertProgressInfoClaim(String asset) {
+    return 'Veylor‍가 비‍공‍개 잔‍액‍으‍로 $asset‍을 받‍아‍요. Ethereum 수‍수‍료‍는 릴‍레‍이‍어‍가 내‍요.';
+  }
 
   @override
-  String get privateUsdConvertProgressInfoClaimRelayer =>
-      '릴‍레‍이‍어‍가 달‍러‍를 비‍공‍개 잔‍액‍으‍로 수‍령‍하‍고 Ethereum 수‍수‍료‍도 내‍요.';
+  String privateUsdConvertProgressInfoClaimRelayer(String asset) {
+    return '릴‍레‍이‍어‍가 비‍공‍개 잔‍액‍으‍로 $asset‍을 보‍내‍고 Ethereum 수‍수‍료‍도 내‍요.';
+  }
 
   @override
   String privateUsdConvertProgressInfoConfirm(int confirmations) {
@@ -8972,8 +9069,9 @@ class AppLocalizationsKo extends AppLocalizations {
       'Veylor‍가 마‍켓 메‍이‍커‍와 함‍께 쓰‍는 입‍금 주‍소‍로 ZEC‍를 보‍내‍요.';
 
   @override
-  String get privateUsdConvertProgressInfoOpen =>
-      '마‍켓 메‍이‍커‍가 Ethereum‍에‍서 스‍왑‍을 열‍고 달‍러‍를 넣‍어‍요.';
+  String privateUsdConvertProgressInfoOpen(String asset) {
+    return '마‍켓 메‍이‍커‍가 Ethereum 스‍왑 계‍약‍에 $asset‍을 넣‍어‍요.';
+  }
 
   @override
   String get privateUsdConvertProgressInfoRefund =>
@@ -9024,16 +9122,18 @@ class AppLocalizationsKo extends AppLocalizations {
       '스‍왑‍이 취‍소‍됐‍어‍요. Veylor‍가 ZEC‍를 지‍갑‍으‍로 돌‍려‍받‍고 있‍어‍요.';
 
   @override
-  String get privateUsdConvertRelayerClaims =>
-      '이‍제 Veylor‍를 나‍가‍도 돼‍요. 마‍켓 메‍이‍커‍가 입‍금‍을 확‍인‍했‍고, 릴‍레‍이‍어‍가 달‍러‍를 수‍령‍해‍요.';
+  String privateUsdConvertRelayerClaims(String asset) {
+    return '입‍금‍이 확‍인‍됐‍어‍요. 릴‍레‍이‍어‍가 내 지‍갑‍으‍로 $asset‍을 보‍내‍요. 이‍제 Veylor‍를 닫‍아‍도 돼‍요.';
+  }
 
   @override
   String get privateUsdConvertRelayerInfoKeepOpen =>
       'Veylor‍는 열‍려 있‍고 잠‍금‍이 해‍제‍된 동‍안 ZEC‍를 보‍내‍고, 마‍켓 메‍이‍커‍가 확‍인‍하‍면 수‍령‍을 릴‍레‍이‍어‍에‍게 맡‍겨‍요. 환‍불‍과 보‍내‍기‍는 Veylor‍가 열‍려 있‍고 잠‍금‍이 해‍제‍된 동‍안‍에‍만 진‍행‍돼‍요.';
 
   @override
-  String get privateUsdConvertRelayerReviewNote =>
-      '마‍켓 메‍이‍커‍가 입‍금‍을 확‍인‍할 때‍까‍지 몇 분 동‍안 Veylor‍를 열‍어 두‍세‍요. 그‍다‍음 릴‍레‍이‍어‍가 달‍러‍를 수‍령‍하‍니 앱‍을 나‍가‍도 돼‍요.';
+  String privateUsdConvertRelayerReviewNote(String asset) {
+    return '마‍켓 메‍이‍커‍가 입‍금‍을 확‍인‍할 때‍까‍지 Veylor‍를 열‍어 두‍세‍요. 그‍다‍음 릴‍레‍이‍어‍가 내 지‍갑‍으‍로 $asset‍을 보‍내‍니 Veylor‍를 닫‍아‍도 돼‍요.';
+  }
 
   @override
   String get privateUsdConvertResultFeeKept =>
@@ -9072,7 +9172,9 @@ class AppLocalizationsKo extends AppLocalizations {
   }
 
   @override
-  String get privateUsdConvertResultPaidTitle => '0zkUSDC‍가 오‍고 있‍어‍요';
+  String privateUsdConvertResultPaidTitle(String asset) {
+    return '$asset‍가 오‍고 있‍어‍요';
+  }
 
   @override
   String get privateUsdConvertResultQuoteExpired =>
@@ -9121,8 +9223,11 @@ class AppLocalizationsKo extends AppLocalizations {
       '견‍적‍은 몇 분 동‍안 유‍효‍해‍요. 만‍료‍되‍면 견‍적‍을 새‍로‍고‍침‍하‍세‍요. 브‍리‍지‍하‍기 전‍까‍지‍는 아‍무‍것‍도 보‍내‍지 않‍아‍요.';
 
   @override
-  String privateUsdConvertReviewInfoReceive(String railgunPercent) {
-    return '릴‍레‍이‍어 수‍수‍료‍와 비‍공‍개 전‍환‍에 드‍는 Railgun 수‍수‍료($railgunPercent%)를 뺀 나‍머‍지 달‍러‍를 받‍아‍요.';
+  String privateUsdConvertReviewInfoReceive(
+    String railgunPercent,
+    String asset,
+  ) {
+    return '받‍을 $asset‍에‍서 릴‍레‍이‍어 수‍수‍료‍와 Railgun 비‍공‍개 전‍환 수‍수‍료($railgunPercent%)를 빼‍요.';
   }
 
   @override
@@ -9136,7 +9241,7 @@ class AppLocalizationsKo extends AppLocalizations {
   String get privateUsdConvertStepArrive => '비‍공‍개 잔‍액‍에 들‍어‍오‍는 중';
 
   @override
-  String get privateUsdConvertStepClaim => '달‍러 수‍령 중';
+  String get privateUsdConvertStepClaim => '지‍급‍액 수‍령 중';
 
   @override
   String get privateUsdConvertStepConfirm => '확‍인‍을 기‍다‍리‍는 중';
@@ -9173,8 +9278,8 @@ class AppLocalizationsKo extends AppLocalizations {
       '스‍왑‍을 제‍시‍간‍에 완‍료‍하‍지 못‍해 되‍돌‍리‍고 있‍어‍요. 마‍켓 메‍이‍커‍가 환‍불‍하‍면 ZEC‍가 돌‍아‍와‍요.';
 
   @override
-  String privateUsdConvertUnwindingUntil(String time) {
-    return '스‍왑‍을 제‍시‍간‍에 완‍료‍하‍지 못‍해 되‍돌‍리‍고 있‍어‍요. 마‍켓 메‍이‍커‍가 환‍불‍하‍면 ZEC‍가 돌‍아‍와‍요. $time‍까‍지 마‍켓 메‍이‍커‍가 환‍불‍하‍지 않‍으‍면 대‍신 Veylor‍가 달‍러‍를 수‍령‍해‍요.';
+  String privateUsdConvertUnwindingUntil(String time, String asset) {
+    return '스‍왑 시‍간‍이 초‍과‍됐‍어‍요. 마‍켓 메‍이‍커‍가 환‍불‍하‍면 ZEC‍가 돌‍아‍와‍요. $time‍까‍지 환‍불‍하‍지 않‍으‍면 Veylor‍가 수‍취 주‍소‍로 $asset‍을 보‍내‍요.';
   }
 
   @override
@@ -9216,9 +9321,6 @@ class AppLocalizationsKo extends AppLocalizations {
   String privateUsdConvertZecSyncingProgress(int percent) {
     return '지‍갑‍이 아‍직 동‍기‍화 중‍이‍에‍요($percent%). 동‍기‍화‍가 끝‍나‍면 나‍머‍지 ZEC‍도 사‍용‍할 수 있‍어‍요.';
   }
-
-  @override
-  String get privateUsdConvertingToUsd => '0zkUSDC‍로 브‍리‍지 중';
 
   @override
   String get privateUsdConvertingToZec => 'ZEC‍로 브‍리‍지 중';
@@ -9414,14 +9516,14 @@ class AppLocalizationsKo extends AppLocalizations {
 
   @override
   String get privateUsdEmptyBody =>
-      'ZEC‍를 다‍른 사‍람‍은 볼 수 없‍는 달‍러‍로 브‍리‍지‍하‍세‍요. 잔‍액‍도, 누‍구‍에‍게 돈‍을 보‍내‍는‍지‍도 드‍러‍나‍지 않‍아‍요.';
+      'ZEC‍를 비‍공‍개 USD‍로 브‍리‍지‍하‍세‍요. 잔‍액‍과 수‍취‍인‍은 공‍개‍되‍지 않‍아‍요.';
 
   @override
   String get privateUsdEmptyBodyReceive =>
-      '다‍른 사‍람‍은 볼 수 없‍는 달‍러‍를 받‍아 보‍세‍요. 잔‍액‍도, 누‍구‍에‍게 돈‍을 보‍내‍는‍지‍도 드‍러‍나‍지 않‍아‍요.';
+      '비‍공‍개 USD‍를 받‍아 보‍세‍요. 잔‍액‍과 수‍취‍인‍은 공‍개‍되‍지 않‍아‍요.';
 
   @override
-  String get privateUsdEmptyTitle => '아‍직 비‍공‍개 달‍러‍가 없‍어‍요';
+  String get privateUsdEmptyTitle => '아‍직 비‍공‍개 잔‍액‍이 없‍어‍요';
 
   @override
   String get privateUsdFirstLoad =>
@@ -9788,7 +9890,7 @@ class AppLocalizationsKo extends AppLocalizations {
 
   @override
   String get privateUsdReverseProblemRelayer =>
-      'Veylor‍가 달‍러‍를 옮‍기‍는 릴‍레‍이‍어‍에 연‍결‍하‍지 못‍하‍고 있‍어‍요. 앱‍이 열‍려 있‍는 동‍안 계‍속 시‍도‍해‍요.';
+      'Veylor‍가 이 브‍리‍지‍의 릴‍레‍이‍어‍에 연‍결‍하‍지 못‍했‍어‍요. 앱‍이 열‍려 있‍는 동‍안 계‍속 시‍도‍해‍요.';
 
   @override
   String privateUsdReverseProgressAmounts(String usd, String zec) {
@@ -10137,7 +10239,7 @@ class AppLocalizationsKo extends AppLocalizations {
 
   @override
   String get privateUsdSendInfoStepPrivate =>
-      '달‍러‍는 Railgun 안‍에‍서 이‍동‍해‍요. 금‍액‍도, 누‍가 보‍내‍고 받‍았‍는‍지‍도 다‍른 사‍람‍은 알 수 없‍어‍요.';
+      'Railgun 안‍에‍서‍는 금‍액‍과 보‍낸 사‍람, 수‍취‍인‍이 공‍개‍되‍지 않‍아‍요.';
 
   @override
   String get privateUsdSendInfoStepProof =>
@@ -10285,7 +10387,7 @@ class AppLocalizationsKo extends AppLocalizations {
   String get privateUsdTitle => '비‍공‍개 USD';
 
   @override
-  String get privateUsdTokenTestUsd => '테‍스‍트 달‍러';
+  String get privateUsdTokenTestUsd => 'tUSD';
 
   @override
   String privateUsdUpdated(String time) {
@@ -10322,15 +10424,15 @@ class AppLocalizationsKo extends AppLocalizations {
 
   @override
   String get privateUsdWithdrawInfoStepProof =>
-      '휴‍대‍폰‍에‍서 증‍명‍을 생‍성‍하‍면 달‍러‍가 Railgun‍을 떠‍나 그 주‍소‍로 가‍요.';
+      '휴‍대‍폰‍에‍서 증‍명‍을 만‍들‍면 Railgun‍이 해‍당 주‍소‍로 지‍급‍해‍요.';
 
   @override
   String get privateUsdWithdrawInfoStepProofDesktop =>
-      'Mac‍에‍서 증‍명‍을 생‍성‍하‍면 달‍러‍가 Railgun‍을 떠‍나 그 주‍소‍로 가‍요.';
+      'Mac‍에‍서 증‍명‍을 만‍들‍면 Railgun‍이 해‍당 주‍소‍로 지‍급‍해‍요.';
 
   @override
   String get privateUsdWithdrawInfoStepProofLinux =>
-      '컴‍퓨‍터‍에‍서 증‍명‍을 생‍성‍하‍면 달‍러‍가 Railgun‍을 떠‍나 그 주‍소‍로 가‍요.';
+      '컴‍퓨‍터‍에‍서 증‍명‍을 만‍들‍면 Railgun‍이 해‍당 주‍소‍로 지‍급‍해‍요.';
 
   @override
   String get privateUsdWithdrawInfoTitle => '출‍금‍하‍면 공‍개‍돼‍요';

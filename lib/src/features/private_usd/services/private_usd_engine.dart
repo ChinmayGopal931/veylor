@@ -793,10 +793,16 @@ class PrivateUsdEngine {
   static rust.ApiPrivateUsdErrorCode _problemOf(
     rust.ApiPrivateUsdErrorCode code,
   ) => switch (code) {
+    rust.ApiPrivateUsdErrorCode.payoutBelowFee =>
+      rust.ApiPrivateUsdErrorCode.relayerFee,
+    rust.ApiPrivateUsdErrorCode.relayerFee ||
     rust.ApiPrivateUsdErrorCode.wrongDeployment ||
     rust.ApiPrivateUsdErrorCode.mismatch ||
     rust.ApiPrivateUsdErrorCode.zcashWallet ||
     rust.ApiPrivateUsdErrorCode.storeUnreadable ||
+    rust.ApiPrivateUsdErrorCode.publicPayoutUnavailable ||
+    rust.ApiPrivateUsdErrorCode.publicPayoutBlocked ||
+    rust.ApiPrivateUsdErrorCode.invalidDestination ||
     rust.ApiPrivateUsdErrorCode.routeBlocked ||
     rust.ApiPrivateUsdErrorCode.relayerUnreachable ||
     rust.ApiPrivateUsdErrorCode.ethereumUnreachable => code,
@@ -928,9 +934,15 @@ class PrivateUsdEngine {
   Future<rust.ApiForwardQuote> quote(
     String accountUuid, {
     required int units,
+    String? recipient,
   }) => runFor(
     accountUuid,
-    (_, secret) => _backend.forwardQuote(accountUuid, secret, units: units),
+    (_, secret) => _backend.forwardQuote(
+      accountUuid,
+      secret,
+      units: units,
+      recipient: recipient,
+    ),
     dropLateResult: false,
   );
 
@@ -943,6 +955,7 @@ class PrivateUsdEngine {
     required int index,
     required BigInt maxTotalZat,
     required bool relayerClaims,
+    String? recipient,
   }) async {
     try {
       // Under its own call id: an open fee it pays is a key step, which a
@@ -956,6 +969,7 @@ class PrivateUsdEngine {
           index: index,
           maxTotalZat: maxTotalZat,
           relayerClaims: relayerClaims,
+          recipient: recipient,
         ),
       );
     } finally {

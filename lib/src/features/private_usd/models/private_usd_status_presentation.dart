@@ -43,6 +43,7 @@ class PrivateUsdProgressPresentation {
     this.action,
     required this.title,
     this.bridged = false,
+    this.publicPayoutSymbol,
   });
 
   final SwapActivityStatusPresentation status;
@@ -72,6 +73,7 @@ class PrivateUsdProgressPresentation {
 
   /// It finished, screened: the "Bridged" sign in place of the result card.
   final bool bridged;
+  final String? publicPayoutSymbol;
 }
 
 /// The forward progress for [status] at [now]. [balance] is the account's
@@ -90,6 +92,7 @@ PrivateUsdProgressPresentation privateUsdProgressPresentation(
   PrivateUsdBalanceState? balance,
   bool privacyModeEnabled = false,
   String? explorerTxPrefix,
+  String tokenSymbol = PrivateUsdCopy.usdcSymbol,
   bool bridgeAvailable = true,
   bool relayerClaims = false,
   BlockTimeEstimate blockTimes = BlockTimeEstimate.preNu7,
@@ -99,6 +102,9 @@ PrivateUsdProgressPresentation privateUsdProgressPresentation(
     record,
     privacyModeEnabled: privacyModeEnabled,
   );
+  final recipient = record.recipient;
+  final public = recipient?.startsWith('0x') == true;
+  final asset = PrivateUsdCopy.payoutSymbol(tokenSymbol, public: public);
   final receives = BigInt.parse(record.receives);
   final usdText = privacyModeEnabled
       ? fixedPrivacyMask()
@@ -120,6 +126,7 @@ PrivateUsdProgressPresentation privateUsdProgressPresentation(
     progressIndex: progressIndex,
     badgeKind: badgeKind,
     details: details,
+    externalRecipient: recipient != null,
     bridged: badgeKind == SwapStatusBadgeKind.completed,
   );
 
@@ -139,18 +146,28 @@ PrivateUsdProgressPresentation privateUsdProgressPresentation(
     payAmountText: zecText,
     receiveAmountText: usdText,
     amountsText: amountsText,
+    publicPayoutSymbol: public ? tokenSymbol : null,
     resultTitle: title,
     resultBody: body,
     action: action,
     title: badgeKind == SwapStatusBadgeKind.liveQuote
         ? l10n.privateUsdConvertProgressTitle
         : l10n.privateUsdActionConvert,
-    bridged: badgeKind == SwapStatusBadgeKind.completed,
+    bridged: recipient == null && badgeKind == SwapStatusBadgeKind.completed,
   );
 
   final tryAgain = bridgeAvailable ? PrivateUsdProgressAction.tryAgain : null;
   switch (record.outcome) {
     case ApiForwardOutcome.paid:
+      if (recipient != null) {
+        return ended(
+          badgeKind: SwapStatusBadgeKind.completed,
+          title: l10n.privateUsdBridgeSentAsset(asset),
+          body: public
+              ? l10n.privateUsdBridgePublicPaid
+              : l10n.privateUsdBridgeShieldedPaid,
+        );
+      }
       final about = PrivateUsdCopy.about(l10n, screening);
       final endedAt = record.endedAt == null
           ? null
@@ -163,7 +180,9 @@ PrivateUsdProgressPresentation privateUsdProgressPresentation(
       if (synced && arriving == BigInt.zero) {
         return ended(
           badgeKind: SwapStatusBadgeKind.completed,
-          title: l10n.privateUsdConvertResultPaidTitle,
+          title: l10n.privateUsdConvertResultPaidTitle(
+            PrivateUsdCopy.receiveShieldedTab(tokenSymbol),
+          ),
           body: l10n.privateUsdConvertResultScreenedBody(usdText),
           action: PrivateUsdProgressAction.viewBalance,
         );
@@ -171,7 +190,9 @@ PrivateUsdProgressPresentation privateUsdProgressPresentation(
       final active = synced ? 5 : 4;
       return ended(
         badgeKind: SwapStatusBadgeKind.liveQuote,
-        title: l10n.privateUsdConvertResultPaidTitle,
+        title: l10n.privateUsdConvertResultPaidTitle(
+          PrivateUsdCopy.receiveShieldedTab(tokenSymbol),
+        ),
         body: l10n.privateUsdConvertResultPaidBody(usdText, about),
         action: PrivateUsdProgressAction.viewBalance,
         steps: _forwardSteps(
@@ -243,6 +264,7 @@ PrivateUsdProgressPresentation privateUsdProgressPresentation(
     active = privateUsdForwardStepIndex(status);
     steps = _forwardSteps(
       l10n,
+      externalRecipient: recipient != null,
       active: active,
       description: syncing
           ? l10n.privateUsdConvertWaitSyncing
@@ -307,6 +329,7 @@ PrivateUsdProgressPresentation privateUsdProgressPresentation(
               DateTime.fromMillisecondsSinceEpoch(lateClaimAt * 1000),
               l10n.localeName,
             ),
+            asset,
           );
   } else if (status.wait == ApiForwardWait.depositUnsettled) {
     note = l10n.privateUsdConvertUnsettled;
@@ -314,13 +337,18 @@ PrivateUsdProgressPresentation privateUsdProgressPresentation(
     note = l10n.privateUsdConvertOpeningSlow;
   } else if (handedOver) {
     // Handed over only once the maker made the swap ready: never silent.
-    note = l10n.privateUsdConvertRelayerClaims;
+    note = recipient == null
+        ? l10n.privateUsdConvertRelayerClaims(asset)
+        : l10n.privateUsdBridgeRelayerClaim(asset);
   } else if (makerSilent) {
     note = l10n.privateUsdConvertMakerSilent(
       formatDayMonthTime(t0, l10n.localeName),
+      asset,
     );
   } else if (relayerToClaim) {
-    note = l10n.privateUsdConvertRelayerReviewNote;
+    note = recipient == null
+        ? l10n.privateUsdConvertRelayerReviewNote(asset)
+        : l10n.privateUsdBridgeRelayerReview(asset);
   } else {
     note = null;
   }
@@ -336,6 +364,7 @@ PrivateUsdProgressPresentation privateUsdProgressPresentation(
     payAmountText: zecText,
     receiveAmountText: usdText,
     amountsText: amountsText,
+    publicPayoutSymbol: public ? tokenSymbol : null,
     note: note,
     problem: problem == null ? null : privateUsdProblemMessage(l10n, problem),
     showsCallOff: slowOpening && problem == null,
@@ -418,7 +447,10 @@ String privateUsdForwardStageLabel(
         zcashConfirmations,
       ),
     ),
-    _ => l10n.privateUsdConvertStepClaim,
+    _ =>
+      record.recipient == null
+          ? l10n.privateUsdConvertStepClaim
+          : l10n.privateUsdBridgePayingRecipient,
   };
 }
 
@@ -426,14 +458,19 @@ List<SwapStatusStepData> _forwardSteps(
   AppLocalizations l10n, {
   required int active,
   String? description,
+  bool externalRecipient = false,
 }) => privateUsdProgressSteps(
   [
     l10n.privateUsdConvertStepOpen,
     l10n.privateUsdConvertStepDeposit,
     l10n.privateUsdConvertStepConfirm,
-    l10n.privateUsdConvertStepClaim,
-    l10n.privateUsdConvertStepArrive,
-    l10n.privateUsdConvertStepScreen,
+    if (externalRecipient)
+      l10n.privateUsdBridgePayingRecipient
+    else ...[
+      l10n.privateUsdConvertStepClaim,
+      l10n.privateUsdConvertStepArrive,
+      l10n.privateUsdConvertStepScreen,
+    ],
   ],
   active: active,
   description: description,
@@ -471,6 +508,7 @@ SwapActivityStatusPresentation privateUsdSwapStatus(
   required SwapStatusBadgeKind badgeKind,
   required List<SwapStatusDetailRowData> details,
   required bool bridged,
+  bool externalRecipient = false,
 }) => SwapActivityStatusPresentation(
   title: l10n.privateUsdConvertProgressTitle,
   payAsset: payAsset,
@@ -482,9 +520,13 @@ SwapActivityStatusPresentation privateUsdSwapStatus(
   payLabel: bridged
       ? l10n.privateUsdBridgedYouPaid
       : l10n.privateUsdConvertYouPay,
-  receiveLabel: bridged
-      ? l10n.privateUsdBridgedYouReceived
-      : l10n.privateUsdConvertYouReceive,
+  receiveLabel: externalRecipient
+      ? (bridged
+            ? l10n.privateUsdBridgeRecipientReceived
+            : l10n.commonRecipientGets)
+      : (bridged
+            ? l10n.privateUsdBridgedYouReceived
+            : l10n.privateUsdConvertYouReceive),
   badgeKind: badgeKind,
   progressIndex: progressIndex,
   steps: steps,
@@ -524,7 +566,15 @@ List<SwapStatusDetailRowData> _details(
   final deposit = record.depositTxid;
   final sweep = record.sweepTxid;
   final payout = record.payoutTx;
+  final recipient = record.recipient;
   return [
+    if (recipient != null)
+      SwapStatusDetailRowData(
+        label: l10n.privateUsdBridgeDestination,
+        value: truncatedAddress(recipient),
+        copyable: true,
+        copyText: recipient,
+      ),
     SwapStatusDetailRowData(
       label: l10n.privateUsdDetailSwapId,
       value: truncatedTxid(record.swapId),

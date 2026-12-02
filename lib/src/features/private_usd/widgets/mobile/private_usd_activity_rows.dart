@@ -19,6 +19,8 @@ import '../../../activity/activity_amount_text.dart';
 import '../../../activity/activity_feed_sections.dart';
 import '../../../activity/activity_row_mapper.dart';
 import '../../../activity/models/activity_row_data.dart';
+import '../../../swap/domain/swap_asset.dart';
+import '../../../swap/widgets/swap_asset_icon.dart';
 import '../../models/private_usd_activity_details.dart';
 import '../../models/private_usd_balances.dart';
 import '../../models/private_usd_deposits.dart';
@@ -49,6 +51,7 @@ ActivityRowData? buildPrivateUsdActivityRow({
   required BuildContext context,
   required ApiForwardRecord record,
   required int zcashConfirmations,
+  String tokenSymbol = PrivateUsdCopy.usdcSymbol,
   bool privacyModeEnabled = false,
   bool dateOnlyTimestamp = false,
   VoidCallback? onOpenConversion,
@@ -80,22 +83,42 @@ ActivityRowData? buildPrivateUsdActivityRow({
       privacyModeEnabled: privacyModeEnabled,
     ),
   );
+  final recipient = record.recipient;
+  final public = recipient?.startsWith('0x') == true;
+  final asset = public
+      ? tokenSymbol
+      : PrivateUsdCopy.receiveShieldedTab(tokenSymbol);
+  final payoutLogo = PrivateUsdLogo(
+    size: AppAssetSize.size,
+    publicPayout: public,
+  );
+  // The collapsed row identifies an external payee in the same way as Send.
+  String withRecipient(String detail) => recipient == null
+      ? detail
+      : PrivateUsdCopy.activityDetail(
+          l10n.privateUsdActivityTo(truncatedAddress(recipient)),
+          detail,
+        );
   switch (record.outcome) {
     case null:
       return ActivityRowData(
         stableId: base.stableId,
-        title: context.l10n.privateUsdConvertingToUsd,
+        title: l10n.privateUsdBridgingToAsset(asset),
         leadingIconName: _glyph,
-        leading: _logo,
+        leading: payoutLogo,
         leadingBackgroundColor: base.leadingBackgroundColor,
         leadingIconColor: base.leadingIconColor,
-        subtitle: privateUsdForwardStageLabel(
-          context.l10n,
-          PrivateUsdConversionStatus(record: record),
-          zcashConfirmations: zcashConfirmations,
+        subtitle: withRecipient(
+          privateUsdForwardStageLabel(
+            context.l10n,
+            PrivateUsdConversionStatus(record: record),
+            zcashConfirmations: zcashConfirmations,
+          ),
         ),
         amountText: activityAmountTextForFormFactor(
-          PrivateUsdCopy.activityIn(usd),
+          recipient == null
+              ? PrivateUsdCopy.activityIn(usd)
+              : PrivateUsdCopy.activityOut(usd),
         ),
         amountColor: outgoingAmountColor(colors),
         statusText: '',
@@ -111,16 +134,22 @@ ActivityRowData? buildPrivateUsdActivityRow({
       );
       return ActivityRowData(
         stableId: base.stableId,
-        title: context.l10n.privateUsdActivityConverted,
+        title: recipient == null
+            ? l10n.privateUsdActivityConverted(asset)
+            : l10n.privateUsdBridgeSentAsset(asset),
         leadingIconName: _glyph,
-        leading: _logo,
+        leading: payoutLogo,
         leadingBackgroundColor: base.leadingBackgroundColor,
         leadingIconColor: base.leadingIconColor,
-        subtitle: zec,
+        subtitle: withRecipient(zec),
         amountText: activityAmountTextForFormFactor(
-          PrivateUsdCopy.activityIn(usd),
+          recipient == null
+              ? PrivateUsdCopy.activityIn(usd)
+              : PrivateUsdCopy.activityOut(usd),
         ),
-        amountColor: colors.text.positiveStrong,
+        amountColor: recipient == null
+            ? colors.text.positiveStrong
+            : outgoingAmountColor(colors),
         statusText: '',
         timestampText: timestamp,
         details: unfold.details,
@@ -158,7 +187,11 @@ ActivityRowData? buildPrivateUsdActivityRow({
         stableId: base.stableId,
         title: context.l10n.privateUsdActivityFeeLost,
         leadingIconName: _glyph,
-        leading: _logo,
+        leading: const SwapAssetIcon(
+          asset: SwapAsset.zec,
+          size: AppAssetSize.size,
+          showChainBadge: false,
+        ),
         leadingBackgroundColor: base.leadingBackgroundColor,
         leadingIconColor: base.leadingIconColor,
         subtitle: context.l10n.privateUsdActivityFeeLostDetail,
@@ -594,6 +627,7 @@ List<ActivityEntry> privateUsdFeedEntries({
             context: context,
             record: record,
             zcashConfirmations: activity.zcashConfirmations,
+            tokenSymbol: activity.tokenSymbol,
             privacyModeEnabled: privacyModeEnabled,
             dateOnlyTimestamp: dateOnlyTimestamp,
             onOpenConversion: () =>

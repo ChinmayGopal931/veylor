@@ -646,7 +646,7 @@ class _AddressQrCameraMessage extends StatelessWidget {
       key: const ValueKey('address_scan_camera_message'),
       color: colors.background.base,
       child: Center(
-        child: Padding(
+        child: SingleChildScrollView(
           padding: const EdgeInsets.all(AppSpacing.s),
           child: Column(
             mainAxisSize: MainAxisSize.min,

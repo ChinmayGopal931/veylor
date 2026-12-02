@@ -2,6 +2,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:zcash_wallet/src/features/private_usd/models/private_usd_arrival.dart';
 import 'package:zcash_wallet/src/rust/api/private_usd.dart';
 import '../../support/test_l10n.dart';
+import 'support/fake_private_usd_backend.dart';
 
 // The Arriving row's estimate: how much of the screening time has gone by
 // since what arrives landed.
@@ -21,6 +22,25 @@ void main() {
     createdAt: 1789999000,
     endedAt: 1790000000,
     waiting: false,
+  );
+
+  test(
+    'a payout to a recipient does not date the sender’s arriving balance',
+    () {
+      final record = forwardRecord(
+        recipient: '0x1111111111111111111111111111111111111111',
+        outcome: ApiForwardOutcome.paid,
+        endedAt: 1790000000,
+        receives: '1500000',
+      );
+      expect(
+        privateUsdArrivingSince(
+          arriving: BigInt.from(1500000),
+          forward: [record],
+        ),
+        isNull,
+      );
+    },
   );
 
   test("the page's newest shield in screening dates what arrives, another "

@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../rust/api/private_usd.dart' as rust;
 import '../models/private_usd_record_key.dart';
+import '../private_usd_copy.dart';
 import '../models/railgun_models.dart';
 import '../services/private_usd_engine.dart';
 import 'private_usd_available_provider.dart';
@@ -117,6 +118,7 @@ class PrivateUsdActivity {
     this.receipts = const [],
     this.txids = const {},
     this.zcashConfirmations = 0,
+    this.tokenSymbol = PrivateUsdCopy.usdcSymbol,
     this.screening = Duration.zero,
   });
 
@@ -136,6 +138,7 @@ class PrivateUsdActivity {
   /// byte order history rows carry: a feed drops those rows.
   final Set<String> txids;
   final int zcashConfirmations;
+  final String tokenSymbol;
 
   /// How long Railgun screens new funds.
   final Duration screening;
@@ -177,6 +180,7 @@ final privateUsdActivityProvider = Provider.autoDispose
         receipts: receipts,
         txids: _privateUsdActivityTxids(records, reverse: reverse),
         zcashConfirmations: deployment.zcashConfirmations,
+        tokenSymbol: PrivateUsdCopy.bridgeTokenSymbol(deployment),
         screening: Duration(seconds: deployment.screeningSeconds),
       );
     });

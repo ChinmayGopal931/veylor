@@ -11154,9 +11154,14 @@
   "@privateUsdActionWithdraw": {
     "description": "Button on the Shielded USD screen that moves shielded dollars to a public Ethereum (0x) address; also the title of the withdraw screen."
   },
-  "privateUsdActivityConverted": "Bridged to 0zkUSDC",
+  "privateUsdActivityConverted": "Bridged to {asset}",
   "@privateUsdActivityConverted": {
-    "description": "Title of an activity row for a finished bridge from ZEC into 0zkUSDC (shielded dollars)."
+    "description": "Completed bridge to the sender’s own shielded balance. Asset is the shielded token ticker.",
+    "placeholders": {
+      "asset": {
+        "type": "String"
+      }
+    }
   },
   "privateUsdActivityConvertedToZec": "Bridged to ZEC",
   "@privateUsdActivityConvertedToZec": {
@@ -11211,7 +11216,7 @@
   "@privateUsdActivityRefundedDetail": {
     "description": "Subtitle of an activity row for a called-off bridge from ZEC: the user's ZEC came back to the wallet."
   },
-  "privateUsdActivityRefundedZecDetail": "your dollars came back",
+  "privateUsdActivityRefundedZecDetail": "Returned to your shielded balance",
   "@privateUsdActivityRefundedZecDetail": {
     "description": "Subtitle of an activity row for a called-off bridge to ZEC: the user's shielded dollars came back."
   },
@@ -11278,18 +11283,148 @@
   "@privateUsdBannerKeepOpen": {
     "description": "Second line of the bridge banner on Home: a reminder that the bridge only finishes while Veylor stays open."
   },
-  "privateUsdBannerRelayerClaims": "You can leave: the relayer claims your dollars",
+  "privateUsdBannerRelayerClaims": "You can close Veylor. The relayer will send {asset} to your wallet.",
   "@privateUsdBannerRelayerClaims": {
-    "description": "Second line of the bridge banner on Home once the relayer holds the bridge's claim: the user may close Veylor, because the relayer claims the dollars into the shielded balance."
-  },
-  "privateUsdBannerRelayerDetail": "{detail}\nYou can leave: the relayer claims your dollars",
-  "@privateUsdBannerRelayerDetail": {
-    "description": "Subtitle of the bridge banner on Home once the relayer holds the bridge's claim: the current step on the first line, then that the user may leave; {detail} is the current step, such as Claiming your dollars.",
+    "description": "Home banner after handover for a payout to the user’s own wallet. The asset is the shielded token symbol.",
     "placeholders": {
-      "detail": {
+      "asset": {
         "type": "String"
       }
     }
+  },
+  "privateUsdBannerRelayerDetail": "{detail}\n{message}",
+  "@privateUsdBannerRelayerDetail": {
+    "description": "The current bridge step and the recipient-specific handover message on separate lines in the Home banner.",
+    "placeholders": {
+      "detail": {
+        "type": "String"
+      },
+      "message": {
+        "type": "String"
+      }
+    }
+  },
+  "privateUsdBridgeDestination": "Destination address",
+  "@privateUsdBridgeDestination": {
+    "description": "Heading above the bridge payout address."
+  },
+  "privateUsdBridgeFeeLimit": "The relayer fee exceeds the limit of {amount} {symbol}. Nothing was sent. Try again later.",
+  "@privateUsdBridgeFeeLimit": {
+    "description": "A forward bridge was refused because the live relayer fee exceeded the deployment’s cap. The amount and token symbol display the limit, for example 2 USDC or 2 tUSD.",
+    "placeholders": {
+      "amount": {
+        "type": "String"
+      },
+      "symbol": {
+        "type": "String"
+      }
+    }
+  },
+  "privateUsdBridgeInvalidRecipient": "Check the destination address and its network.",
+  "@privateUsdBridgeInvalidRecipient": {
+    "description": "A bridge recipient failed address or network validation."
+  },
+  "privateUsdBridgePayingRecipient": "Paying the recipient",
+  "@privateUsdBridgePayingRecipient": {
+    "description": "Progress step for a payout to a different wallet."
+  },
+  "privateUsdBridgePublic": "Public",
+  "@privateUsdBridgePublic": {
+    "description": "Bridge payout option for a public Ethereum address."
+  },
+  "privateUsdBridgePublicFailed": "This public payout is blocked. Token transfers may be paused, or an address in this payment may be restricted.",
+  "@privateUsdBridgePublicFailed": {
+    "description": "A public payout is blocked by a token or address restriction. Shown before acceptance and on bridge progress."
+  },
+  "privateUsdBridgePublicInfo": "The recipient gets {symbol} after the relayer fee. The address and amount are public.",
+  "@privateUsdBridgePublicInfo": {
+    "description": "How the public payout to the recipient works for the pinned bridge token.",
+    "placeholders": {
+      "symbol": {
+        "type": "String"
+      }
+    }
+  },
+  "privateUsdBridgePublicPaid": "The recipient was paid at the public address you chose.",
+  "@privateUsdBridgePublicPaid": {
+    "description": "Confirmed public USDC bridge payment to a recipient."
+  },
+  "privateUsdBridgePublicUnavailable": "Public payouts are unavailable on this network right now.",
+  "@privateUsdBridgePublicUnavailable": {
+    "description": "The relayer is not offering public USDC bridge payouts."
+  },
+  "privateUsdBridgePublicUnavailableChoice": "Public {symbol} payouts are temporarily unavailable. Try again or choose Shielded to pay a Railgun address.",
+  "@privateUsdBridgePublicUnavailableChoice": {
+    "description": "Explains public payouts are unavailable for the pinned bridge token and offers the shielded alternative.",
+    "placeholders": {
+      "symbol": {
+        "type": "String"
+      }
+    }
+  },
+  "privateUsdBridgeRecipientQuote": "Enter the ZEC you want to bridge. The quote shows how much the recipient gets.",
+  "@privateUsdBridgeRecipientQuote": {
+    "description": "How a quote works when bridging to another wallet."
+  },
+  "privateUsdBridgeRecipientReceived": "Recipient received",
+  "@privateUsdBridgeRecipientReceived": {
+    "description": "Amount delivered to the bridge recipient."
+  },
+  "privateUsdBridgeRelayerClaim": "Your deposit is confirmed. The relayer will send {asset} to the recipient. You can close Veylor.",
+  "@privateUsdBridgeRelayerClaim": {
+    "description": "Progress once the relayer has accepted a bridge payment to a recipient.",
+    "placeholders": {
+      "asset": {
+        "type": "String"
+      }
+    }
+  },
+  "privateUsdBridgeRelayerReview": "Keep Veylor open until the market maker confirms your deposit. The relayer will then send {asset} to the recipient.",
+  "@privateUsdBridgeRelayerReview": {
+    "description": "Instructions while a relayer will claim a bridge to a recipient.",
+    "placeholders": {
+      "asset": {
+        "type": "String"
+      }
+    }
+  },
+  "privateUsdBridgeScanSelectPublic": "Choose Public to use this Ethereum address.",
+  "@privateUsdBridgeScanSelectPublic": {
+    "description": "Bridge scanner feedback when a public address is scanned with Shielded selected."
+  },
+  "privateUsdBridgeScanSelectShielded": "Choose Shielded to use this Railgun address.",
+  "@privateUsdBridgeScanSelectShielded": {
+    "description": "Bridge scanner feedback when a shielded address is scanned with Public selected."
+  },
+  "privateUsdBridgeSentAsset": "Bridged and sent {asset}",
+  "@privateUsdBridgeSentAsset": {
+    "description": "Paid bridge to an external address. Asset is the pinned token, shielded or public.",
+    "placeholders": {
+      "asset": {
+        "type": "String"
+      }
+    }
+  },
+  "privateUsdBridgeShieldedInfo": "The recipient gets {asset} after the relayer and Railgun fees. Railgun screens it before it can be spent.",
+  "@privateUsdBridgeShieldedInfo": {
+    "description": "Explanation of a bridge payout to another Railgun wallet.",
+    "placeholders": {
+      "asset": {
+        "type": "String"
+      }
+    }
+  },
+  "privateUsdBridgeShieldedPaid": "Shielded USD was sent to the Railgun address you chose. The recipient can spend it once Railgun finishes screening.",
+  "@privateUsdBridgeShieldedPaid": {
+    "description": "Confirmed shielded bridge payment to a recipient who may still be screened."
+  },
+  "privateUsdBridgeWallet": "My wallet",
+  "@privateUsdBridgeWallet": {
+    "description": "Bridge payout option that pays the active account."
+  },
+  "privateUsdBridgeWalletAddress": "My wallet address",
+  "@privateUsdBridgeWalletAddress": {
+    "description": "Shows the active wallet’s full shielded bridge address for verification."
   },
   "privateUsdBridgedTitle": "Bridged",
   "@privateUsdBridgedTitle": {
@@ -11302,6 +11437,15 @@
   "privateUsdBridgedYouReceived": "You received",
   "@privateUsdBridgedYouReceived": {
     "description": "Label of the amount the user received on a finished bridge or a shielded deposit (no longer an estimate), in the progress screen header and in the activity details."
+  },
+  "privateUsdBridgingToAsset": "Bridging to {asset}",
+  "@privateUsdBridgingToAsset": {
+    "description": "Activity and banner title while bridging to an external address. Asset is the pinned public or shielded dollar token.",
+    "placeholders": {
+      "asset": {
+        "type": "String"
+      }
+    }
   },
   "privateUsdCheckingPayments": "Checking pending payments…",
   "@privateUsdCheckingPayments": {
@@ -11385,7 +11529,7 @@
   "@privateUsdConvertErrorEthereum": {
     "description": "Error on the bridge screens when Veylor cannot reach Ethereum (or its node is behind); nothing was sent."
   },
-  "privateUsdConvertErrorFeeCap": "The relayer's fee is above the 2 USDC limit right now, so nothing was sent. Try again later.",
+  "privateUsdConvertErrorFeeCap": "The relayer fee exceeds Veylor’s limit. Nothing was sent. Try again later.",
   "@privateUsdConvertErrorFeeCap": {
     "description": "Error on the bridge screens when the relayer's fee is above Veylor's 2 USDC cap, so Veylor refused to send anything."
   },
@@ -11457,9 +11601,14 @@
       }
     }
   },
-  "privateUsdConvertInfoNoteEither": "Either the dollars reach your shielded balance, or your ZEC comes back to you.",
+  "privateUsdConvertInfoNoteEither": "You receive {asset} in your shielded balance or your ZEC is refunded.",
   "@privateUsdConvertInfoNoteEither": {
-    "description": "Note in the 'How bridging works' info sheet: a bridge has only two outcomes, either the dollars arrive in the shielded balance or the user's ZEC is returned."
+    "description": "Note in the 'How bridging works' info sheet: a bridge has only two outcomes, either the dollars arrive in the shielded balance or the user's ZEC is returned.",
+    "placeholders": {
+      "asset": {
+        "type": "String"
+      }
+    }
   },
   "privateUsdConvertInfoNoteTime": "Takes {about}. Keep Veylor open and unlocked until it's done. If you leave, it pauses; if it can't finish in time, it's called off and your ZEC comes back, less a network fee.",
   "@privateUsdConvertInfoNoteTime": {
@@ -11479,13 +11628,23 @@
       }
     }
   },
-  "privateUsdConvertInfoStepClaim": "Once the deposit is confirmed, Veylor claims the dollars into your shielded balance.",
+  "privateUsdConvertInfoStepClaim": "Once the deposit is confirmed, Veylor credits your shielded balance with {asset}.",
   "@privateUsdConvertInfoStepClaim": {
-    "description": "Third step in the 'How bridging works' info sheet for bridging ZEC to shielded USD: once the ZEC deposit is confirmed, Veylor itself claims the dollars into the user's shielded balance."
+    "description": "Third step in the 'How bridging works' info sheet for bridging ZEC to shielded USD: once the ZEC deposit is confirmed, Veylor itself claims the dollars into the user's shielded balance.",
+    "placeholders": {
+      "asset": {
+        "type": "String"
+      }
+    }
   },
-  "privateUsdConvertInfoStepClaimRelayer": "Once the deposit is confirmed, the relayer claims the dollars into your shielded balance.",
+  "privateUsdConvertInfoStepClaimRelayer": "Once the deposit is confirmed, the relayer credits your shielded balance with {asset}.",
   "@privateUsdConvertInfoStepClaimRelayer": {
-    "description": "Third step in the 'How bridging works' info sheet when the relayer-claims setting is on: once the ZEC deposit is confirmed, the relayer (a service that pays the Ethereum fees) claims the dollars into the user's shielded balance."
+    "description": "Third step in the 'How bridging works' info sheet when the relayer-claims setting is on: once the ZEC deposit is confirmed, the relayer (a service that pays the Ethereum fees) claims the dollars into the user's shielded balance.",
+    "placeholders": {
+      "asset": {
+        "type": "String"
+      }
+    }
   },
   "privateUsdConvertInfoStepDeposit": "Your ZEC goes to a deposit address that you and the market maker control together.",
   "@privateUsdConvertInfoStepDeposit": {
@@ -11512,11 +11671,14 @@
   "@privateUsdConvertMakerCost": {
     "description": "Row label in the bridge quote breakdown for the market maker's Ethereum network cost, passed on to the user (a cost, distinct from the fees)."
   },
-  "privateUsdConvertMakerSilent": "The market maker hasn't confirmed your deposit yet. If it still hasn't by {time}, Veylor claims your dollars itself. Keep Veylor open until then.",
+  "privateUsdConvertMakerSilent": "The market maker hasn’t confirmed your deposit yet. If it hasn’t confirmed by {time}, Veylor will send {asset} to the destination address. Keep Veylor open until then.",
   "@privateUsdConvertMakerSilent": {
-    "description": "Note on the bridge progress screen when the deposit has enough confirmations but the market maker has not confirmed it: if it still has not by a set time, Veylor claims the dollars itself, so the app must stay open; {time} is a localized date and time such as 25 May, 13:30.",
+    "description": "Progress when the maker is late. The time is the local deadline and the asset is the actual payout token.",
     "placeholders": {
       "time": {
+        "type": "String"
+      },
+      "asset": {
         "type": "String"
       }
     }
@@ -11574,7 +11736,7 @@
   "@privateUsdConvertProblemRelayer": {
     "description": "Problem card message: Veylor cannot reach the relayer that submits the claim transaction, and keeps retrying while the app is open."
   },
-  "privateUsdConvertProblemRelayerFee": "The relayer's fee is more than this bridge pays out, or above the 2 USDC limit, so Veylor waits for it to come down.",
+  "privateUsdConvertProblemRelayerFee": "The relayer fee exceeds Veylor’s limit or would use the entire payout. Veylor will retry when the fee comes down.",
   "@privateUsdConvertProblemRelayerFee": {
     "description": "Problem card message: the relayer's fee is more than this bridge pays out or above the 2 USDC fee cap, so Veylor waits for the fee to drop."
   },
@@ -11618,13 +11780,23 @@
       }
     }
   },
-  "privateUsdConvertProgressInfoClaim": "Veylor claims the dollars into your shielded balance. A relayer pays the Ethereum fees.",
+  "privateUsdConvertProgressInfoClaim": "Veylor credits your shielded balance with {asset}. A relayer pays the Ethereum fees.",
   "@privateUsdConvertProgressInfoClaim": {
-    "description": "Fourth step in the progress info sheet: Veylor claims the dollars into the shielded balance, and a relayer pays the Ethereum network fees."
+    "description": "Fourth step in the progress info sheet: Veylor claims the dollars into the shielded balance, and a relayer pays the Ethereum network fees.",
+    "placeholders": {
+      "asset": {
+        "type": "String"
+      }
+    }
   },
-  "privateUsdConvertProgressInfoClaimRelayer": "The relayer claims the dollars into your shielded balance and pays the Ethereum fees.",
+  "privateUsdConvertProgressInfoClaimRelayer": "The relayer sends {asset} to your shielded balance and pays the Ethereum fees.",
   "@privateUsdConvertProgressInfoClaimRelayer": {
-    "description": "Fourth step in the progress info sheet when the relayer claims: the relayer claims the dollars into the shielded balance and pays the Ethereum network fees."
+    "description": "Fourth step in the progress info sheet when the relayer claims: the relayer claims the dollars into the shielded balance and pays the Ethereum network fees.",
+    "placeholders": {
+      "asset": {
+        "type": "String"
+      }
+    }
   },
   "privateUsdConvertProgressInfoConfirm": "{confirmations, plural, =1{The market maker waits for {confirmations} Zcash confirmation.} other{The market maker waits for {confirmations} Zcash confirmations.}}",
   "@privateUsdConvertProgressInfoConfirm": {
@@ -11639,9 +11811,14 @@
   "@privateUsdConvertProgressInfoDeposit": {
     "description": "Second step in the progress info sheet: Veylor sends the user's ZEC to a deposit address that the user and the market maker control together."
   },
-  "privateUsdConvertProgressInfoOpen": "The market maker opens the swap on Ethereum and puts the dollars in it.",
+  "privateUsdConvertProgressInfoOpen": "The market maker deposits {asset} into the swap contract on Ethereum.",
   "@privateUsdConvertProgressInfoOpen": {
-    "description": "First step in the progress info sheet: the market maker opens the swap contract on Ethereum and funds it with the dollars."
+    "description": "First step in the progress info sheet: the market maker opens the swap contract on Ethereum and funds it with the dollars.",
+    "placeholders": {
+      "asset": {
+        "type": "String"
+      }
+    }
   },
   "privateUsdConvertProgressInfoRefund": "If the swap can't finish in time, it's called off and your ZEC comes back, less a small network fee.",
   "@privateUsdConvertProgressInfoRefund": {
@@ -11706,17 +11883,27 @@
   "@privateUsdConvertRefunding": {
     "description": "Note on the bridge progress screen after the swap was called off, while Veylor moves the user's ZEC back to their wallet."
   },
-  "privateUsdConvertRelayerClaims": "You can leave Veylor now. The market maker confirmed your deposit, and the relayer claims your dollars.",
+  "privateUsdConvertRelayerClaims": "Your deposit is confirmed. The relayer will send {asset} to your wallet. You can close Veylor.",
   "@privateUsdConvertRelayerClaims": {
-    "description": "Note on the bridge progress screen once the relayer holds the claim: the user may now close Veylor, since the market maker confirmed the deposit and the relayer will claim the dollars."
+    "description": "Note on the bridge progress screen once the relayer holds the claim: the user may now close Veylor, since the market maker confirmed the deposit and the relayer will claim the dollars.",
+    "placeholders": {
+      "asset": {
+        "type": "String"
+      }
+    }
   },
   "privateUsdConvertRelayerInfoKeepOpen": "Veylor sends your ZEC while it's open and unlocked and, once the market maker confirms it, hands the claim to the relayer. Refunds and sends run only while Veylor is open and unlocked.",
   "@privateUsdConvertRelayerInfoKeepOpen": {
     "description": "Note in the bridge review and progress info sheets when the relayer claims: Veylor sends the ZEC only while open and unlocked and then hands the claim to the relayer once the market maker confirms; refunds and sends still need Veylor open and unlocked."
   },
-  "privateUsdConvertRelayerReviewNote": "Keep Veylor open until the market maker confirms your deposit, a few minutes. Then the relayer claims your dollars, and you can leave.",
+  "privateUsdConvertRelayerReviewNote": "Keep Veylor open until the market maker confirms your deposit. The relayer will then send {asset} to your wallet, and you can close Veylor.",
   "@privateUsdConvertRelayerReviewNote": {
-    "description": "Note on the bridge review screen, and on the progress screen until the relayer holds the claim, when the relayer claims for the user: Veylor must stay open a few minutes until the market maker confirms the ZEC deposit, after which the user may leave the app."
+    "description": "Note on the bridge review screen, and on the progress screen until the relayer holds the claim, when the relayer claims for the user: Veylor must stay open a few minutes until the market maker confirms the ZEC deposit, after which the user may leave the app.",
+    "placeholders": {
+      "asset": {
+        "type": "String"
+      }
+    }
   },
   "privateUsdConvertResultFeeKept": "The bridge didn't start. The market maker keeps its fee; the rest of your ZEC never left your wallet.",
   "@privateUsdConvertResultFeeKept": {
@@ -11762,9 +11949,14 @@
       }
     }
   },
-  "privateUsdConvertResultPaidTitle": "0zkUSDC on its way",
+  "privateUsdConvertResultPaidTitle": "{asset} on its way",
   "@privateUsdConvertResultPaidTitle": {
-    "description": "Result title on the bridge progress screen once the dollars (0zkUSDC, Railgun's shielded USDC) have been paid out and are arriving in the shielded balance."
+    "description": "Progress title for a payout arriving in the sender’s own shielded balance. Asset is the shielded token ticker.",
+    "placeholders": {
+      "asset": {
+        "type": "String"
+      }
+    }
   },
   "privateUsdConvertResultQuoteExpired": "The quote expired before the market maker took it. Your ZEC never left your wallet.",
   "@privateUsdConvertResultQuoteExpired": {
@@ -11819,11 +12011,14 @@
   "@privateUsdConvertReviewInfoQuote": {
     "description": "Line in the 'Before you bridge' info sheet: the market maker's quote is valid for a few minutes and can be refreshed once it expires; no funds move until the user taps Bridge."
   },
-  "privateUsdConvertReviewInfoReceive": "You receive the dollars left after the relayer's fee and Railgun's {railgunPercent}% fee for shielding them.",
+  "privateUsdConvertReviewInfoReceive": "The relayer fee and the {railgunPercent}% Railgun shielding fee are deducted from the {asset} you receive.",
   "@privateUsdConvertReviewInfoReceive": {
     "description": "Line in the 'Before you bridge' info sheet: the dollars received are what is left after the relayer's fee and Railgun's percentage fee for shielding them; {railgunPercent} is a number without the percent sign, such as 0.25.",
     "placeholders": {
       "railgunPercent": {
+        "type": "String"
+      },
+      "asset": {
         "type": "String"
       }
     }
@@ -11840,7 +12035,7 @@
   "@privateUsdConvertStepArrive": {
     "description": "Title of the fifth step in the bridge progress timeline: the paid-out dollars are on their way into the shielded balance."
   },
-  "privateUsdConvertStepClaim": "Claiming your dollars",
+  "privateUsdConvertStepClaim": "Claiming the payout",
   "@privateUsdConvertStepClaim": {
     "description": "Title of the fourth step in the bridge progress timeline, and Home banner detail: the dollars are being claimed from the swap on Ethereum."
   },
@@ -11892,11 +12087,14 @@
   "@privateUsdConvertUnwinding": {
     "description": "Note on the bridge progress screen when the swap ran out of time to complete: it is reversed, and the ZEC comes back after the market maker refunds the swap."
   },
-  "privateUsdConvertUnwindingUntil": "The swap couldn't be completed in time, so it unwinds: your ZEC comes back after the market maker's refund. If the market maker hasn't refunded by {time}, Veylor claims your dollars instead.",
+  "privateUsdConvertUnwindingUntil": "The swap timed out. Your ZEC will return after the market maker issues a refund. If the maker hasn’t refunded by {time}, Veylor will send {asset} to the destination address.",
   "@privateUsdConvertUnwindingUntil": {
-    "description": "The unwinding note on the bridge progress screen with a deadline: if the market maker has not refunded the swap by then, Veylor claims the dollars instead; {time} is a localized date and time such as 25 May, 13:30.",
+    "description": "Progress for a timed-out bridge. The time is the local refund deadline and the asset is the actual payout token.",
     "placeholders": {
       "time": {
+        "type": "String"
+      },
+      "asset": {
         "type": "String"
       }
     }
@@ -11949,10 +12147,6 @@
         "type": "int"
       }
     }
-  },
-  "privateUsdConvertingToUsd": "Bridging to 0zkUSDC",
-  "@privateUsdConvertingToUsd": {
-    "description": "Title of the banner on Home and of the Activity row while a bridge from shielded ZEC into 0zkUSDC (shielded dollars) is under way."
   },
   "privateUsdConvertingToZec": "Bridging to ZEC",
   "@privateUsdConvertingToZec": {
@@ -12247,15 +12441,15 @@
   "@privateUsdDiagnosticsEmpty": {
     "description": "Toast in desktop Settings after Copy failure codes when nothing has failed in Shielded USD on this computer, so there is nothing to copy."
   },
-  "privateUsdEmptyBody": "Bridge ZEC into dollars nobody else can see: not your balance, and not who you pay.",
+  "privateUsdEmptyBody": "Bridge ZEC to shielded USD. Your balance and the people you pay stay private.",
   "@privateUsdEmptyBody": {
     "description": "Body of the empty-state card on the Shielded USD screen, inviting the user to bridge ZEC into shielded dollars and saying what stays private."
   },
-  "privateUsdEmptyBodyReceive": "Receive dollars nobody else can see: not your balance, and not who you pay.",
+  "privateUsdEmptyBodyReceive": "Receive shielded USD privately. Your balance and the people you pay stay private.",
   "@privateUsdEmptyBodyReceive": {
     "description": "Body of the empty-state card on the Shielded USD screen where bridging is unavailable, so receiving is the way to get shielded dollars."
   },
-  "privateUsdEmptyTitle": "No shielded dollars yet",
+  "privateUsdEmptyTitle": "No shielded balance yet",
   "@privateUsdEmptyTitle": {
     "description": "Title of the empty-state card on the Shielded USD screen when the balance is zero."
   },
@@ -12732,7 +12926,7 @@
   "@privateUsdReversePayout": {
     "description": "Step title and banner text while the refunded dollars are being returned into the user's Railgun shielded balance."
   },
-  "privateUsdReverseProblemRelayer": "Veylor can't reach the relayer that moves your dollars. It keeps trying while it's open.",
+  "privateUsdReverseProblemRelayer": "Veylor can’t reach the relayer for this bridge. It will keep trying while open.",
   "@privateUsdReverseProblemRelayer": {
     "description": "Problem card message on a shielded-USD-to-ZEC bridge: Veylor cannot reach the relayer that moves the user's dollars, and keeps retrying while the app is open."
   },
@@ -13235,7 +13429,7 @@
   "@privateUsdSendInfoStepAddress": {
     "description": "First step in the send info sheet: what to enter, and how a Railgun address begins."
   },
-  "privateUsdSendInfoStepPrivate": "The dollars move inside Railgun: nobody else sees the amount, or who sent and received it.",
+  "privateUsdSendInfoStepPrivate": "Railgun keeps the amount, sender and recipient private.",
   "@privateUsdSendInfoStepPrivate": {
     "description": "Third step in the send info sheet: a send stays inside Railgun, so its amount and parties stay hidden."
   },
@@ -13430,7 +13624,7 @@
   "@privateUsdTitle": {
     "description": "Name of the Shielded USD feature, a private dollar balance (Railgun 0zkUSDC on Ethereum); shown as the title of its screen, as the name on its Home row, and under the dollar amount on the bridge screens."
   },
-  "privateUsdTokenTestUsd": "Test dollar",
+  "privateUsdTokenTestUsd": "tUSD",
   "@privateUsdTokenTestUsd": {
     "description": "Name of the test network's dollar token (tUSD) in the Assets card of the Shielded USD screen."
   },
@@ -13481,15 +13675,15 @@
   "@privateUsdWithdrawInfoStepAddress": {
     "description": "First step in the withdraw info sheet: what to enter, and how an Ethereum address begins."
   },
-  "privateUsdWithdrawInfoStepProof": "Your phone builds a proof, and the dollars leave Railgun for that address.",
+  "privateUsdWithdrawInfoStepProof": "Your phone builds a proof so Railgun can release the payment to that address.",
   "@privateUsdWithdrawInfoStepProof": {
     "description": "Second step in the withdraw info sheet: the phone builds a proof and the dollars leave Railgun for the address."
   },
-  "privateUsdWithdrawInfoStepProofDesktop": "Your Mac builds a proof, and the dollars leave Railgun for that address.",
+  "privateUsdWithdrawInfoStepProofDesktop": "Your Mac builds a proof so Railgun can release the payment to that address.",
   "@privateUsdWithdrawInfoStepProofDesktop": {
     "description": "In the Mac app: the second step in the withdraw info card, where the Mac builds a proof and the dollars leave Railgun for the address."
   },
-  "privateUsdWithdrawInfoStepProofLinux": "Your computer builds a proof, and the dollars leave Railgun for that address.",
+  "privateUsdWithdrawInfoStepProofLinux": "Your computer builds a proof so Railgun can release the payment to that address.",
   "@privateUsdWithdrawInfoStepProofLinux": {
     "description": "In the Linux and Windows apps: the second step in the withdraw info card, where the computer builds a proof and the dollars leave Railgun for the address."
   },

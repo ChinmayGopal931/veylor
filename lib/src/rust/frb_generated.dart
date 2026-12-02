@@ -1382,6 +1382,7 @@ abstract class RustLibApi extends BaseApi {
     required int index,
     required BigInt maxTotalZat,
     required bool relayerClaims,
+    String? recipient,
   });
 
   Future<ApiForwardAdvance> crateApiPrivateUsdPrivateUsdForwardAdvance({
@@ -1405,6 +1406,7 @@ abstract class RustLibApi extends BaseApi {
     required String lightwalletdUrl,
     required String ethRpcUrl,
     required int units,
+    String? recipient,
   });
 
   Future<List<ApiForwardRecord>> crateApiPrivateUsdPrivateUsdForwardRecords({
@@ -10742,6 +10744,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     required int index,
     required BigInt maxTotalZat,
     required bool relayerClaims,
+    String? recipient,
   }) {
     return handler.executeNormal(
       NormalTask(
@@ -10758,6 +10761,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           sse_encode_u_32(index, serializer);
           sse_encode_u_64(maxTotalZat, serializer);
           sse_encode_bool(relayerClaims, serializer);
+          sse_encode_opt_String(recipient, serializer);
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
@@ -10782,6 +10786,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           index,
           maxTotalZat,
           relayerClaims,
+          recipient,
         ],
         apiImpl: this,
       ),
@@ -10803,6 +10808,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           "index",
           "maxTotalZat",
           "relayerClaims",
+          "recipient",
         ],
       );
 
@@ -10885,6 +10891,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     required String lightwalletdUrl,
     required String ethRpcUrl,
     required int units,
+    String? recipient,
   }) {
     return handler.executeNormal(
       NormalTask(
@@ -10898,6 +10905,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           sse_encode_String(lightwalletdUrl, serializer);
           sse_encode_String(ethRpcUrl, serializer);
           sse_encode_u_32(units, serializer);
+          sse_encode_opt_String(recipient, serializer);
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
@@ -10919,6 +10927,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           lightwalletdUrl,
           ethRpcUrl,
           units,
+          recipient,
         ],
         apiImpl: this,
       ),
@@ -10937,6 +10946,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           "lightwalletdUrl",
           "ethRpcUrl",
           "units",
+          "recipient",
         ],
       );
 
@@ -16390,22 +16400,25 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   ApiForwardQuote dco_decode_api_forward_quote(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 13)
-      throw Exception('unexpected arr length: expect 13 but see ${arr.length}');
+    if (arr.length != 16)
+      throw Exception('unexpected arr length: expect 16 but see ${arr.length}');
     return ApiForwardQuote(
-      index: dco_decode_u_32(arr[0]),
-      expiresAt: dco_decode_i_64(arr[1]),
-      amount: dco_decode_String(arr[2]),
-      networkCost: dco_decode_opt_String(arr[3]),
-      relayerFee: dco_decode_String(arr[4]),
-      receives: dco_decode_String(arr[5]),
-      depositZat: dco_decode_u_64(arr[6]),
-      depositFeeZat: dco_decode_opt_box_autoadd_u_64(arr[7]),
-      maxTotalZat: dco_decode_opt_box_autoadd_u_64(arr[8]),
-      feeExpiresAt: dco_decode_opt_box_autoadd_i_64(arr[9]),
-      openFeeZat: dco_decode_opt_box_autoadd_u_64(arr[10]),
-      openFeeNetworkZat: dco_decode_opt_box_autoadd_u_64(arr[11]),
-      openFeePayBy: dco_decode_opt_box_autoadd_i_64(arr[12]),
+      recipient: dco_decode_opt_String(arr[0]),
+      publicPayoutAvailable: dco_decode_bool(arr[1]),
+      walletAddress: dco_decode_opt_String(arr[2]),
+      index: dco_decode_u_32(arr[3]),
+      expiresAt: dco_decode_i_64(arr[4]),
+      amount: dco_decode_String(arr[5]),
+      networkCost: dco_decode_opt_String(arr[6]),
+      relayerFee: dco_decode_String(arr[7]),
+      receives: dco_decode_String(arr[8]),
+      depositZat: dco_decode_u_64(arr[9]),
+      depositFeeZat: dco_decode_opt_box_autoadd_u_64(arr[10]),
+      maxTotalZat: dco_decode_opt_box_autoadd_u_64(arr[11]),
+      feeExpiresAt: dco_decode_opt_box_autoadd_i_64(arr[12]),
+      openFeeZat: dco_decode_opt_box_autoadd_u_64(arr[13]),
+      openFeeNetworkZat: dco_decode_opt_box_autoadd_u_64(arr[14]),
+      openFeePayBy: dco_decode_opt_box_autoadd_i_64(arr[15]),
     );
   }
 
@@ -16413,40 +16426,41 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   ApiForwardRecord dco_decode_api_forward_record(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 29)
-      throw Exception('unexpected arr length: expect 29 but see ${arr.length}');
+    if (arr.length != 30)
+      throw Exception('unexpected arr length: expect 30 but see ${arr.length}');
     return ApiForwardRecord(
-      index: dco_decode_u_32(arr[0]),
-      swapId: dco_decode_String(arr[1]),
-      phase: dco_decode_api_forward_phase(arr[2]),
-      acceptedAt: dco_decode_i_64(arr[3]),
-      quoteExpiresAt: dco_decode_i_64(arr[4]),
-      depositZat: dco_decode_u_64(arr[5]),
-      maxTotalZat: dco_decode_opt_box_autoadd_u_64(arr[6]),
-      depositNetworkZat: dco_decode_opt_box_autoadd_u_64(arr[7]),
-      amount: dco_decode_String(arr[8]),
-      receives: dco_decode_String(arr[9]),
-      relayerFee: dco_decode_String(arr[10]),
-      t0: dco_decode_opt_box_autoadd_i_64(arr[11]),
-      t1: dco_decode_opt_box_autoadd_i_64(arr[12]),
-      lateClaimAt: dco_decode_opt_box_autoadd_i_64(arr[13]),
-      depositTxid: dco_decode_opt_String(arr[14]),
-      depositConfirmations: dco_decode_opt_box_autoadd_u_32(arr[15]),
-      sweepTxid: dco_decode_opt_String(arr[16]),
-      payoutTx: dco_decode_opt_String(arr[17]),
-      claimHeld: dco_decode_bool(arr[18]),
-      claimDeclined: dco_decode_bool(arr[19]),
-      outcome: dco_decode_opt_box_autoadd_api_forward_outcome(arr[20]),
-      refundCause: dco_decode_opt_box_autoadd_api_refund_cause(arr[21]),
+      recipient: dco_decode_opt_String(arr[0]),
+      index: dco_decode_u_32(arr[1]),
+      swapId: dco_decode_String(arr[2]),
+      phase: dco_decode_api_forward_phase(arr[3]),
+      acceptedAt: dco_decode_i_64(arr[4]),
+      quoteExpiresAt: dco_decode_i_64(arr[5]),
+      depositZat: dco_decode_u_64(arr[6]),
+      maxTotalZat: dco_decode_opt_box_autoadd_u_64(arr[7]),
+      depositNetworkZat: dco_decode_opt_box_autoadd_u_64(arr[8]),
+      amount: dco_decode_String(arr[9]),
+      receives: dco_decode_String(arr[10]),
+      relayerFee: dco_decode_String(arr[11]),
+      t0: dco_decode_opt_box_autoadd_i_64(arr[12]),
+      t1: dco_decode_opt_box_autoadd_i_64(arr[13]),
+      lateClaimAt: dco_decode_opt_box_autoadd_i_64(arr[14]),
+      depositTxid: dco_decode_opt_String(arr[15]),
+      depositConfirmations: dco_decode_opt_box_autoadd_u_32(arr[16]),
+      sweepTxid: dco_decode_opt_String(arr[17]),
+      payoutTx: dco_decode_opt_String(arr[18]),
+      claimHeld: dco_decode_bool(arr[19]),
+      claimDeclined: dco_decode_bool(arr[20]),
+      outcome: dco_decode_opt_box_autoadd_api_forward_outcome(arr[21]),
+      refundCause: dco_decode_opt_box_autoadd_api_refund_cause(arr[22]),
       nothingSentCause: dco_decode_opt_box_autoadd_api_nothing_sent_cause(
-        arr[22],
+        arr[23],
       ),
-      endedAt: dco_decode_opt_box_autoadd_i_64(arr[23]),
-      openFeeZat: dco_decode_opt_box_autoadd_u_64(arr[24]),
-      openFeeNetworkZat: dco_decode_opt_box_autoadd_u_64(arr[25]),
-      openFeeTxid: dco_decode_opt_String(arr[26]),
-      openFeeMined: dco_decode_bool(arr[27]),
-      openFeePending: dco_decode_bool(arr[28]),
+      endedAt: dco_decode_opt_box_autoadd_i_64(arr[24]),
+      openFeeZat: dco_decode_opt_box_autoadd_u_64(arr[25]),
+      openFeeNetworkZat: dco_decode_opt_box_autoadd_u_64(arr[26]),
+      openFeeTxid: dco_decode_opt_String(arr[27]),
+      openFeeMined: dco_decode_bool(arr[28]),
+      openFeePending: dco_decode_bool(arr[29]),
     );
   }
 
@@ -21799,6 +21813,9 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   @protected
   ApiForwardQuote sse_decode_api_forward_quote(SseDeserializer deserializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_recipient = sse_decode_opt_String(deserializer);
+    var var_publicPayoutAvailable = sse_decode_bool(deserializer);
+    var var_walletAddress = sse_decode_opt_String(deserializer);
     var var_index = sse_decode_u_32(deserializer);
     var var_expiresAt = sse_decode_i_64(deserializer);
     var var_amount = sse_decode_String(deserializer);
@@ -21813,6 +21830,9 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var var_openFeeNetworkZat = sse_decode_opt_box_autoadd_u_64(deserializer);
     var var_openFeePayBy = sse_decode_opt_box_autoadd_i_64(deserializer);
     return ApiForwardQuote(
+      recipient: var_recipient,
+      publicPayoutAvailable: var_publicPayoutAvailable,
+      walletAddress: var_walletAddress,
       index: var_index,
       expiresAt: var_expiresAt,
       amount: var_amount,
@@ -21832,6 +21852,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   @protected
   ApiForwardRecord sse_decode_api_forward_record(SseDeserializer deserializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_recipient = sse_decode_opt_String(deserializer);
     var var_index = sse_decode_u_32(deserializer);
     var var_swapId = sse_decode_String(deserializer);
     var var_phase = sse_decode_api_forward_phase(deserializer);
@@ -21869,6 +21890,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var var_openFeeMined = sse_decode_bool(deserializer);
     var var_openFeePending = sse_decode_bool(deserializer);
     return ApiForwardRecord(
+      recipient: var_recipient,
       index: var_index,
       swapId: var_swapId,
       phase: var_phase,
@@ -28808,6 +28830,9 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     SseSerializer serializer,
   ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_opt_String(self.recipient, serializer);
+    sse_encode_bool(self.publicPayoutAvailable, serializer);
+    sse_encode_opt_String(self.walletAddress, serializer);
     sse_encode_u_32(self.index, serializer);
     sse_encode_i_64(self.expiresAt, serializer);
     sse_encode_String(self.amount, serializer);
@@ -28829,6 +28854,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     SseSerializer serializer,
   ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_opt_String(self.recipient, serializer);
     sse_encode_u_32(self.index, serializer);
     sse_encode_String(self.swapId, serializer);
     sse_encode_api_forward_phase(self.phase, serializer);

@@ -38,6 +38,20 @@ each one exists. The pinned config and defines are in
 checklist beside it (`docs/private-usd-ios-*.md`); its progress doc says what
 has run.
 
+A ZEC bridge defaults to the account's own shielded USD address. The sender
+can also enter a Railgun `0zk` address or an Ethereum `0x` address. A change
+of destination requires a new quote. For a shielded recipient the maker sees
+the note commitment. Only the recipient can open the note. Public USDC
+requires the pinned relayer to advertise readable `payoutTo` terms on this
+deployment. Other routes can use their own terms if that field changes.
+The wallet rejects known token and infrastructure contracts as public
+recipients before allocating a quote index. It also checks the current
+pins before funding or signing a payout for a saved bridge.
+Veylor signs the recipient and relayer fee and verifies the recipient in the
+confirmed `PaidTo` event. Public USDC incurs no Railgun shielding fee. Both
+routes keep the swap signing key and ZEC refund with the sender, and a retry
+uses the destination saved at acceptance.
+
 Code:
 
 - Rust: `rust/src/wallet/private_usd/`, `rust/src/api/private_usd.rs`,

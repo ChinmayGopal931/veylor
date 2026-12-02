@@ -8068,7 +8068,9 @@ class AppLocalizationsZh extends AppLocalizations {
   String get privateUsdActionWithdraw => '提取';
 
   @override
-  String get privateUsdActivityConverted => '已跨链到 0zkUSDC';
+  String privateUsdActivityConverted(String asset) {
+    return '已跨链到 $asset';
+  }
 
   @override
   String get privateUsdActivityConvertedToZec => '已跨链到 ZEC';
@@ -8109,7 +8111,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get privateUsdActivityRefundedDetail => 'ZEC 已退回';
 
   @override
-  String get privateUsdActivityRefundedZecDetail => '美元已退回';
+  String get privateUsdActivityRefundedZecDetail => '已退回你的隐私余额';
 
   @override
   String get privateUsdActivitySenderHidden => '发送方未公开';
@@ -8154,12 +8156,93 @@ class AppLocalizationsZh extends AppLocalizations {
   String get privateUsdBannerKeepOpen => '请保持 Veylor 打开直至完成';
 
   @override
-  String get privateUsdBannerRelayerClaims => '可以离开了：中继者会代你领取美元';
+  String privateUsdBannerRelayerClaims(String asset) {
+    return '可以关闭 Veylor。中继者会将 $asset 发到你的钱包。';
+  }
 
   @override
-  String privateUsdBannerRelayerDetail(String detail) {
-    return '$detail\n可以离开了：中继者会代你领取美元';
+  String privateUsdBannerRelayerDetail(String detail, String message) {
+    return '$detail\n$message';
   }
+
+  @override
+  String get privateUsdBridgeDestination => '收款地址';
+
+  @override
+  String privateUsdBridgeFeeLimit(String amount, String symbol) {
+    return '中继者手续费超过 $amount $symbol 的上限，尚未付款。请稍后重试。';
+  }
+
+  @override
+  String get privateUsdBridgeInvalidRecipient => '请检查收款地址及其网络。';
+
+  @override
+  String get privateUsdBridgePayingRecipient => '正在向收款人付款';
+
+  @override
+  String get privateUsdBridgePublic => '公开';
+
+  @override
+  String get privateUsdBridgePublicFailed =>
+      '这笔公开付款受限。代币转账可能已暂停，或此次付款涉及的某个地址受限。';
+
+  @override
+  String privateUsdBridgePublicInfo(String symbol) {
+    return '收款人将收到扣除中继费后的 $symbol。地址和金额均公开可见。';
+  }
+
+  @override
+  String get privateUsdBridgePublicPaid => '已向你选择的公开地址付款。';
+
+  @override
+  String get privateUsdBridgePublicUnavailable => '此网络暂不支持向公开地址付款。';
+
+  @override
+  String privateUsdBridgePublicUnavailableChoice(String symbol) {
+    return '暂时无法向公开地址支付 $symbol。请重试，或选择“隐私”向 Railgun 地址付款。';
+  }
+
+  @override
+  String get privateUsdBridgeRecipientQuote => '输入要跨链的 ZEC 数量。报价会显示收款人可收到的金额。';
+
+  @override
+  String get privateUsdBridgeRecipientReceived => '收款人实收';
+
+  @override
+  String privateUsdBridgeRelayerClaim(String asset) {
+    return '你的存款已确认。中继者会向收款人发送 $asset。现在可以关闭 Veylor。';
+  }
+
+  @override
+  String privateUsdBridgeRelayerReview(String asset) {
+    return '请保持 Veylor 打开，直到做市商确认你的存款。随后中继者会向收款人发送 $asset。';
+  }
+
+  @override
+  String get privateUsdBridgeScanSelectPublic => '要使用此以太坊地址，请选择“公开”。';
+
+  @override
+  String get privateUsdBridgeScanSelectShielded => '要使用此 Railgun 地址，请选择“隐私”。';
+
+  @override
+  String privateUsdBridgeSentAsset(String asset) {
+    return '已跨链并发送 $asset';
+  }
+
+  @override
+  String privateUsdBridgeShieldedInfo(String asset) {
+    return '收款人会收到扣除中继者与 Railgun 手续费后的 $asset。通过 Railgun 筛查后即可使用。';
+  }
+
+  @override
+  String get privateUsdBridgeShieldedPaid =>
+      '隐私 USD 已发送到你选择的 Railgun 地址。Railgun 筛查完成后，收款人即可使用。';
+
+  @override
+  String get privateUsdBridgeWallet => '我的钱包';
+
+  @override
+  String get privateUsdBridgeWalletAddress => '我的钱包地址';
 
   @override
   String get privateUsdBridgedTitle => '跨链完成';
@@ -8169,6 +8252,11 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get privateUsdBridgedYouReceived => '已收到金额';
+
+  @override
+  String privateUsdBridgingToAsset(String asset) {
+    return '正在跨链到 $asset';
+  }
 
   @override
   String get privateUsdCheckingPayments => '正在检查处理中的付款…';
@@ -8233,8 +8321,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get privateUsdConvertErrorEthereum => 'Veylor 目前无法连接 Ethereum，请稍后重试。';
 
   @override
-  String get privateUsdConvertErrorFeeCap =>
-      '目前中继者手续费超过 2 USDC 的上限，因此未发送任何内容。请稍后重试。';
+  String get privateUsdConvertErrorFeeCap => '中继者手续费超过 Veylor 的上限，尚未付款。请稍后重试。';
 
   @override
   String get privateUsdConvertErrorGeneric => '无法获取报价，请稍后重试。';
@@ -8286,7 +8373,9 @@ class AppLocalizationsZh extends AppLocalizations {
   }
 
   @override
-  String get privateUsdConvertInfoNoteEither => '要么美元进入你的隐私余额，要么你的 ZEC 退回给你。';
+  String privateUsdConvertInfoNoteEither(String asset) {
+    return '你的隐私余额会收到 $asset，或你的 ZEC 会退回。';
+  }
 
   @override
   String privateUsdConvertInfoNoteTime(String about) {
@@ -8299,10 +8388,14 @@ class AppLocalizationsZh extends AppLocalizations {
   }
 
   @override
-  String get privateUsdConvertInfoStepClaim => '存入确认后，Veylor 会将美元领取到你的隐私余额。';
+  String privateUsdConvertInfoStepClaim(String asset) {
+    return '存款确认后，Veylor 会将 $asset 领入你的隐私余额。';
+  }
 
   @override
-  String get privateUsdConvertInfoStepClaimRelayer => '存入确认后，中继者会将美元领取到你的隐私余额。';
+  String privateUsdConvertInfoStepClaimRelayer(String asset) {
+    return '存款确认后，中继者会将 $asset 转入你的隐私余额。';
+  }
 
   @override
   String get privateUsdConvertInfoStepDeposit => '你的 ZEC 会转入由你和做市商共同控制的存入地址。';
@@ -8323,8 +8416,8 @@ class AppLocalizationsZh extends AppLocalizations {
   String get privateUsdConvertMakerCost => '做市商网络费用';
 
   @override
-  String privateUsdConvertMakerSilent(String time) {
-    return '做市商尚未确认你的存入。如果到 $time 仍未确认，Veylor 会自行领取你的美元。在此之前请保持 Veylor 打开。';
+  String privateUsdConvertMakerSilent(String time, String asset) {
+    return '做市商尚未确认你的存款。如果到 $time 仍未确认，Veylor 会将 $asset 发到收款地址。在此之前请保持 Veylor 打开。';
   }
 
   @override
@@ -8375,7 +8468,7 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get privateUsdConvertProblemRelayerFee =>
-      '中继者手续费高于此跨链的支付金额，或超过 2 USDC 的上限，因此 Veylor 会等待手续费回落。';
+      '中继者手续费超过 Veylor 的上限，或会用完整笔款项。手续费降低后，Veylor 会重试。';
 
   @override
   String get privateUsdConvertProblemRelayerRefused =>
@@ -8407,12 +8500,14 @@ class AppLocalizationsZh extends AppLocalizations {
   }
 
   @override
-  String get privateUsdConvertProgressInfoClaim =>
-      'Veylor 将美元领取到你的隐私余额，Ethereum 手续费由中继者支付。';
+  String privateUsdConvertProgressInfoClaim(String asset) {
+    return 'Veylor 会将 $asset 领入你的隐私余额。Ethereum 手续费由中继者支付。';
+  }
 
   @override
-  String get privateUsdConvertProgressInfoClaimRelayer =>
-      '中继者将美元领取到你的隐私余额，并支付 Ethereum 手续费。';
+  String privateUsdConvertProgressInfoClaimRelayer(String asset) {
+    return '中继者会将 $asset 转入你的隐私余额，并支付 Ethereum 手续费。';
+  }
 
   @override
   String privateUsdConvertProgressInfoConfirm(int confirmations) {
@@ -8424,8 +8519,9 @@ class AppLocalizationsZh extends AppLocalizations {
       'Veylor 将你的 ZEC 发送到你与做市商共用的存入地址。';
 
   @override
-  String get privateUsdConvertProgressInfoOpen =>
-      '做市商在 Ethereum 上开启兑换，并将美元放入其中。';
+  String privateUsdConvertProgressInfoOpen(String asset) {
+    return '做市商会将 $asset 存入 Ethereum 上的兑换合约。';
+  }
 
   @override
   String get privateUsdConvertProgressInfoRefund =>
@@ -8473,16 +8569,18 @@ class AppLocalizationsZh extends AppLocalizations {
   String get privateUsdConvertRefunding => '兑换已取消。Veylor 正在将你的 ZEC 退回钱包。';
 
   @override
-  String get privateUsdConvertRelayerClaims =>
-      '现在可以离开 Veylor 了。做市商已确认你的存入，中继者会领取你的美元。';
+  String privateUsdConvertRelayerClaims(String asset) {
+    return '你的存款已确认。中继者会将 $asset 发到你的钱包。现在可以关闭 Veylor。';
+  }
 
   @override
   String get privateUsdConvertRelayerInfoKeepOpen =>
       'Veylor 在打开且解锁时发送你的 ZEC，并在做市商确认后将领取交给中继者。退款和发送只在 Veylor 打开且解锁时进行。';
 
   @override
-  String get privateUsdConvertRelayerReviewNote =>
-      '请保持 Veylor 打开，直到做市商确认你的存入，约需几分钟。之后中继者会领取你的美元，你就可以离开了。';
+  String privateUsdConvertRelayerReviewNote(String asset) {
+    return '请保持 Veylor 打开，直到做市商确认你的存款。随后中继者会将 $asset 发到你的钱包，你就可以关闭 Veylor。';
+  }
 
   @override
   String get privateUsdConvertResultFeeKept =>
@@ -8520,7 +8618,9 @@ class AppLocalizationsZh extends AppLocalizations {
   }
 
   @override
-  String get privateUsdConvertResultPaidTitle => '0zkUSDC 正在到账';
+  String privateUsdConvertResultPaidTitle(String asset) {
+    return '$asset 正在到账';
+  }
 
   @override
   String get privateUsdConvertResultQuoteExpired =>
@@ -8569,8 +8669,11 @@ class AppLocalizationsZh extends AppLocalizations {
       '报价在几分钟内有效。过期后请刷新：在你确认跨链之前，不会发送任何资金。';
 
   @override
-  String privateUsdConvertReviewInfoReceive(String railgunPercent) {
-    return '你收到的美元会扣除中继者手续费，以及 Railgun 将其转为隐私余额时收取的 $railgunPercent% 手续费。';
+  String privateUsdConvertReviewInfoReceive(
+    String railgunPercent,
+    String asset,
+  ) {
+    return '你收到的 $asset 已扣除中继者手续费和 $railgunPercent% 的 Railgun 隐私转入手续费。';
   }
 
   @override
@@ -8583,7 +8686,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get privateUsdConvertStepArrive => '正在转入隐私余额';
 
   @override
-  String get privateUsdConvertStepClaim => '正在领取美元';
+  String get privateUsdConvertStepClaim => '正在领取款项';
 
   @override
   String get privateUsdConvertStepConfirm => '正在等待确认';
@@ -8620,8 +8723,8 @@ class AppLocalizationsZh extends AppLocalizations {
       '兑换未能按时完成，因此将原路退回：做市商退款后，你的 ZEC 就会回来。';
 
   @override
-  String privateUsdConvertUnwindingUntil(String time) {
-    return '兑换未能按时完成，因此将原路退回：做市商退款后，你的 ZEC 就会回来。如果做市商到 $time 仍未退款，Veylor 将改为领取你的美元。';
+  String privateUsdConvertUnwindingUntil(String time, String asset) {
+    return '兑换已超时。做市商退款后，你的 ZEC 将退回。如果到 $time 仍未退款，Veylor 会将 $asset 发到收款地址。';
   }
 
   @override
@@ -8658,9 +8761,6 @@ class AppLocalizationsZh extends AppLocalizations {
   String privateUsdConvertZecSyncingProgress(int percent) {
     return '钱包仍在同步（$percent%）。同步完成后，其余 ZEC 即可使用。';
   }
-
-  @override
-  String get privateUsdConvertingToUsd => '正在跨链到 0zkUSDC';
 
   @override
   String get privateUsdConvertingToZec => '正在跨链到 ZEC';
@@ -8849,13 +8949,13 @@ class AppLocalizationsZh extends AppLocalizations {
   String get privateUsdDiagnosticsEmpty => '暂无失败代码记录';
 
   @override
-  String get privateUsdEmptyBody => '将 ZEC 跨链为他人看不到的美元：你的余额和付款对象都不会暴露。';
+  String get privateUsdEmptyBody => '将 ZEC 跨链为隐私 USD。你的余额和收款人信息都会保密。';
 
   @override
-  String get privateUsdEmptyBodyReceive => '接收他人看不到的美元：你的余额和付款对象都不会暴露。';
+  String get privateUsdEmptyBodyReceive => '接收隐私 USD。你的余额和收款人信息都会保密。';
 
   @override
-  String get privateUsdEmptyTitle => '还没有隐私美元';
+  String get privateUsdEmptyTitle => '暂无隐私余额';
 
   @override
   String get privateUsdFirstLoad =>
@@ -9200,7 +9300,7 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get privateUsdReverseProblemRelayer =>
-      'Veylor 无法连接负责转移你美元的中继者。Veylor 打开期间会持续重试。';
+      'Veylor 无法连接此次跨链的中继者。应用打开期间会持续重试。';
 
   @override
   String privateUsdReverseProgressAmounts(String usd, String zec) {
@@ -9536,8 +9636,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get privateUsdSendInfoStepAddress => '输入金额和收款方的 Railgun 地址（以 0zk 开头）。';
 
   @override
-  String get privateUsdSendInfoStepPrivate =>
-      '美元在 Railgun 内部转移：其他人看不到金额，也不知道谁发送、谁接收。';
+  String get privateUsdSendInfoStepPrivate => 'Railgun 会对金额、付款人和收款人保密。';
 
   @override
   String get privateUsdSendInfoStepProof => '你的手机会生成零知识证明，需要几秒钟。';
@@ -9674,7 +9773,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get privateUsdTitle => '隐私 USD';
 
   @override
-  String get privateUsdTokenTestUsd => '测试美元';
+  String get privateUsdTokenTestUsd => 'tUSD';
 
   @override
   String privateUsdUpdated(String time) {
@@ -9709,16 +9808,15 @@ class AppLocalizationsZh extends AppLocalizations {
   String get privateUsdWithdrawInfoStepAddress => '输入金额和 Ethereum 地址（以 0x 开头）。';
 
   @override
-  String get privateUsdWithdrawInfoStepProof =>
-      '你的手机会生成证明，然后美元会离开 Railgun，转到该地址。';
+  String get privateUsdWithdrawInfoStepProof => '你的手机会生成证明，以便 Railgun 向该地址付款。';
 
   @override
   String get privateUsdWithdrawInfoStepProofDesktop =>
-      '你的 Mac 会生成证明，然后美元会离开 Railgun，转到该地址。';
+      '你的Mac会生成证明，以便 Railgun 向该地址付款。';
 
   @override
   String get privateUsdWithdrawInfoStepProofLinux =>
-      '你的电脑会生成证明，然后美元会离开 Railgun，转到该地址。';
+      '你的电脑会生成证明，以便 Railgun 向该地址付款。';
 
   @override
   String get privateUsdWithdrawInfoTitle => '提取后将公开';

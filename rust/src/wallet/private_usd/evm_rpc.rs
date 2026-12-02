@@ -70,6 +70,7 @@ pub(crate) const VAULT_OF: &str = "vaultOf(bytes32)";
 pub(crate) const RESCUE_NONCES: &str = "rescueNonces(bytes32)";
 pub(crate) const TOKEN_BLOCKLIST: &str = "tokenBlocklist(address)";
 pub(crate) const BALANCE_OF: &str = "balanceOf(address)";
+const PAID_TO_EVENT: &str = "PaidTo(bytes32,address,address,uint256)";
 pub(crate) const PAID_OUT_EVENT: &str = "PaidOut(bytes32,address,uint256)";
 pub(crate) const REFUNDED_EVENT: &str = "Refunded(bytes32,uint256)";
 /// `Opened(id, maker, user, token, amount, makerKey, userKey, t0, t1,
@@ -231,7 +232,13 @@ pub(crate) trait ChainReader {
     /// so closed.
     async fn railgun_accepts(&self) -> Result<bool>;
     /// The confirmed payout of `id`, looking back to `since` (unix seconds).
-    async fn confirmed_payout(&self, id: &[u8; 32], since: u64) -> Result<Option<PaidOut>>;
+    async fn confirmed_payout(
+        &self,
+        id: &[u8; 32],
+        since: u64,
+        recipient: Option<[u8; 20]>,
+    ) -> Result<Option<PaidOut>>;
+    async fn public_payout_allowed(&self, id: &[u8; 32], to: &[u8; 20]) -> Result<bool>;
     /// When the confirmed refund of `id` mined (its block's time), looking
     /// back to `since`.
     async fn confirmed_refund_time(&self, id: &[u8; 32], since: u64) -> Result<Option<u64>>;
@@ -364,6 +371,7 @@ struct LogEntry {
 
 /// A confirmed log of the swap contract: its block, transaction and data.
 struct SwapEvent {
+    topics: Vec<String>,
     block: u64,
     transaction: [u8; 32],
     data: Vec<u8>,
@@ -718,6 +726,7 @@ impl<'a, T: HttpTransport> EvmRpc<'a, T> {
                     })?
                     .0;
                 return Ok(Some(SwapEvent {
+                    topics: log.topics,
                     block,
                     transaction,
                     data: hex_bytes(&Value::String(log.data))?,
@@ -982,14 +991,68 @@ impl<T: HttpTransport> ChainReader for EvmRpc<'_, T> {
         }
     }
 
-    async fn confirmed_payout(&self, id: &[u8; 32], since: u64) -> Result<Option<PaidOut>> {
-        let Some(event) = self.confirmed_event(PAID_OUT_EVENT, 2, id, since).await? else {
+    async fn public_payout_allowed(&self, id: &[u8; 32], to: &[u8; 20]) -> Result<bool> {
+        self.require_chain().await?;
+        let contract = self.windows_contract().await?;
+        let call = |to, signature, args: &[[u8; 32]]| Call {
+            to,
+            data: call_data(signature, args),
+        };
+        let mut calls = vec![
+            call(contract, VAULT_OF, &[*id]),
+            call(contract, "VAULT_LOGIC()", &[]),
+        ];
+        // Circle USDC can pause transfers or refuse any party. Testnet's swap token has neither switch.
+        if self.pins.network == super::PrivateUsdNetwork::Mainnet {
+            calls.push(call(self.pins.token, "paused()", &[]));
+            for party in [to, &contract, &self.pins.relayer] {
+                calls.push(call(
+                    self.pins.token,
+                    "isBlacklisted(address)",
+                    &[address_word(party)],
+                ));
+            }
+        }
+        let answers = self.aggregate(&MULTICALL3, &calls).await?;
+        for answer in &answers[..2] {
+            if address_of_word(&exact_word(answer)?)? == *to {
+                return Ok(false);
+            }
+        }
+        for answer in &answers[2..] {
+            if bool_word(&exact_word(answer)?)? {
+                return Ok(false);
+            }
+        }
+        Ok(true)
+    }
+
+    async fn confirmed_payout(
+        &self,
+        id: &[u8; 32],
+        since: u64,
+        recipient: Option<[u8; 20]>,
+    ) -> Result<Option<PaidOut>> {
+        let (signature, topics) = if recipient.is_some() {
+            (PAID_TO_EVENT, 3)
+        } else {
+            (PAID_OUT_EVENT, 2)
+        };
+        let Some(event) = self.confirmed_event(signature, topics, id, since).await? else {
             return Ok(None);
         };
+        if let Some(to) = recipient {
+            if !event.topics[2].eq_ignore_ascii_case(&hex0x(&address_word(&to))) {
+                return fail(
+                    ErrorCode::Mismatch,
+                    "the payout event names another recipient",
+                );
+            }
+        }
         let fields = words(&event.data, 2)?;
         Ok(Some(PaidOut {
             transaction: event.transaction,
-            relayer: fields[0][12..].try_into().expect("20 bytes"),
+            relayer: address_of_word(&fields[0])?,
             fee: u128_word(&fields[1])?,
         }))
     }
@@ -1567,6 +1630,64 @@ mod tests {
                 .unwrap(),
             None
         );
+    }
+
+    #[tokio::test]
+    async fn paid_to_requires_the_indexed_recipient_and_the_public_event() {
+        let pins = deployment::deployment(PrivateUsdNetwork::Testnet);
+        let contract = pins.swap_contract().unwrap();
+        let id = [3; 32];
+        let to = [4; 20];
+        let head = 400;
+        let data = [address_word(&pins.relayer), abi::uint_word(12_000)].concat();
+        let transport = ScriptedTransport::new(move |request: &RoutedRequest| {
+            let (method, params) = method(request);
+            Ok::<RoutedResponse, RoutedError>(match method.as_str() {
+                "eth_chainId" => rpc_result(json!(block_tag(pins.chain_id))),
+                "eth_getBlockByNumber" => rpc_result(block(head, 7)),
+                "eth_call" => windows_answer(
+                    &params,
+                    Some(contract.min_window),
+                    Some(contract.late_window),
+                    None,
+                )
+                .unwrap(),
+                "eth_getLogs" => {
+                    let topic = hex0x(&keccak(&[PAID_TO_EVENT.as_bytes()]));
+                    let logs = if params[0]["topics"][0] == topic {
+                        json!([{"address": hex0x(&contract.address), "topics": [topic, hex0x(&id), hex0x(&address_word(&to))],
+                            "blockNumber": params[0]["toBlock"], "transactionHash": hex0x(&[8;32]), "data": hex0x(&data), "removed":false}])
+                    } else {
+                        json!([])
+                    };
+                    rpc_result(logs)
+                }
+                other => panic!("unexpected method {other}"),
+            })
+        });
+        let rpc = EvmRpc::new(&transport, pins, "").unwrap();
+        let since = 0x6ab0f200;
+        let paid = rpc
+            .confirmed_payout(&id, since, Some(to))
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(
+            (paid.relayer, paid.fee, paid.transaction),
+            (pins.relayer, 12_000, [8; 32])
+        );
+        assert_eq!(
+            rpc.confirmed_payout(&id, since, Some([9; 20]))
+                .await
+                .unwrap_err()
+                .code,
+            ErrorCode::Mismatch
+        );
+        assert!(rpc
+            .confirmed_payout(&id, since, None)
+            .await
+            .unwrap()
+            .is_none());
     }
 
     #[test]

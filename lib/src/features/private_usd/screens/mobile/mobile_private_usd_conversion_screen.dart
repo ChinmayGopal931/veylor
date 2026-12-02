@@ -13,6 +13,7 @@ import '../../../../providers/sync_provider.dart';
 import '../../../../rust/api/private_usd.dart' show ApiForwardOutcome;
 import '../../models/private_usd_record_key.dart';
 import '../../models/private_usd_status_presentation.dart';
+import '../../private_usd_copy.dart';
 import '../../providers/private_usd_available_provider.dart';
 import '../../providers/private_usd_balance_provider.dart';
 import '../../providers/private_usd_conversion_provider.dart';
@@ -67,7 +68,9 @@ class _MobilePrivateUsdConversionScreenState
     // A conversion runs only on a deployment, whose numbers it shows.
     final deployment = ref.watch(privateUsdCurrentDeploymentProvider);
     final screening = Duration(seconds: deployment?.screeningSeconds ?? 0);
-    final paid = status?.record.outcome == ApiForwardOutcome.paid;
+    final recipient = status?.record.recipient;
+    final paid =
+        recipient == null && status?.record.outcome == ApiForwardOutcome.paid;
     final balance = paid ? ref.watch(privateUsdBalanceProvider(account)) : null;
     if (paid) {
       // A payout arrives in the private balance: keep it fresh meanwhile. It
@@ -86,6 +89,7 @@ class _MobilePrivateUsdConversionScreenState
             context.l10n,
             status: status,
             now: state.now,
+            tokenSymbol: PrivateUsdCopy.bridgeTokenSymbol(deployment),
             zcashConfirmations: deployment.zcashConfirmations,
             screening: screening,
             balance: balance,
@@ -127,6 +131,16 @@ class _MobilePrivateUsdConversionScreenState
                 context,
                 zcashConfirmations: deployment.zcashConfirmations,
                 screening: screening,
+                tokenSymbol: PrivateUsdCopy.bridgeTokenSymbol(deployment),
+                destinationInfo: recipient == null
+                    ? null
+                    : PrivateUsdCopy.bridgeDestinationInfo(
+                        context.l10n,
+                        public: recipient.startsWith('0x'),
+                        tokenSymbol: PrivateUsdCopy.bridgeTokenSymbol(
+                          deployment,
+                        ),
+                      ),
                 relayerClaims: status?.claimHandedOver ?? false,
               ),
         onRetry: notifier.retryNow,

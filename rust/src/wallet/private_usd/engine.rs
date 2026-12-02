@@ -106,6 +106,8 @@ pub(crate) fn delete_account(
 /// A forward quote for one swap index, not accepted yet.
 #[derive(Clone, Debug)]
 pub(crate) struct Offer {
+    pub destination: super::destination::ForwardDestination,
+    pub public_payout_available: bool,
     pub network: PrivateUsdNetwork,
     pub quote: SwapQuote,
     /// The relayer's fee when quoted, which the payout pays until
@@ -492,10 +494,21 @@ pub(crate) const RETRY_DELAY: Duration = Duration::from_secs(15);
 pub(crate) fn problem(code: ErrorCode) -> ErrorCode {
     use ErrorCode::*;
     match code {
-        RelayerUnreachable | RelayerRefused | RelayerFee | EthereumUnreachable | RailgunClosed
-        | ZcashWallet | DepositUnpayable | ZcashRejected | Mismatch | RouteBlocked | ClockOff => {
-            code
-        }
+        RelayerUnreachable
+        | RelayerRefused
+        | RelayerFee
+        | EthereumUnreachable
+        | RailgunClosed
+        | ZcashWallet
+        | DepositUnpayable
+        | ZcashRejected
+        | Mismatch
+        | RouteBlocked
+        | ClockOff
+        | PublicPayoutUnavailable
+        | PublicPayoutBlocked
+        | InvalidDestination => code,
+        PayoutBelowFee => RelayerFee,
         ChainLagging | ChainUnreadable => EthereumUnreachable,
         // A service serving another deployment reads as the relayer being
         // unreachable.

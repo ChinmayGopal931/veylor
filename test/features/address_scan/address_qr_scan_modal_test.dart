@@ -1,6 +1,5 @@
 import 'dart:async';
 
-import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:zcash_wallet/l10n/app_localizations.dart';
@@ -15,45 +14,10 @@ import 'package:zcash_wallet/src/services/qr_scanner.dart';
 
 import '../../support/app_test_fonts.dart';
 import '../../support/localized_test_scope.dart';
+import '../../support/address_scan_camera.dart';
 import '../../support/test_l10n.dart';
 
 const _evm = '0x157D19957d4047Fb8601783805a54EF6ae80eaD7';
-
-void _mockCamera() {
-  final messenger =
-      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
-  const camera = {
-    'id': 'desktop-camera',
-    'name': 'Desktop camera',
-    'facing': 2,
-    'isDefault': true,
-  };
-  const method = MethodChannel('dev.steenbakker.mobile_scanner/scanner/method');
-  messenger.setMockMethodCallHandler(
-    method,
-    (call) async => switch (call.method) {
-      'state' => 1,
-      'request' => true,
-      'getAvailableCameras' => [camera],
-      'start' => {
-        'textureId': 1,
-        'camera': camera,
-        'cameraDirection': 2,
-        'numberOfCameras': 1,
-        'size': {'width': 640.0, 'height': 480.0},
-      },
-      _ => null,
-    },
-  );
-  addTearDown(() => messenger.setMockMethodCallHandler(method, null));
-  for (final suffix in ['event', 'deviceOrientation']) {
-    final channel = MethodChannel(
-      'dev.steenbakker.mobile_scanner/scanner/$suffix',
-    );
-    messenger.setMockMethodCallHandler(channel, (_) async => null);
-    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
-  }
-}
 
 Future<void> _pump(
   WidgetTester tester, {
@@ -62,7 +26,7 @@ Future<void> _pump(
   VoidCallback? onCancel,
   Locale locale = const Locale('en'),
 }) async {
-  _mockCamera();
+  mockAddressScanCamera();
   await tester.pumpWidget(
     LocalizedTestScope(
       locale: locale,

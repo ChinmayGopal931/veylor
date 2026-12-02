@@ -111,6 +111,36 @@ void main() {
     ]);
   });
 
+  test('external bridge details name the payee and copy the full address', () {
+    for (final recipient in [
+      previewPrivateUsdRecipient,
+      previewPrivateUsdEthereumAddress,
+    ]) {
+      final record = previewPrivateUsdRecord(
+        recipient: recipient,
+        phase: ApiForwardPhase.paid,
+        outcome: ApiForwardOutcome.paid,
+      );
+      final values = privateUsdForwardDetails(
+        testL10n,
+        record,
+      ).whereType<PrivateUsdDetailValue>();
+      final dest = values.singleWhere(
+        (line) => line.label == testL10n.privateUsdBridgeDestination,
+      );
+      expect(dest.value, truncatedAddress(recipient));
+      expect(dest.copyText, recipient);
+      expect(
+        values.map((line) => line.label),
+        contains(testL10n.privateUsdBridgeRecipientReceived),
+      );
+      expect(
+        values.map((line) => line.label),
+        isNot(contains(testL10n.privateUsdBridgedYouReceived)),
+      );
+    }
+  });
+
   test('a refunded bridge says why first, and names its ZEC refund', () {
     final record = previewPrivateUsdRecord(
       phase: ApiForwardPhase.refunded,

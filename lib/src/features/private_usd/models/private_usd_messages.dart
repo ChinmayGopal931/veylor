@@ -67,7 +67,8 @@ String? privateUsdErrorMessage(
     l10n.privateUsdConvertErrorDeployment,
   ApiPrivateUsdErrorCode.relayerRefused =>
     l10n.privateUsdConvertErrorRelayerRefused,
-  // At quote, Rust refuses a fee above the cap.
+  ApiPrivateUsdErrorCode.payoutBelowFee => l10n.privateUsdConvertErrorBelowFee,
+  // Rust checks the fee cap again before funding a public payout.
   ApiPrivateUsdErrorCode.relayerFee => l10n.privateUsdConvertErrorFeeCap,
   ApiPrivateUsdErrorCode.ethereumUnreachable ||
   ApiPrivateUsdErrorCode.chainLagging => l10n.privateUsdConvertErrorEthereum,
@@ -75,6 +76,12 @@ String? privateUsdErrorMessage(
   ApiPrivateUsdErrorCode.zcashWallet => l10n.privateUsdConvertErrorWallet,
   ApiPrivateUsdErrorCode.depositUnpayable =>
     l10n.privateUsdConvertErrorUnpayable,
+  ApiPrivateUsdErrorCode.invalidDestination =>
+    l10n.privateUsdBridgeInvalidRecipient,
+  ApiPrivateUsdErrorCode.publicPayoutBlocked =>
+    l10n.privateUsdBridgePublicFailed,
+  ApiPrivateUsdErrorCode.publicPayoutUnavailable =>
+    l10n.privateUsdBridgePublicUnavailable,
   ApiPrivateUsdErrorCode.quoteExpired => l10n.privateUsdConvertQuoteRanOut,
   ApiPrivateUsdErrorCode.makerUnavailable => l10n.privateUsdConvertErrorMaker,
   ApiPrivateUsdErrorCode.makerBusy => l10n.privateUsdConvertErrorMakerBusy,
@@ -128,6 +135,12 @@ String privateUsdProblemMessage(
   ApiPrivateUsdErrorCode.ethereumUnreachable ||
   ApiPrivateUsdErrorCode.chainLagging => l10n.privateUsdConvertProblemEthereum,
   ApiPrivateUsdErrorCode.clockOff => privateUsdClockProblemMessage(l10n),
+  ApiPrivateUsdErrorCode.publicPayoutUnavailable =>
+    l10n.privateUsdBridgePublicUnavailable,
+  ApiPrivateUsdErrorCode.publicPayoutBlocked =>
+    l10n.privateUsdBridgePublicFailed,
+  ApiPrivateUsdErrorCode.invalidDestination =>
+    l10n.privateUsdBridgeInvalidRecipient,
   ApiPrivateUsdErrorCode.railgunClosed => l10n.privateUsdConvertProblemRailgun,
   ApiPrivateUsdErrorCode.zcashWallet => l10n.privateUsdConvertProblemWallet,
   ApiPrivateUsdErrorCode.depositUnpayable =>
@@ -229,6 +242,7 @@ String privateUsdReverseStepMessage(
   ApiPrivateUsdErrorCode.chainLagging => l10n.privateUsdConvertErrorEthereum,
   ApiPrivateUsdErrorCode.clockOff => privateUsdClockErrorMessage(l10n),
   ApiPrivateUsdErrorCode.relayerFee => l10n.privateUsdConvertErrorFeeCap,
+  ApiPrivateUsdErrorCode.payoutBelowFee => l10n.privateUsdConvertErrorBelowFee,
   ApiPrivateUsdErrorCode.routeBlocked => l10n.privateUsdConvertProblemRoute,
   ApiPrivateUsdErrorCode.storeUnreadable => l10n.privateUsdConvertErrorStore,
   _ => l10n.privateUsdReverseError,

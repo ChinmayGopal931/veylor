@@ -12,9 +12,11 @@ import '../../../providers/network_upgrade_window_provider.dart';
 import '../../../providers/sync_provider.dart';
 import '../../../rust/api/private_usd.dart' as rust;
 import '../../migration/providers/ironwood_migration_announcement_provider.dart';
+import '../../swap/models/swap_token_amount_formatting.dart';
 import '../models/private_usd_balances.dart';
 import '../models/private_usd_desktop_wording.dart';
 import '../models/private_usd_messages.dart';
+import '../models/private_usd_send.dart';
 import '../models/private_usd_record_key.dart';
 import '../private_usd_copy.dart';
 import '../services/private_usd_diagnostics.dart';
@@ -121,6 +123,8 @@ final privateUsdConvertClockProvider = Provider<DateTime Function()>(
 
 enum PrivateUsdConvertStep { amount, review, confirming }
 
+enum PrivateUsdPayoutMode { wallet, shielded, public }
+
 /// What both convert flows' states hold: the amount, the quote's lifetime,
 /// which step is up, and the rules that follow from them, so the amount and
 /// review screens share them.
@@ -183,6 +187,11 @@ abstract class PrivateUsdConvertFlowState<
   bool get canReview => step == PrivateUsdConvertStep.amount && canGoOn;
   bool get canConfirm => step == PrivateUsdConvertStep.review && canGoOn;
   bool get isConfirming => step == PrivateUsdConvertStep.confirming;
+  bool get canRefreshQuote =>
+      step == PrivateUsdConvertStep.review && !quoting && needsReviewQuote;
+
+  @protected
+  bool get needsReviewQuote => isExpired;
 
   /// The line on the review: why "Convert" did not start, a refresh asked
   /// for there that did not come, or a quote that ran out.
@@ -422,11 +431,31 @@ class PrivateUsdConvertState
     super.step,
     super.quoteSpent,
     this.holdings = const PrivateUsdZecHoldings(),
+    this.payoutMode = PrivateUsdPayoutMode.wallet,
+    this.addressText = '',
+    this.recipient,
+    this.publicPayoutAvailable,
     super.underWay,
   });
 
   final PrivateUsdZecQuote? quote;
   final PrivateUsdZecHoldings holdings;
+  final PrivateUsdPayoutMode payoutMode;
+  final String addressText;
+  final String? recipient;
+  final bool? publicPayoutAvailable;
+
+  bool get toWallet => payoutMode == PrivateUsdPayoutMode.wallet;
+  bool get toPublic => payoutMode == PrivateUsdPayoutMode.public;
+  bool get destinationReady => switch (payoutMode) {
+    PrivateUsdPayoutMode.wallet => recipient == null,
+    PrivateUsdPayoutMode.shielded => recipient?.startsWith('0zk') == true,
+    PrivateUsdPayoutMode.public => recipient?.startsWith('0x') == true,
+  };
+  bool get quoteMatchesDestination =>
+      destinationReady &&
+      (!toPublic || publicPayoutAvailable == true) &&
+      quote?.quote.recipient?.toLowerCase() == recipient?.toLowerCase();
 
   static final _maxZatoshi = BigInt.from(2100000000000000);
 
@@ -459,6 +488,13 @@ class PrivateUsdConvertState
   DateTime? get offeredUntil =>
       quote == null ? null : privateUsdZecQuoteOfferedUntil(quote!);
 
+  @override
+  bool get needsReviewQuote =>
+      destinationReady &&
+      totalZat != null &&
+      !isShort &&
+      (quote == null || isExpired);
+
   /// The quote leaves something after the relayer's fee.
   bool get paysOut => quote != null && quote!.receives > BigInt.zero;
 
@@ -473,6 +509,7 @@ class PrivateUsdConvertState
     final quote = this.quote;
     final spendable = holdings.spendable;
     return quote != null &&
+        quoteMatchesDestination &&
         !quoting &&
         paysOut &&
         !isExpired &&
@@ -499,6 +536,9 @@ class PrivateUsdConvertState
 
   /// The line under the amount, or on the review.
   String? message(AppLocalizations l10n) {
+    if (!destinationReady && addressText.isNotEmpty) {
+      return l10n.privateUsdBridgeInvalidRecipient;
+    }
     if (step != PrivateUsdConvertStep.amount) return reviewMessage(l10n);
     if (isShort) {
       return l10n.privateUsdConvertInsufficient(
@@ -528,6 +568,11 @@ class PrivateUsdConvertState
     PrivateUsdConvertStep? step,
     bool? quoteSpent,
     PrivateUsdZecHoldings? holdings,
+    PrivateUsdPayoutMode? payoutMode,
+    String? addressText,
+    String? recipient,
+    bool clearRecipient = false,
+    bool? publicPayoutAvailable,
     PrivateUsdRoutePath? underWay,
   }) => PrivateUsdConvertState(
     now: now ?? this.now,
@@ -539,6 +584,10 @@ class PrivateUsdConvertState
     step: step ?? this.step,
     quoteSpent: quoteSpent ?? (clearQuote ? false : this.quoteSpent),
     holdings: holdings ?? this.holdings,
+    payoutMode: payoutMode ?? this.payoutMode,
+    addressText: addressText ?? this.addressText,
+    recipient: clearRecipient ? null : (recipient ?? this.recipient),
+    publicPayoutAvailable: publicPayoutAvailable ?? this.publicPayoutAvailable,
     underWay: underWay ?? this.underWay,
   );
 }
@@ -567,6 +616,8 @@ class PrivateUsdConvertNotifier
   // An expired fee quote was replaced on the amount step: the next waits for
   // the user, since each spends a swap index and shows a payout address.
   bool _feeQuoteReplaced = false;
+  // A destination edit can restart Use it all before its quote fills the field.
+  bool _maxPending = false;
 
   @override
   PrivateUsdConvertState build() {
@@ -574,15 +625,8 @@ class PrivateUsdConvertNotifier
     _asksFee = false;
     _afterSync = null;
     _feeQuoteReplaced = false;
-    final deployment = ref.read(privateUsdCurrentDeploymentProvider);
-    _search = PrivateUsdZecQuoteSearch(
-      (units) =>
-          ref.read(privateUsdEngineProvider).quote(this.account!, units: units),
-      minUnits: deployment?.minSwapUnits ?? 0,
-      maxUnits: deployment?.maxSwapUnits ?? 0,
-      nowSeconds: () => clock().millisecondsSinceEpoch ~/ 1000,
-      leastFeeZat: () => ref.read(privateUsdLeastFeeZatProvider),
-    );
+    _maxPending = false;
+    _search = _createSearch();
     final account = this.account;
     var holdings = const PrivateUsdZecHoldings();
     if (account != null) {
@@ -597,6 +641,80 @@ class PrivateUsdConvertNotifier
       });
     }
     return PrivateUsdConvertState(now: clock(), holdings: holdings);
+  }
+
+  PrivateUsdZecQuoteSearch _createSearch() {
+    final deployment = ref.read(privateUsdCurrentDeploymentProvider);
+    final owner = account;
+    return PrivateUsdZecQuoteSearch(
+      (units, recipient) {
+        if (!ref.mounted ||
+            state.recipient != recipient ||
+            !state.destinationReady) {
+          throw const rust.ApiPrivateUsdError(
+            code: rust.ApiPrivateUsdErrorCode.cancelled,
+            message: 'destination changed',
+          );
+        }
+        return ref
+            .read(privateUsdEngineProvider)
+            .quote(owner!, units: units, recipient: recipient);
+      },
+      minUnits: deployment?.minSwapUnits ?? 0,
+      maxUnits: deployment?.maxSwapUnits ?? 0,
+      nowSeconds: () => clock().millisecondsSinceEpoch ~/ 1000,
+      leastFeeZat: () => ref.read(privateUsdLeastFeeZatProvider),
+    );
+  }
+
+  /// A quoted index belongs to one destination. Edits also invalidate an
+  /// outstanding price search, including one that completes after a paste.
+  void setDestination(PrivateUsdPayoutMode mode, String text) {
+    if (state.isConfirming) return;
+    final input = mode == PrivateUsdPayoutMode.wallet ? '' : text.trim();
+    final to = input.isEmpty
+        ? null
+        : privateUsdSendDestination(
+            mode == PrivateUsdPayoutMode.public
+                ? PrivateUsdSendMode.withdraw
+                : PrivateUsdSendMode.private,
+            input,
+          )?.text;
+    final sameAddress = to == null
+        ? state.recipient == null && input == state.addressText.trim()
+        : to.toLowerCase() == state.recipient?.toLowerCase();
+    final retryPublic =
+        state.toPublic &&
+        state.publicPayoutAvailable == false &&
+        !state.quoting;
+    if (mode == state.payoutMode && sameAddress && !retryPublic) return;
+    final requested = state.quote?.requestedUnits;
+    cancelQuote();
+    _afterSync = null;
+    _feeQuoteReplaced = false;
+    state = state.copyWith(
+      payoutMode: mode,
+      addressText: input,
+      recipient: to,
+      clearRecipient: to == null,
+      clearQuote: true,
+      quoting: false,
+      clearQuoteError: true,
+      clearStartError: true,
+    );
+    void ask() {
+      final total = state.totalZat;
+      if (total == null || state.isShort || !state.destinationReady) return;
+      _requestQuote(
+        total,
+        requestedUnits: requested,
+        most: _maxPending,
+        forReview: state.step == PrivateUsdConvertStep.review,
+        debounce: PrivateUsdConvertTiming.typingDebounce,
+      );
+    }
+
+    if (state.destinationReady && _mayQuote(ask)) ask();
   }
 
   /// Whether a quote may be asked for now: not while the wallet catches up
@@ -615,6 +733,7 @@ class PrivateUsdConvertNotifier
   /// The amount field changed: an amount to quote, after typing stops.
   void onAmountChanged(String text) {
     if (state.step != PrivateUsdConvertStep.amount) return;
+    _maxPending = false;
     cancelQuote();
     state = state.copyWith(
       amountText: text,
@@ -625,12 +744,9 @@ class PrivateUsdConvertNotifier
     _afterSync = null;
     _feeQuoteReplaced = false;
     final total = state.totalZat;
-    if (total == null || state.isShort) return;
+    if (total == null || state.isShort || !state.destinationReady) return;
     if (!_mayQuote(() => onAmountChanged(state.amountText))) return;
-    _requestQuote(
-      () => _search.quote(total),
-      debounce: PrivateUsdConvertTiming.typingDebounce,
-    );
+    _requestQuote(total, debounce: PrivateUsdConvertTiming.typingDebounce);
   }
 
   /// "Use it all": the whole balance shows at once; its quote then brings
@@ -638,6 +754,7 @@ class PrivateUsdConvertNotifier
   void onMax() {
     if (!state.canMax) return;
     final spendable = state.holdings.spendable!;
+    _maxPending = true;
     cancelQuote();
     _afterSync = null;
     _feeQuoteReplaced = false;
@@ -646,31 +763,20 @@ class PrivateUsdConvertNotifier
       clearQuote: true,
       clearQuoteError: true,
     );
-    if (!_mayQuote(onMax)) return;
-    _requestQuote(
-      () => _search.quote(spendable, most: true),
-      fillsAmount: true,
-    );
+    if (!state.destinationReady || !_mayQuote(onMax)) return;
+    _requestQuote(spendable, most: true);
   }
 
-  /// "Refresh quote" on the review, once the quote ran out: the same size
-  /// first. The review takes the new quote (it was asked for there).
+  /// Retry a missing or expired review quote, asking for the same size first.
   void refreshQuote() {
-    if (state.step != PrivateUsdConvertStep.review ||
-        !state.isExpired ||
-        state.quoting) {
-      return;
-    }
+    if (!state.canRefreshQuote) return;
     final total = state.totalZat;
     if (total == null) return;
     final requested = state.quote?.requestedUnits;
     _feeQuoteReplaced = false;
     state = state.copyWith(clearStartError: true);
     if (!_mayQuote(refreshQuote)) return;
-    _requestQuote(
-      () => _search.quote(total, requestedUnits: requested),
-      forReview: true,
-    );
+    _requestQuote(total, requestedUnits: requested, forReview: true);
   }
 
   /// Accepts the reviewed quote. Returns the conversion to show (accepted,
@@ -700,11 +806,13 @@ class PrivateUsdConvertNotifier
     );
     try {
       final relayerClaims = await privateUsdRelayerClaimsOf(ref);
+      if (!ref.mounted) return null;
       final result = await engine.accept(
         account,
         index: quote.index,
         maxTotalZat: quote.maxTotalZat,
         relayerClaims: relayerClaims,
+        recipient: quote.quote.recipient,
       );
       if (!ref.mounted) {
         if (kDesktopFormFactor) _flowGone();
@@ -757,10 +865,32 @@ class PrivateUsdConvertNotifier
           );
           return null;
         case rust.ApiPrivateUsdErrorCode.relayerFee:
-          startFailed(
-            (l10n) => _aboveCap(quote.relayerFee)
-                ? l10n.privateUsdConvertErrorFeeCap
-                : l10n.privateUsdConvertErrorBelowFee,
+          startFailed(_feeCapMessage());
+          return null;
+        case rust.ApiPrivateUsdErrorCode.payoutBelowFee:
+          startFailed((l10n) => l10n.privateUsdConvertErrorBelowFee);
+          return null;
+        case rust.ApiPrivateUsdErrorCode.publicPayoutUnavailable:
+          state = state.copyWith(
+            step: PrivateUsdConvertStep.review,
+            publicPayoutAvailable: false,
+            clearQuote: true,
+            startError: (l10n) => l10n.privateUsdBridgePublicUnavailable,
+          );
+          return null;
+        case rust.ApiPrivateUsdErrorCode.invalidDestination:
+          state = state.copyWith(
+            step: PrivateUsdConvertStep.review,
+            clearRecipient: true,
+            clearQuote: true,
+            startError: (l10n) => l10n.privateUsdBridgeInvalidRecipient,
+          );
+          return null;
+        case rust.ApiPrivateUsdErrorCode.publicPayoutBlocked:
+          state = state.copyWith(
+            step: PrivateUsdConvertStep.review,
+            clearQuote: true,
+            startError: (l10n) => l10n.privateUsdBridgePublicFailed,
           );
           return null;
         case rust.ApiPrivateUsdErrorCode.depositUnpayable:
@@ -808,7 +938,7 @@ class PrivateUsdConvertNotifier
   @override
   void replaceExpiredQuote() {
     final total = state.totalZat;
-    if (total == null || state.isShort) return;
+    if (total == null || state.isShort || !state.destinationReady) return;
     final expired = state.quote!;
     // A fee quote is replaced once; then the user asks again (an edit, Use
     // it all), each quote spending a swap index.
@@ -820,9 +950,7 @@ class PrivateUsdConvertNotifier
     }
     if (!_mayQuote(replaceExpiredQuote)) return;
     if (expired.asksOpenFee) _feeQuoteReplaced = true;
-    _requestQuote(
-      () => _search.quote(total, requestedUnits: expired.requestedUnits),
-    );
+    _requestQuote(total, requestedUnits: expired.requestedUnits);
   }
 
   Future<bool> _isUnderWay(
@@ -840,26 +968,42 @@ class PrivateUsdConvertNotifier
     }
   }
 
-  // Without a cap from the deployment, no fee is within it.
-  bool _aboveCap(BigInt fee) {
-    final cap = privateUsdRelayerFeeCap(
-      ref.read(privateUsdCurrentDeploymentProvider),
+  PrivateUsdText _feeCapMessage() {
+    final deployment = ref.read(privateUsdCurrentDeploymentProvider);
+    final cap = privateUsdRelayerFeeCap(deployment);
+    final symbol = PrivateUsdCopy.bridgeTokenSymbol(deployment);
+    if (deployment == null || cap == null || symbol == PrivateUsdCopy.unknown) {
+      return (l10n) => l10n.privateUsdConvertErrorFeeCap;
+    }
+    final amount = swapBaseUnitsToDecimal(
+      cap.toString(),
+      deployment.tokenDecimals,
     );
-    return cap == null || fee > cap;
+    return (l10n) => l10n.privateUsdBridgeFeeLimit(amount, symbol);
   }
 
   void _requestQuote(
-    Future<PrivateUsdZecQuote> Function() run, {
+    BigInt total, {
+    int? requestedUnits,
     Duration debounce = Duration.zero,
-    bool fillsAmount = false,
+    bool most = false,
     bool forReview = false,
-  }) => requestQuote<PrivateUsdZecQuote>(
-    (_) => run(),
-    debounce: debounce,
-    onQuote: (quote) =>
-        _withQuote(quote, fillsAmount: fillsAmount, forReview: forReview),
-    onFailure: _quoteFailed,
-  );
+  }) {
+    final recipient = state.recipient;
+    final search = _search;
+    requestQuote<PrivateUsdZecQuote>(
+      (_) => search.quote(
+        total,
+        recipient: recipient,
+        requestedUnits: requestedUnits,
+        most: most,
+      ),
+      debounce: debounce,
+      onQuote: (quote) =>
+          _withQuote(quote, fillsAmount: most, forReview: forReview),
+      onFailure: _quoteFailed,
+    );
+  }
 
   // One that arrives already expired says the clock is off.
   void _withQuote(
@@ -868,6 +1012,26 @@ class PrivateUsdConvertNotifier
     required bool forReview,
   }) {
     if (!takesQuote(forReview: forReview)) return;
+    // Rust recognizes this account by the Railgun receiver's keys.
+    if (state.payoutMode == PrivateUsdPayoutMode.shielded &&
+        state.recipient != null &&
+        quote.quote.recipient == null &&
+        quote.quote.walletAddress == state.recipient) {
+      state = state.copyWith(
+        payoutMode: PrivateUsdPayoutMode.wallet,
+        addressText: '',
+        clearRecipient: true,
+      );
+    }
+    if (quote.quote.recipient?.toLowerCase() !=
+        state.recipient?.toLowerCase()) {
+      state = state.copyWith(
+        clearQuote: true,
+        quoting: false,
+        quoteError: (l10n) => l10n.privateUsdBridgeInvalidRecipient,
+      );
+      return;
+    }
     if (quote.asksOpenFee) _asksFee = true;
     final onReview = state.step != PrivateUsdConvertStep.amount;
     final now = clock();
@@ -892,8 +1056,10 @@ class PrivateUsdConvertNotifier
       );
       return;
     }
+    if (fillsAmount) _maxPending = false;
     state = state.copyWith(
       quote: quote,
+      publicPayoutAvailable: quote.quote.publicPayoutAvailable,
       quoting: false,
       quoteSpent: false,
       clearQuoteError: true,
@@ -909,10 +1075,33 @@ class PrivateUsdConvertNotifier
         error,
       );
     }
+    if (error is rust.ApiPrivateUsdError &&
+        error.code == rust.ApiPrivateUsdErrorCode.invalidDestination) {
+      state = state.copyWith(
+        clearRecipient: true,
+        clearQuote: true,
+        quoting: false,
+        quoteError: (l10n) => l10n.privateUsdBridgeInvalidRecipient,
+      );
+      return;
+    }
+    if (error is rust.ApiPrivateUsdError &&
+        error.code == rust.ApiPrivateUsdErrorCode.publicPayoutUnavailable &&
+        state.toPublic) {
+      state = state.copyWith(
+        publicPayoutAvailable: false,
+        quoting: false,
+        clearQuote: true,
+        quoteError: (l10n) => l10n.privateUsdBridgePublicUnavailable,
+      );
+      return;
+    }
     final PrivateUsdText? message = switch (error) {
       PrivateUsdNoQuoteFitsException() =>
         (l10n) => l10n.privateUsdConvertZecNoQuote,
       PrivateUsdZecOutOfRangeException() => _outOfRangeText(error),
+      rust.ApiPrivateUsdError(code: rust.ApiPrivateUsdErrorCode.relayerFee) =>
+        _feeCapMessage(),
       rust.ApiPrivateUsdError(:final code) => privateUsdErrorText(code),
       PrivateUsdPause() => null,
       _ => (l10n) => l10n.privateUsdConvertErrorGeneric,

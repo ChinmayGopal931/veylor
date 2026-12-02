@@ -225,10 +225,14 @@ RailgunDestination? privateUsdSendDestination(
 }) {
   final recipient = input.trim();
   if (recipient.isEmpty) return null;
+  // Bech32m permits all-uppercase addresses, while mixed case is invalid.
+  final shielded = recipient == recipient.toUpperCase()
+      ? recipient.toLowerCase()
+      : recipient;
   return switch (mode) {
     PrivateUsdSendMode.private =>
-      recipient.startsWith('0zk') && isRailgunAddress(recipient)
-          ? RailgunPrivateDestination(recipient.toLowerCase())
+      shielded.startsWith('0zk') && isRailgunAddress(shielded)
+          ? RailgunPrivateDestination(shielded.toLowerCase())
           : null,
     PrivateUsdSendMode.withdraw =>
       isValidEvmAddress(recipient) ? RailgunPublicDestination(recipient) : null,

@@ -19,6 +19,7 @@ use crate::wallet::network::WalletNetwork;
 pub(crate) mod abi;
 pub(crate) mod deployment;
 pub(crate) mod deposits;
+pub(crate) mod destination;
 pub(crate) mod engine;
 pub(crate) mod evm_rpc;
 pub(crate) mod forward;
@@ -149,6 +150,11 @@ pub(crate) enum ErrorCode {
     /// A swap size the maker does not quote (the deployment's `swap_units`):
     /// refused before a swap index is spent.
     AmountOutOfRange,
+    InvalidDestination,
+    PublicPayoutUnavailable,
+    PublicPayoutBlocked,
+    /// The payout fee is within the cap but leaves nothing for the recipient.
+    PayoutBelowFee,
 }
 
 #[derive(Clone, PartialEq, Eq)]

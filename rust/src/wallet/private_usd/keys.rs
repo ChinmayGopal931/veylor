@@ -181,7 +181,7 @@ impl SwapKeyContext {
 
     /// Accepts a quote for swap `index`: checks the maker's proof of `E` in
     /// `context`, then proves our `Z` bound to both shares and to the payout
-    /// into this account's Railgun note. `Mismatch` when the maker's proof
+    /// chosen for this swap. `Mismatch` when the maker's proof
     /// does not verify.
     pub(crate) fn acceptance(
         &self,
@@ -189,6 +189,7 @@ impl SwapKeyContext {
         context: SwapContext,
         maker: &PublicShare,
         maker_proof: &[u8; 64],
+        note: Option<[u8; 32]>,
     ) -> Result<SwapAcceptance> {
         context
             .verify_maker(maker, &ShareProof::from_bytes(*maker_proof))
@@ -201,7 +202,7 @@ impl SwapKeyContext {
         let keys = self.user_keys(index)?;
         let payout = Payout {
             user: keys.auth.address(),
-            note: Some(self.note(index)?.commitment()),
+            note,
         };
         let proof = context.prove_user(maker, &keys.share, &payout, UnwrapErr(SysRng));
         Ok(SwapAcceptance {

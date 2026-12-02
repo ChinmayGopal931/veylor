@@ -32,18 +32,30 @@ Future<void> showPrivateUsdConvertInfoSheet(
   BuildContext context, {
   required Duration takes,
   required bool relayerClaims,
+  required String tokenSymbol,
+  String? destinationInfo,
 }) => _show(
   context,
   title: context.l10n.privateUsdConvertInfoTitle,
   steps: [
-    context.l10n.privateUsdConvertInfoStepQuote,
+    destinationInfo == null
+        ? context.l10n.privateUsdConvertInfoStepQuote
+        : context.l10n.privateUsdBridgeRecipientQuote,
     context.l10n.privateUsdConvertInfoStepDeposit,
-    relayerClaims
-        ? context.l10n.privateUsdConvertInfoStepClaimRelayer
-        : context.l10n.privateUsdConvertInfoStepClaim,
+    destinationInfo ??
+        (relayerClaims
+            ? context.l10n.privateUsdConvertInfoStepClaimRelayer(
+                PrivateUsdCopy.receiveShieldedTab(tokenSymbol),
+              )
+            : context.l10n.privateUsdConvertInfoStepClaim(
+                PrivateUsdCopy.receiveShieldedTab(tokenSymbol),
+              )),
   ],
   notes: [
-    context.l10n.privateUsdConvertInfoNoteEither,
+    if (destinationInfo == null)
+      context.l10n.privateUsdConvertInfoNoteEither(
+        PrivateUsdCopy.receiveShieldedTab(tokenSymbol),
+      ),
     relayerClaims
         ? context.l10n.privateUsdConvertInfoNoteTimeRelayer(
             PrivateUsdCopy.about(context.l10n, takes),
@@ -60,12 +72,18 @@ Future<void> showPrivateUsdReviewInfoSheet(
   BuildContext context, {
   required String railgunPercent,
   required bool relayerClaims,
+  required String tokenSymbol,
+  String? destinationInfo,
 }) => _show(
   context,
   title: context.l10n.privateUsdConvertReviewInfoTitle,
   steps: [
     context.l10n.privateUsdConvertReviewInfoPay,
-    context.l10n.privateUsdConvertReviewInfoReceive(railgunPercent),
+    destinationInfo ??
+        context.l10n.privateUsdConvertReviewInfoReceive(
+          railgunPercent,
+          PrivateUsdCopy.receiveShieldedTab(tokenSymbol),
+        ),
     context.l10n.privateUsdConvertReviewInfoQuote,
   ],
   notes: [
@@ -82,19 +100,27 @@ Future<void> showPrivateUsdProgressInfoSheet(
   required int zcashConfirmations,
   required Duration screening,
   required bool relayerClaims,
+  required String tokenSymbol,
+  String? destinationInfo,
 }) => _show(
   context,
   title: context.l10n.privateUsdConvertProgressInfoTitle,
   steps: [
-    context.l10n.privateUsdConvertProgressInfoOpen,
+    context.l10n.privateUsdConvertProgressInfoOpen(tokenSymbol),
     context.l10n.privateUsdConvertProgressInfoDeposit,
     context.l10n.privateUsdConvertProgressInfoConfirm(zcashConfirmations),
-    relayerClaims
-        ? context.l10n.privateUsdConvertProgressInfoClaimRelayer
-        : context.l10n.privateUsdConvertProgressInfoClaim,
-    context.l10n.privateUsdConvertProgressInfoScreen(
-      PrivateUsdCopy.about(context.l10n, screening),
-    ),
+    destinationInfo ??
+        (relayerClaims
+            ? context.l10n.privateUsdConvertProgressInfoClaimRelayer(
+                PrivateUsdCopy.receiveShieldedTab(tokenSymbol),
+              )
+            : context.l10n.privateUsdConvertProgressInfoClaim(
+                PrivateUsdCopy.receiveShieldedTab(tokenSymbol),
+              )),
+    if (destinationInfo == null)
+      context.l10n.privateUsdConvertProgressInfoScreen(
+        PrivateUsdCopy.about(context.l10n, screening),
+      ),
   ],
   notes: [
     context.l10n.privateUsdConvertProgressInfoRefund,

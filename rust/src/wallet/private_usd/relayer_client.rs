@@ -85,11 +85,9 @@ struct AuthorizationRequest<'a> {
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 struct PayoutRequest<'a> {
-    swap_id: &'a Word,
     terms: &'a WireTerms,
-    note: &'a SwapNote,
-    fee: Amount,
-    signature: &'a Signature,
+    #[serde(flatten)]
+    payout: &'a SwapPayout,
 }
 
 /// A share revealed in its window, or handed over to be, with the payout
@@ -451,13 +449,7 @@ impl<'a, T: HttpTransport> RelayerClient<'a, T> {
 }
 
 fn payout_request<'a>(payout: &'a SwapPayout, terms: &'a WireTerms) -> PayoutRequest<'a> {
-    PayoutRequest {
-        swap_id: &payout.swap_id,
-        terms,
-        note: &payout.note,
-        fee: payout.fee,
-        signature: &payout.signature,
-    }
+    PayoutRequest { terms, payout }
 }
 
 /// `sends` as the pins allow them. Without the pin, a gateway that rewrote
@@ -640,11 +632,11 @@ mod tests {
         let ticket: Ticket = Redacted(format!("0x{}.{}", "5c".repeat(32), "3f".repeat(32)));
         let payout = SwapPayout {
             swap_id: Hex([0x5c; 32]),
-            note: SwapNote {
+            target: super::super::models::PayoutTarget::Note(SwapNote {
                 npk: Hex([0x11; 32]),
                 encrypted_bundle: [Hex([0x12; 32]), Hex([0x13; 32]), Hex([0x14; 32])],
                 shield_key: Hex([0x15; 32]),
-            },
+            }),
             fee: Amount(20_000),
             signature: Hex([0x16; 65]),
         };
@@ -795,11 +787,13 @@ mod tests {
             "maxCalldataBytes": 131_072u32,
         });
         let terms = |chain_id: u64, sends: Option<Value>| {
+            // Sends still use their own terms if public payouts change format.
             let mut terms = json!({
                 "relayer": hex0x(&pins.relayer),
                 "chainId": chain_id,
                 "contract": hex0x(&pins.swap_contract().unwrap().address),
                 "fee": "20000",
+                "payoutTo": {"fee": {"units": "12000"}},
             });
             if let Some(sends) = sends {
                 terms["railgunSends"] = sends;

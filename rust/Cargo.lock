@@ -6798,7 +6798,7 @@ dependencies = [
 [[package]]
 name = "zecswap-railgun"
 version = "0.1.0"
-source = "git+https://github.com/ChinmayGopal931/zecSwap?rev=92f2acb76a9dccc9ebb944ee07734f9f18c6ecd0#92f2acb76a9dccc9ebb944ee07734f9f18c6ecd0"
+source = "git+https://github.com/ChinmayGopal931/zecSwap?rev=7c3fd6810c2d19f27cd4cddf573a2c970ed15f68#7c3fd6810c2d19f27cd4cddf573a2c970ed15f68"
 dependencies = [
  "aes 0.8.4",
  "aes-gcm",

@@ -62,10 +62,13 @@ AddressScanRejected _wrongNetworkFor(AddressBookNetwork? network) =>
 ///
 /// Text without a URI scheme is accepted exactly when [addressFormatIssue]
 /// accepts it, so the scanner is neither stricter nor looser than the field.
+/// [evmChainId] pins an EIP-681 request to a deployment, including testnets
+/// that have no separate address book entry.
 /// Never throws: a scanner callback has nowhere to report an exception.
 AddressScanResolution resolveAddressScan(
   String raw, {
   required AddressBookNetwork? network,
+  int? evmChainId,
 }) {
   final input = raw.trim();
   if (input.isEmpty) return _unsupported;
@@ -85,7 +88,7 @@ AddressScanResolution resolveAddressScan(
       }
       return _checked(address, network);
     case 'ethereum' || 'eth':
-      return _resolveEthereum(uri, network);
+      return _resolveEthereum(uri, network, evmChainId);
   }
 
   final uriNetwork = _uriSchemeNetworks[uri.scheme];
@@ -173,6 +176,7 @@ int? _parseChainId(String value) {
 AddressScanResolution _resolveEthereum(
   _ScannedUri uri,
   AddressBookNetwork? network,
+  int? evmChainId,
 ) {
   var body = uri.decodedBody;
   // EIP-681 has no fragment; one can hide a call after the target.
@@ -188,14 +192,16 @@ AddressScanResolution _resolveEthereum(
 
   final chainStart = body.indexOf('@');
   if (chainStart != -1) {
-    final chainNetwork =
-        _evmChainNetworks[_parseChainId(body.substring(chainStart + 1))];
+    final id = _parseChainId(body.substring(chainStart + 1));
+    final chainNetwork = _evmChainNetworks[id];
     body = body.substring(0, chainStart);
     // A named chain has to be the field's. The address is the same on every
     // EVM chain, but a contract wallet or an exchange deposit address may
     // belong to someone else there.
-    if (chainNetwork == null) return _wrongNetwork;
-    if (chainNetwork != network) return _wrongNetworkFor(chainNetwork);
+    final matchesChain = evmChainId != null
+        ? id == evmChainId
+        : chainNetwork != null && chainNetwork == network;
+    if (!matchesChain) return _wrongNetworkFor(chainNetwork);
   } else if (network != null && !network.isEvm) {
     // No chain ID means "the chain you are on", which only an EVM field is.
     // A field on a chain the app doesn't know may be one, as for a bare

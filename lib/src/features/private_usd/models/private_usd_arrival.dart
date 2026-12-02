@@ -24,7 +24,9 @@ DateTime? privateUsdArrivingSince({
   BigInt? amount;
   for (final record in forward) {
     final endedAt = record.endedAt;
-    if (record.outcome != rust.ApiForwardOutcome.paid || endedAt == null) {
+    if (record.recipient != null ||
+        record.outcome != rust.ApiForwardOutcome.paid ||
+        endedAt == null) {
       continue;
     }
     if (landedAt == null || endedAt > landedAt) {

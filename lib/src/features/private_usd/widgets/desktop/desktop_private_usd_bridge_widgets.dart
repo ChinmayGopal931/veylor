@@ -38,6 +38,8 @@ Future<void> showDesktopPrivateUsdConvertInfo(
   BuildContext context, {
   required Duration takes,
   required bool relayerClaims,
+  required String tokenSymbol,
+  String? destinationInfo,
 }) {
   final l10n = context.l10n;
   final about = PrivateUsdCopy.about(l10n, takes);
@@ -45,14 +47,24 @@ Future<void> showDesktopPrivateUsdConvertInfo(
     context,
     title: l10n.privateUsdConvertInfoTitle,
     steps: [
-      l10n.privateUsdConvertInfoStepQuote,
+      destinationInfo == null
+          ? l10n.privateUsdConvertInfoStepQuote
+          : l10n.privateUsdBridgeRecipientQuote,
       l10n.privateUsdConvertInfoStepDeposit,
-      relayerClaims
-          ? l10n.privateUsdConvertInfoStepClaimRelayer
-          : l10n.privateUsdConvertInfoStepClaim,
+      destinationInfo ??
+          (relayerClaims
+              ? l10n.privateUsdConvertInfoStepClaimRelayer(
+                  PrivateUsdCopy.receiveShieldedTab(tokenSymbol),
+                )
+              : l10n.privateUsdConvertInfoStepClaim(
+                  PrivateUsdCopy.receiveShieldedTab(tokenSymbol),
+                )),
     ],
     notes: [
-      l10n.privateUsdConvertInfoNoteEither,
+      if (destinationInfo == null)
+        l10n.privateUsdConvertInfoNoteEither(
+          PrivateUsdCopy.receiveShieldedTab(tokenSymbol),
+        ),
       relayerClaims
           ? l10n.privateUsdConvertInfoNoteTimeRelayer(about)
           : l10n.privateUsdConvertInfoNoteTime(about),
@@ -65,6 +77,8 @@ Future<void> showDesktopPrivateUsdReviewInfo(
   BuildContext context, {
   required String railgunPercent,
   required bool relayerClaims,
+  required String tokenSymbol,
+  String? destinationInfo,
 }) {
   final l10n = context.l10n;
   return showDesktopPrivateUsdInfo(
@@ -72,7 +86,11 @@ Future<void> showDesktopPrivateUsdReviewInfo(
     title: l10n.privateUsdConvertReviewInfoTitle,
     steps: [
       l10n.privateUsdConvertReviewInfoPay,
-      l10n.privateUsdConvertReviewInfoReceive(railgunPercent),
+      destinationInfo ??
+          l10n.privateUsdConvertReviewInfoReceive(
+            railgunPercent,
+            PrivateUsdCopy.receiveShieldedTab(tokenSymbol),
+          ),
       l10n.privateUsdConvertReviewInfoQuote,
     ],
     notes: [
@@ -90,21 +108,29 @@ Future<void> showDesktopPrivateUsdProgressInfo(
   required int zcashConfirmations,
   required Duration screening,
   required bool relayerClaims,
+  required String tokenSymbol,
+  String? destinationInfo,
 }) {
   final l10n = context.l10n;
   return showDesktopPrivateUsdInfo(
     context,
     title: l10n.privateUsdConvertProgressInfoTitle,
     steps: [
-      l10n.privateUsdConvertProgressInfoOpen,
+      l10n.privateUsdConvertProgressInfoOpen(tokenSymbol),
       l10n.privateUsdConvertProgressInfoDeposit,
       l10n.privateUsdConvertProgressInfoConfirm(zcashConfirmations),
-      relayerClaims
-          ? l10n.privateUsdConvertProgressInfoClaimRelayer
-          : l10n.privateUsdConvertProgressInfoClaim,
-      l10n.privateUsdConvertProgressInfoScreen(
-        PrivateUsdCopy.about(l10n, screening),
-      ),
+      destinationInfo ??
+          (relayerClaims
+              ? l10n.privateUsdConvertProgressInfoClaimRelayer(
+                  PrivateUsdCopy.receiveShieldedTab(tokenSymbol),
+                )
+              : l10n.privateUsdConvertProgressInfoClaim(
+                  PrivateUsdCopy.receiveShieldedTab(tokenSymbol),
+                )),
+      if (destinationInfo == null)
+        l10n.privateUsdConvertProgressInfoScreen(
+          PrivateUsdCopy.about(l10n, screening),
+        ),
     ],
     notes: [
       l10n.privateUsdConvertProgressInfoRefund,
@@ -157,16 +183,17 @@ MobileSwapReviewHeaderRow desktopPrivateUsdHeaderRow(
   required String amountText,
   required SwapAsset asset,
   String? bottomText,
+  String? publicPayoutSymbol,
 }) => MobileSwapReviewHeaderRow(
   label: label,
   amountText: amountText,
   asset: asset,
-  icon: privateUsdHeaderIcon(asset),
+  icon: privateUsdHeaderIcon(asset, publicPayout: publicPayoutSymbol != null),
   bottomText:
       bottomText ??
       (asset == SwapAsset.zec
           ? l10n.privateUsdShieldedZec
-          : l10n.privateUsdTitle),
+          : (publicPayoutSymbol ?? l10n.privateUsdTitle)),
 );
 
 /// A bridge's outcome, when it ended without the "Bridged" sign: its title
@@ -306,6 +333,7 @@ class DesktopPrivateUsdProgressBody extends StatelessWidget {
     required this.onTabChanged,
     required this.onToggleDetails,
     this.bridged = false,
+    this.publicPayoutSymbol,
     this.celebrate = false,
     this.resultTitle,
     this.resultBody,
@@ -330,6 +358,7 @@ class DesktopPrivateUsdProgressBody extends StatelessWidget {
 
   /// It finished: [PrivateUsdBridgedHero] stands for the result.
   final bool bridged;
+  final String? publicPayoutSymbol;
 
   /// The bridge finished in view: the sign switches on with its shockwave.
   final bool celebrate;
@@ -404,6 +433,7 @@ class DesktopPrivateUsdProgressBody extends StatelessWidget {
             label: status.receiveLabel,
             amountText: receiveAmountText,
             asset: status.receiveAsset,
+            publicPayoutSymbol: publicPayoutSymbol,
           ),
           headerToBodyGap: AppSpacing.xs,
           activeTab: activeTab,

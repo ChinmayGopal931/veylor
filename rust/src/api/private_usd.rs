@@ -84,6 +84,11 @@ pub enum ApiPrivateUsdErrorCode {
     /// conversion to ZEC's totals are `private_usd_reverse_range`'s): no
     /// swap index was spent.
     AmountOutOfRange,
+    InvalidDestination,
+    PublicPayoutUnavailable,
+    PublicPayoutBlocked,
+    /// The payout is too small to cover the relayer fee.
+    PayoutBelowFee,
 }
 
 /// A Private USD failure. Its Dart `toString()` is the message.
@@ -142,6 +147,10 @@ fn api_code(code: ErrorCode) -> ApiPrivateUsdErrorCode {
         ErrorCode::WalletSyncing => Api::WalletSyncing,
         ErrorCode::ClockOff => Api::ClockOff,
         ErrorCode::AmountOutOfRange => Api::AmountOutOfRange,
+        ErrorCode::InvalidDestination => Api::InvalidDestination,
+        ErrorCode::PublicPayoutUnavailable => Api::PublicPayoutUnavailable,
+        ErrorCode::PublicPayoutBlocked => Api::PublicPayoutBlocked,
+        ErrorCode::PayoutBelowFee => Api::PayoutBelowFee,
     }
 }
 
@@ -474,6 +483,10 @@ pub fn private_usd_delete_account(
 
 /// A forward quote, held in Rust until accepted or expired.
 pub struct ApiForwardQuote {
+    /// None pays the account’s own shielded balance.
+    pub recipient: Option<String>,
+    pub public_payout_available: bool,
+    pub wallet_address: Option<String>,
     /// The swap index the quote spent.
     pub index: u32,
     /// Unix seconds. Stop offering the quote 20 s before.
@@ -593,6 +606,7 @@ pub enum ApiForwardPhase {
 
 /// A flat view of a forward record; the record itself stays in Rust.
 pub struct ApiForwardRecord {
+    pub recipient: Option<String>,
     pub index: u32,
     /// `0x`, 32 bytes.
     pub swap_id: String,
@@ -673,6 +687,7 @@ pub fn private_usd_forward_quote(
     lightwalletd_url: String,
     eth_rpc_url: String,
     units: u32,
+    recipient: Option<String>,
 ) -> Result<ApiForwardQuote, ApiPrivateUsdError> {
     let secret = Zeroizing::new(mnemonic_bytes);
     warm_proving_keys();
@@ -687,8 +702,10 @@ pub fn private_usd_forward_quote(
             &eth_rpc_url,
             None,
             async |call, op| {
-                call.forward(op, async |forward, store| forward.quote(store, units).await)
-                    .await
+                call.forward(op, async |forward, store| {
+                    forward.quote(store, units, recipient.as_deref()).await
+                })
+                .await
             },
         )?;
         Ok(api_quote(&quoted))
@@ -726,6 +743,7 @@ pub fn private_usd_forward_accept(
     index: u32,
     max_total_zat: u64,
     relayer_claims: bool,
+    recipient: Option<String>,
 ) -> Result<ApiAcceptResult, ApiPrivateUsdError> {
     let secret = Zeroizing::new(mnemonic_bytes);
     catch(panic::AssertUnwindSafe(|| {
@@ -743,7 +761,13 @@ pub fn private_usd_forward_accept(
             async |call, op| {
                 call.forward_accepting(op, async |forward, store| {
                     forward
-                        .accept(store, index, max_total_zat, relayer_claims)
+                        .accept(
+                            store,
+                            index,
+                            max_total_zat,
+                            relayer_claims,
+                            recipient.as_deref(),
+                        )
                         .await
                 })
                 .await
@@ -2431,6 +2455,9 @@ fn block_on<T>(
 fn api_quote(quoted: &Quoted) -> ApiForwardQuote {
     let offer = &quoted.offer;
     ApiForwardQuote {
+        recipient: offer.destination.address(),
+        public_payout_available: offer.public_payout_available,
+        wallet_address: quoted.wallet_address.clone(),
         index: quoted.index,
         expires_at: seconds(offer.quote.expires_at),
         amount: offer.quote.amount.0.to_string(),
@@ -2538,6 +2565,7 @@ fn api_record(record: &ForwardRecord, facts: WalletFacts) -> ApiForwardRecord {
         ForwardPhase::NothingSent => ApiForwardPhase::NothingSent,
     };
     ApiForwardRecord {
+        recipient: record.destination.address(),
         index: record.index,
         swap_id: record.swap_id.to_hex(),
         phase,

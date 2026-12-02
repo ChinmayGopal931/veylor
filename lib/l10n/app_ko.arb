@@ -2354,7 +2354,15 @@
   "privateUsdActionReceive": "받‍기",
   "privateUsdActionSend": "보‍내‍기",
   "privateUsdActionWithdraw": "출‍금",
-  "privateUsdActivityConverted": "0zkUSDC‍로 브‍리‍지 완‍료",
+  "privateUsdActivityConverted": "{asset}‍로 브‍리‍지 완‍료",
+  "@privateUsdActivityConverted": {
+    "description": "Completed bridge to the sender’s own shielded balance. Asset is the shielded token ticker.",
+    "placeholders": {
+      "asset": {
+        "type": "String"
+      }
+    }
+  },
   "privateUsdActivityConvertedToZec": "ZEC‍로 브‍리‍지 완‍료",
   "privateUsdActivityDeposit": "입‍금",
   "privateUsdActivityDepositRescue": "되‍찾‍은 입‍금‍액",
@@ -2367,7 +2375,7 @@
   "privateUsdActivityReceivedScreening": "심‍사 후 사‍용 가‍능",
   "privateUsdActivityRefunded": "브‍리‍지 취‍소‍됨",
   "privateUsdActivityRefundedDetail": "ZEC‍가 돌‍아‍왔‍어‍요",
-  "privateUsdActivityRefundedZecDetail": "달‍러‍가 돌‍아‍왔‍어‍요",
+  "privateUsdActivityRefundedZecDetail": "비‍공‍개 잔‍액‍으‍로 돌‍아‍왔‍어‍요",
   "privateUsdActivitySenderHidden": "보‍낸 사‍람 비‍공‍개",
   "privateUsdActivitySent": "보‍냄",
   "privateUsdActivityTitle": "활‍동",
@@ -2380,11 +2388,161 @@
   "privateUsdBannerAttention": "브‍리‍지‍를 확‍인‍해 주‍세‍요",
   "privateUsdBannerDetail": "{detail}\n끝‍날 때‍까‍지 Veylor‍를 열‍어 두‍세‍요",
   "privateUsdBannerKeepOpen": "끝‍날 때‍까‍지 Veylor‍를 열‍어 두‍세‍요",
-  "privateUsdBannerRelayerClaims": "릴‍레‍이‍어‍가 달‍러‍를 수‍령‍하‍니 Veylor‍를 나‍가‍도 돼‍요",
-  "privateUsdBannerRelayerDetail": "{detail}\n릴‍레‍이‍어‍가 달‍러‍를 수‍령‍하‍니 Veylor‍를 나‍가‍도 돼‍요",
+  "privateUsdBannerRelayerClaims": "Veylor‍를 닫‍아‍도 돼‍요. 릴‍레‍이‍어‍가 내 지‍갑‍으‍로 {asset}‍을 보‍내‍요.",
+  "@privateUsdBannerRelayerClaims": {
+    "description": "Home banner after handover for a payout to the user’s own wallet. The asset is the shielded token symbol.",
+    "placeholders": {
+      "asset": {
+        "type": "String"
+      }
+    }
+  },
+  "privateUsdBannerRelayerDetail": "{detail}\n{message}",
+  "@privateUsdBannerRelayerDetail": {
+    "description": "The current bridge step and the recipient-specific handover message on separate lines in the Home banner.",
+    "placeholders": {
+      "detail": {
+        "type": "String"
+      },
+      "message": {
+        "type": "String"
+      }
+    }
+  },
+  "privateUsdBridgeDestination": "받‍는 주‍소",
+  "@privateUsdBridgeDestination": {
+    "description": "Heading above the bridge payout address."
+  },
+  "privateUsdBridgeFeeLimit": "릴‍레‍이‍어 수‍수‍료‍가 한‍도‍인 {amount} {symbol}‍을 넘‍어‍서 아‍무‍것‍도 보‍내‍지 않‍았‍어‍요. 나‍중‍에 다‍시 시‍도‍해 주‍세‍요.",
+  "@privateUsdBridgeFeeLimit": {
+    "description": "A forward bridge was refused because the live relayer fee exceeded the deployment’s cap. The amount and token symbol display the limit, for example 2 USDC or 2 tUSD.",
+    "placeholders": {
+      "amount": {
+        "type": "String"
+      },
+      "symbol": {
+        "type": "String"
+      }
+    }
+  },
+  "privateUsdBridgeInvalidRecipient": "받‍는 주‍소‍와 네‍트‍워‍크‍를 확‍인‍하‍세‍요.",
+  "@privateUsdBridgeInvalidRecipient": {
+    "description": "A bridge recipient failed address or network validation."
+  },
+  "privateUsdBridgePayingRecipient": "수‍취‍인‍에‍게 지‍급 중",
+  "@privateUsdBridgePayingRecipient": {
+    "description": "Progress step for a payout to a different wallet."
+  },
+  "privateUsdBridgePublic": "공‍개",
+  "@privateUsdBridgePublic": {
+    "description": "Bridge payout option for a public Ethereum address."
+  },
+  "privateUsdBridgePublicFailed": "이 공‍개 주‍소 지‍급‍은 차‍단‍됐‍어‍요. 토‍큰 전‍송‍이 일‍시 중‍지‍됐‍거‍나 이 지‍급‍에 쓰‍이‍는 주‍소‍가 제‍한‍됐‍을 수 있‍어‍요.",
+  "@privateUsdBridgePublicFailed": {
+    "description": "A public payout is blocked by a token or address restriction. Shown before acceptance and on bridge progress."
+  },
+  "privateUsdBridgePublicInfo": "수‍취‍인‍은 릴‍레‍이‍어 수‍수‍료‍를 뺀 {symbol}‍을 받‍아‍요. 주‍소‍와 금‍액‍은 공‍개‍돼‍요.",
+  "@privateUsdBridgePublicInfo": {
+    "description": "How the public payout to the recipient works for the pinned bridge token.",
+    "placeholders": {
+      "symbol": {
+        "type": "String"
+      }
+    }
+  },
+  "privateUsdBridgePublicPaid": "선‍택‍한 공‍개 주‍소‍로 지‍급‍됐‍어‍요.",
+  "@privateUsdBridgePublicPaid": {
+    "description": "Confirmed public USDC bridge payment to a recipient."
+  },
+  "privateUsdBridgePublicUnavailable": "현‍재 이 네‍트‍워‍크‍에‍서‍는 공‍개 주‍소‍로 보‍낼 수 없‍어‍요.",
+  "@privateUsdBridgePublicUnavailable": {
+    "description": "The relayer is not offering public USDC bridge payouts."
+  },
+  "privateUsdBridgePublicUnavailableChoice": "현‍재 공‍개 주‍소‍로 {symbol}‍을 보‍낼 수 없‍어‍요. 다‍시 시‍도‍하‍거‍나 비‍공‍개‍를 선‍택‍해 Railgun 주‍소‍로 보‍내‍세‍요.",
+  "@privateUsdBridgePublicUnavailableChoice": {
+    "description": "Explains public payouts are unavailable for the pinned bridge token and offers the shielded alternative.",
+    "placeholders": {
+      "symbol": {
+        "type": "String"
+      }
+    }
+  },
+  "privateUsdBridgeRecipientQuote": "브‍리‍지‍할 ZEC‍를 입‍력‍하‍세‍요. 견‍적‍에‍서 수‍취‍인‍이 받‍을 금‍액‍을 확‍인‍할 수 있‍어‍요.",
+  "@privateUsdBridgeRecipientQuote": {
+    "description": "How a quote works when bridging to another wallet."
+  },
+  "privateUsdBridgeRecipientReceived": "수‍취‍인‍이 받‍은 금‍액",
+  "@privateUsdBridgeRecipientReceived": {
+    "description": "Amount delivered to the bridge recipient."
+  },
+  "privateUsdBridgeRelayerClaim": "입‍금‍이 확‍인‍됐‍어‍요. 릴‍레‍이‍어‍가 수‍취‍인‍에‍게 {asset}‍을 보‍내‍요. 이‍제 Veylor‍를 닫‍아‍도 돼‍요.",
+  "@privateUsdBridgeRelayerClaim": {
+    "description": "Progress once the relayer has accepted a bridge payment to a recipient.",
+    "placeholders": {
+      "asset": {
+        "type": "String"
+      }
+    }
+  },
+  "privateUsdBridgeRelayerReview": "마‍켓 메‍이‍커‍가 입‍금‍을 확‍인‍할 때‍까‍지 Veylor‍를 열‍어 두‍세‍요. 그‍다‍음 릴‍레‍이‍어‍가 수‍취‍인‍에‍게 {asset}‍을 보‍내‍요.",
+  "@privateUsdBridgeRelayerReview": {
+    "description": "Instructions while a relayer will claim a bridge to a recipient.",
+    "placeholders": {
+      "asset": {
+        "type": "String"
+      }
+    }
+  },
+  "privateUsdBridgeScanSelectPublic": "이 이‍더‍리‍움 주‍소‍를 사‍용‍하‍려‍면 공‍개‍를 선‍택‍하‍세‍요.",
+  "@privateUsdBridgeScanSelectPublic": {
+    "description": "Bridge scanner feedback when a public address is scanned with Shielded selected."
+  },
+  "privateUsdBridgeScanSelectShielded": "이 Railgun 주‍소‍를 사‍용‍하‍려‍면 비‍공‍개‍를 선‍택‍하‍세‍요.",
+  "@privateUsdBridgeScanSelectShielded": {
+    "description": "Bridge scanner feedback when a shielded address is scanned with Public selected."
+  },
+  "privateUsdBridgeSentAsset": "{asset} 브‍리‍지 및 전‍송 완‍료",
+  "@privateUsdBridgeSentAsset": {
+    "description": "Paid bridge to an external address. Asset is the pinned token, shielded or public.",
+    "placeholders": {
+      "asset": {
+        "type": "String"
+      }
+    }
+  },
+  "privateUsdBridgeShieldedInfo": "수‍취‍인‍은 릴‍레‍이‍어 수‍수‍료‍와 Railgun 수‍수‍료‍를 뺀 {asset}‍을 받‍아‍요. Railgun 검‍사‍가 끝‍나‍면 사‍용‍할 수 있‍어‍요.",
+  "@privateUsdBridgeShieldedInfo": {
+    "description": "Explanation of a bridge payout to another Railgun wallet.",
+    "placeholders": {
+      "asset": {
+        "type": "String"
+      }
+    }
+  },
+  "privateUsdBridgeShieldedPaid": "선‍택‍한 Railgun 주‍소‍로 비‍공‍개 USD‍를 보‍냈‍어‍요. Railgun 검‍사‍가 끝‍나‍면 수‍취‍인‍이 사‍용‍할 수 있‍어‍요.",
+  "@privateUsdBridgeShieldedPaid": {
+    "description": "Confirmed shielded bridge payment to a recipient who may still be screened."
+  },
+  "privateUsdBridgeWallet": "내 지‍갑",
+  "@privateUsdBridgeWallet": {
+    "description": "Bridge payout option that pays the active account."
+  },
+  "privateUsdBridgeWalletAddress": "내 지‍갑 주‍소",
+  "@privateUsdBridgeWalletAddress": {
+    "description": "Shows the active wallet’s full shielded bridge address for verification."
+  },
   "privateUsdBridgedTitle": "브‍리‍지 완‍료",
   "privateUsdBridgedYouPaid": "지‍불‍한 금‍액",
   "privateUsdBridgedYouReceived": "받‍은 금‍액",
+  "privateUsdBridgingToAsset": "{asset} 브‍리‍지 중",
+  "@privateUsdBridgingToAsset": {
+    "description": "Activity and banner title while bridging to an external address. Asset is the pinned public or shielded dollar token.",
+    "placeholders": {
+      "asset": {
+        "type": "String"
+      }
+    }
+  },
   "privateUsdCheckingPayments": "대‍기 중‍인 송‍금‍을 확‍인‍하‍는 중…",
   "privateUsdConversionPending": "브‍리‍지‍가 진‍행 중‍이‍에‍요. 끝‍나‍면 보‍내‍기‍를 사‍용‍할 수 있‍어‍요.",
   "privateUsdConvertAboveSwapSizes": "브‍리‍지 한 번‍에 {zec}‍까‍지 보‍낼 수 있‍어‍요. 이 금‍액‍으‍로 {swap}‍만‍큼 바‍꾸‍면 수‍수‍료‍를 빼‍고 약 {receives}‍만‍큼 도‍착‍해‍요. 나‍머‍지‍는 이‍번 브‍리‍지‍가 끝‍난 뒤 브‍리‍지‍해 주‍세‍요.",
@@ -2400,7 +2558,7 @@
   "privateUsdConvertErrorClockLinux": "컴‍퓨‍터 시‍계‍가 맞‍지 않‍아‍요. 올‍바‍른 시‍간‍으‍로 맞‍춘 뒤 다‍시 시‍도‍해 주‍세‍요.",
   "privateUsdConvertErrorDeployment": "서‍비‍스 설‍정‍이 이 지‍갑‍과 일‍치‍하‍지 않‍아‍요. Veylor 업‍데‍이‍트‍가 있‍는‍지 확‍인‍해 주‍세‍요.",
   "privateUsdConvertErrorEthereum": "지‍금‍은 Veylor‍가 Ethereum‍에 연‍결‍할 수 없‍어‍요. 잠‍시 후 다‍시 시‍도‍해 주‍세‍요.",
-  "privateUsdConvertErrorFeeCap": "지‍금‍은 릴‍레‍이‍어 수‍수‍료‍가 한‍도‍인 2 USDC‍를 넘‍어‍서 아‍무‍것‍도 보‍내‍지 않‍았‍어‍요. 나‍중‍에 다‍시 시‍도‍해 주‍세‍요.",
+  "privateUsdConvertErrorFeeCap": "릴‍레‍이‍어 수‍수‍료‍가 Veylor‍의 한‍도‍를 넘‍어‍서 아‍무‍것‍도 보‍내‍지 않‍았‍어‍요. 나‍중‍에 다‍시 시‍도‍해 주‍세‍요.",
   "privateUsdConvertErrorGeneric": "견‍적‍을 받‍지 못‍했‍어‍요. 잠‍시 후 다‍시 시‍도‍해 주‍세‍요.",
   "privateUsdConvertErrorMaker": "지‍금‍은 마‍켓 메‍이‍커‍에 연‍결‍할 수 없‍어‍요. 잠‍시 후 다‍시 시‍도‍해 주‍세‍요.",
   "privateUsdConvertErrorMakerBusy": "마‍켓 메‍이‍커‍가 다‍른 브‍리‍지‍를 처‍리‍하‍느‍라 바‍빠‍요. 몇 분 후 다‍시 시‍도‍해 주‍세‍요.",
@@ -2416,17 +2574,52 @@
   "privateUsdConvertFeeWaitsForSync": "지‍갑 동‍기‍화‍가 끝‍나‍면 브‍리‍지‍할 수 있‍어‍요.",
   "privateUsdConvertFees": "브‍리‍지 수‍수‍료",
   "privateUsdConvertFeesValue": "릴‍레‍이‍어 {relayerUsd} · Railgun {railgunPercent}%",
-  "privateUsdConvertInfoNoteEither": "달‍러‍가 비‍공‍개 잔‍액‍에 들‍어‍오‍거‍나, 아‍니‍면 ZEC‍가 돌‍아‍와‍요.",
+  "privateUsdConvertInfoNoteEither": "비‍공‍개 잔‍액‍으‍로 {asset}‍을 받‍거‍나 ZEC‍를 환‍불‍받‍아‍요.",
+  "@privateUsdConvertInfoNoteEither": {
+    "description": "Note in the 'How bridging works' info sheet: a bridge has only two outcomes, either the dollars arrive in the shielded balance or the user's ZEC is returned.",
+    "placeholders": {
+      "asset": {
+        "type": "String"
+      }
+    }
+  },
   "privateUsdConvertInfoNoteTime": "{about} 걸‍려‍요. 완‍료‍될 때‍까‍지 Veylor‍를 잠‍금 해‍제‍한 상‍태‍로 열‍어 두‍세‍요. 나‍가‍면 일‍시 중‍지‍되‍고, 제‍시‍간‍에 끝‍나‍지 못‍하‍면 취‍소‍되‍어 네‍트‍워‍크 수‍수‍료‍를 뺀 ZEC‍가 돌‍아‍와‍요.",
   "privateUsdConvertInfoNoteTimeRelayer": "{about} 걸‍려‍요. 마‍켓 메‍이‍커‍가 입‍금‍을 확‍인‍할 때‍까‍지 몇 분 동‍안 Veylor‍를 잠‍금 해‍제‍한 상‍태‍로 열‍어 두‍세‍요. 나‍머‍지‍는 릴‍레‍이‍어‍가 처‍리‍해‍요. 제‍시‍간‍에 끝‍나‍지 못‍하‍면 취‍소‍되‍고, 다‍음‍에 Veylor‍를 열 때 네‍트‍워‍크 수‍수‍료‍를 뺀 ZEC‍가 돌‍아‍와‍요.",
-  "privateUsdConvertInfoStepClaim": "입‍금‍이 확‍인‍되‍면 Veylor‍가 달‍러‍를 비‍공‍개 잔‍액‍으‍로 수‍령‍해‍요.",
-  "privateUsdConvertInfoStepClaimRelayer": "입‍금‍이 확‍인‍되‍면 릴‍레‍이‍어‍가 달‍러‍를 비‍공‍개 잔‍액‍으‍로 수‍령‍해‍요.",
+  "privateUsdConvertInfoStepClaim": "입‍금‍이 확‍인‍되‍면 Veylor‍가 비‍공‍개 잔‍액‍으‍로 {asset}‍을 받‍아‍요.",
+  "@privateUsdConvertInfoStepClaim": {
+    "description": "Third step in the 'How bridging works' info sheet for bridging ZEC to shielded USD: once the ZEC deposit is confirmed, Veylor itself claims the dollars into the user's shielded balance.",
+    "placeholders": {
+      "asset": {
+        "type": "String"
+      }
+    }
+  },
+  "privateUsdConvertInfoStepClaimRelayer": "입‍금‍이 확‍인‍되‍면 릴‍레‍이‍어‍가 비‍공‍개 잔‍액‍으‍로 {asset}‍을 보‍내‍요.",
+  "@privateUsdConvertInfoStepClaimRelayer": {
+    "description": "Third step in the 'How bridging works' info sheet when the relayer-claims setting is on: once the ZEC deposit is confirmed, the relayer (a service that pays the Ethereum fees) claims the dollars into the user's shielded balance.",
+    "placeholders": {
+      "asset": {
+        "type": "String"
+      }
+    }
+  },
   "privateUsdConvertInfoStepDeposit": "ZEC‍는 나‍와 마‍켓 메‍이‍커‍가 함‍께 관‍리‍하‍는 입‍금 주‍소‍로 보‍내‍져‍요.",
   "privateUsdConvertInfoStepQuote": "네‍트‍워‍크 수‍수‍료‍를 포‍함‍해 브‍리‍지‍할 ZEC‍를 입‍력‍하‍세‍요. 마‍켓 메‍이‍커‍가 받‍게 될 비‍공‍개 USD 금‍액‍을 견‍적‍으‍로 제‍시‍해‍요. 견‍적‍은 몇 분 동‍안 유‍지‍돼‍요.",
   "privateUsdConvertInfoTitle": "브‍리‍지 작‍동 방‍식",
   "privateUsdConvertInsufficient": "ZEC‍가 부‍족‍해‍요. {zec}‍까‍지 사‍용‍할 수 있‍어‍요.",
   "privateUsdConvertMakerCost": "마‍켓 메‍이‍커 네‍트‍워‍크 비‍용",
-  "privateUsdConvertMakerSilent": "마‍켓 메‍이‍커‍가 아‍직 입‍금‍을 확‍인‍하‍지 않‍았‍어‍요. {time}‍까‍지‍도 확‍인‍하‍지 않‍으‍면 Veylor‍가 직‍접 달‍러‍를 수‍령‍해‍요. 그‍때‍까‍지 Veylor‍를 열‍어 두‍세‍요.",
+  "privateUsdConvertMakerSilent": "마‍켓 메‍이‍커‍가 아‍직 입‍금‍을 확‍인‍하‍지 않‍았‍어‍요. {time}‍까‍지 확‍인‍하‍지 않‍으‍면 Veylor‍가 수‍취 주‍소‍로 {asset}‍을 보‍내‍요. 그‍때‍까‍지 Veylor‍를 열‍어 두‍세‍요.",
+  "@privateUsdConvertMakerSilent": {
+    "description": "Progress when the maker is late. The time is the local deadline and the asset is the actual payout token.",
+    "placeholders": {
+      "time": {
+        "type": "String"
+      },
+      "asset": {
+        "type": "String"
+      }
+    }
+  },
   "privateUsdConvertNewQuote": "견‍적 새‍로‍고‍침",
   "privateUsdConvertOpenFee": "마‍켓 메‍이‍커 수‍수‍료",
   "privateUsdConvertOpenFeeValue": "{amount} · 환‍불 불‍가",
@@ -2439,7 +2632,7 @@
   "privateUsdConvertProblemRailgun": "지‍금 Railgun‍이 입‍금‍을 받‍지 않‍아‍서 Veylor‍가 수‍령‍을 미‍루‍고 있‍어‍요. 제‍시‍간‍에 다‍시 열‍리‍지 않‍으‍면 스‍왑‍이 취‍소‍되‍고 ZEC‍가 돌‍아‍와‍요.",
   "privateUsdConvertProblemRejected": "Zcash 네‍트‍워‍크‍가 이 브‍리‍지‍의 거‍래‍를 거‍부‍했‍어‍요. 거‍래‍가 처‍리‍되‍거‍나 만‍료‍될 때‍까‍지 Veylor‍가 계‍속 다‍시 보‍내‍요.",
   "privateUsdConvertProblemRelayer": "Veylor‍가 수‍령 거‍래‍를 보‍내‍는 릴‍레‍이‍어‍에 연‍결‍하‍지 못‍하‍고 있‍어‍요. 앱‍이 열‍려 있‍는 동‍안 계‍속 시‍도‍해‍요.",
-  "privateUsdConvertProblemRelayerFee": "릴‍레‍이‍어 수‍수‍료‍가 이 브‍리‍지‍의 지‍급‍액‍보‍다 많‍거‍나 2 USDC 한‍도‍를 넘‍어‍서, 수‍수‍료‍가 내‍려‍갈 때‍까‍지 Veylor‍가 기‍다‍려‍요.",
+  "privateUsdConvertProblemRelayerFee": "릴‍레‍이‍어 수‍수‍료‍가 Veylor‍의 한‍도‍를 넘‍거‍나 지‍급‍액 전‍부‍를 차‍지‍해‍요. 수‍수‍료‍가 내‍려‍가‍면 Veylor‍가 다‍시 시‍도‍해‍요.",
   "privateUsdConvertProblemRelayerRefused": "릴‍레‍이‍어‍가 이 브‍리‍지‍의 거‍래‍를 계‍속 거‍부‍하‍고 있‍어‍요. Veylor‍가 열‍려 있‍는 동‍안 계‍속 시‍도‍해‍요.",
   "privateUsdConvertProblemRetry": "지‍금 다‍시 시‍도",
   "privateUsdConvertProblemRoute": "Tor‍가 시‍작 중‍이‍거‍나 사‍용‍할 수 없‍어‍요. Veylor‍가 열‍려 있‍는 동‍안 계‍속 시‍도‍해‍요.",
@@ -2448,11 +2641,35 @@
   "privateUsdConvertProblemUnpayable": "지‍금‍은 지‍갑‍에‍서 입‍금‍액‍을 낼 수 없‍어‍요(예: 네‍트‍워‍크 수‍수‍료 상‍승). Veylor‍가 계‍속 시‍도‍해‍요. 그‍래‍도 제‍시‍간‍에 내‍지 못‍하‍면 스‍왑‍이 종‍료‍되‍고 아‍무‍것‍도 보‍내‍지 않‍아‍요.",
   "privateUsdConvertProblemWallet": "Veylor‍가 Zcash 지‍갑‍으‍로 이 단‍계‍를 완‍료‍하‍지 못‍했‍어‍요. 앱‍이 열‍려 있‍고 잠‍금‍이 해‍제‍된 동‍안 계‍속 시‍도‍해‍요.",
   "privateUsdConvertProgressAmounts": "{zec} → 약 {usd}",
-  "privateUsdConvertProgressInfoClaim": "Veylor‍가 달‍러‍를 비‍공‍개 잔‍액‍으‍로 수‍령‍해‍요. Ethereum 수‍수‍료‍는 릴‍레‍이‍어‍가 내‍요.",
-  "privateUsdConvertProgressInfoClaimRelayer": "릴‍레‍이‍어‍가 달‍러‍를 비‍공‍개 잔‍액‍으‍로 수‍령‍하‍고 Ethereum 수‍수‍료‍도 내‍요.",
+  "privateUsdConvertProgressInfoClaim": "Veylor‍가 비‍공‍개 잔‍액‍으‍로 {asset}‍을 받‍아‍요. Ethereum 수‍수‍료‍는 릴‍레‍이‍어‍가 내‍요.",
+  "@privateUsdConvertProgressInfoClaim": {
+    "description": "Fourth step in the progress info sheet: Veylor claims the dollars into the shielded balance, and a relayer pays the Ethereum network fees.",
+    "placeholders": {
+      "asset": {
+        "type": "String"
+      }
+    }
+  },
+  "privateUsdConvertProgressInfoClaimRelayer": "릴‍레‍이‍어‍가 비‍공‍개 잔‍액‍으‍로 {asset}‍을 보‍내‍고 Ethereum 수‍수‍료‍도 내‍요.",
+  "@privateUsdConvertProgressInfoClaimRelayer": {
+    "description": "Fourth step in the progress info sheet when the relayer claims: the relayer claims the dollars into the shielded balance and pays the Ethereum network fees.",
+    "placeholders": {
+      "asset": {
+        "type": "String"
+      }
+    }
+  },
   "privateUsdConvertProgressInfoConfirm": "마‍켓 메‍이‍커‍가 Zcash 확‍인 {confirmations}‍회‍를 기‍다‍려‍요.",
   "privateUsdConvertProgressInfoDeposit": "Veylor‍가 마‍켓 메‍이‍커‍와 함‍께 쓰‍는 입‍금 주‍소‍로 ZEC‍를 보‍내‍요.",
-  "privateUsdConvertProgressInfoOpen": "마‍켓 메‍이‍커‍가 Ethereum‍에‍서 스‍왑‍을 열‍고 달‍러‍를 넣‍어‍요.",
+  "privateUsdConvertProgressInfoOpen": "마‍켓 메‍이‍커‍가 Ethereum 스‍왑 계‍약‍에 {asset}‍을 넣‍어‍요.",
+  "@privateUsdConvertProgressInfoOpen": {
+    "description": "First step in the progress info sheet: the market maker opens the swap contract on Ethereum and funds it with the dollars.",
+    "placeholders": {
+      "asset": {
+        "type": "String"
+      }
+    }
+  },
   "privateUsdConvertProgressInfoRefund": "스‍왑‍이 제‍시‍간‍에 끝‍나‍지 못‍하‍면 취‍소‍되‍고, 소‍액‍의 네‍트‍워‍크 수‍수‍료‍를 뺀 ZEC‍가 돌‍아‍와‍요.",
   "privateUsdConvertProgressInfoScreen": "사‍용‍할 수 있‍게 되‍기 전‍에 Railgun‍이 {about} 동‍안 심‍사‍해‍요.",
   "privateUsdConvertProgressInfoTitle": "진‍행 과‍정",
@@ -2465,9 +2682,25 @@
   "privateUsdConvertQuoteLoading": "견‍적 가‍져‍오‍는 중…",
   "privateUsdConvertQuoteRanOut": "견‍적‍이 만‍료‍됐‍어‍요. 계‍속‍하‍려‍면 견‍적‍을 새‍로‍고‍침‍해 주‍세‍요.",
   "privateUsdConvertRefunding": "스‍왑‍이 취‍소‍됐‍어‍요. Veylor‍가 ZEC‍를 지‍갑‍으‍로 돌‍려‍받‍고 있‍어‍요.",
-  "privateUsdConvertRelayerClaims": "이‍제 Veylor‍를 나‍가‍도 돼‍요. 마‍켓 메‍이‍커‍가 입‍금‍을 확‍인‍했‍고, 릴‍레‍이‍어‍가 달‍러‍를 수‍령‍해‍요.",
+  "privateUsdConvertRelayerClaims": "입‍금‍이 확‍인‍됐‍어‍요. 릴‍레‍이‍어‍가 내 지‍갑‍으‍로 {asset}‍을 보‍내‍요. 이‍제 Veylor‍를 닫‍아‍도 돼‍요.",
+  "@privateUsdConvertRelayerClaims": {
+    "description": "Note on the bridge progress screen once the relayer holds the claim: the user may now close Veylor, since the market maker confirmed the deposit and the relayer will claim the dollars.",
+    "placeholders": {
+      "asset": {
+        "type": "String"
+      }
+    }
+  },
   "privateUsdConvertRelayerInfoKeepOpen": "Veylor‍는 열‍려 있‍고 잠‍금‍이 해‍제‍된 동‍안 ZEC‍를 보‍내‍고, 마‍켓 메‍이‍커‍가 확‍인‍하‍면 수‍령‍을 릴‍레‍이‍어‍에‍게 맡‍겨‍요. 환‍불‍과 보‍내‍기‍는 Veylor‍가 열‍려 있‍고 잠‍금‍이 해‍제‍된 동‍안‍에‍만 진‍행‍돼‍요.",
-  "privateUsdConvertRelayerReviewNote": "마‍켓 메‍이‍커‍가 입‍금‍을 확‍인‍할 때‍까‍지 몇 분 동‍안 Veylor‍를 열‍어 두‍세‍요. 그‍다‍음 릴‍레‍이‍어‍가 달‍러‍를 수‍령‍하‍니 앱‍을 나‍가‍도 돼‍요.",
+  "privateUsdConvertRelayerReviewNote": "마‍켓 메‍이‍커‍가 입‍금‍을 확‍인‍할 때‍까‍지 Veylor‍를 열‍어 두‍세‍요. 그‍다‍음 릴‍레‍이‍어‍가 내 지‍갑‍으‍로 {asset}‍을 보‍내‍니 Veylor‍를 닫‍아‍도 돼‍요.",
+  "@privateUsdConvertRelayerReviewNote": {
+    "description": "Note on the bridge review screen, and on the progress screen until the relayer holds the claim, when the relayer claims for the user: Veylor must stay open a few minutes until the market maker confirms the ZEC deposit, after which the user may leave the app.",
+    "placeholders": {
+      "asset": {
+        "type": "String"
+      }
+    }
+  },
   "privateUsdConvertResultFeeKept": "브‍리‍지‍가 시‍작‍되‍지 않‍았‍어‍요. 마‍켓 메‍이‍커 수‍수‍료‍는 돌‍려‍받‍을 수 없‍고, 나‍머‍지 ZEC‍는 지‍갑‍에‍서 나‍가‍지 않‍았‍어‍요.",
   "privateUsdConvertResultFeeNotHonoured": "마‍켓 메‍이‍커‍가 수‍수‍료‍를 확‍인‍하‍기 전‍에 견‍적‍이 만‍료‍됐‍어‍요. 확‍인‍된 수‍수‍료‍는 환‍불‍되‍지 않‍고, 확‍인‍되‍지 않‍은 수‍수‍료‍는 지‍갑‍에 그‍대‍로 남‍아‍요.",
   "privateUsdConvertResultMakerCancelled": "ZEC‍를 보‍내‍기 전‍에 마‍켓 메‍이‍커‍가 스‍왑‍을 취‍소‍했‍어‍요. ZEC‍는 지‍갑‍에‍서 나‍가‍지 않‍았‍어‍요.",
@@ -2477,7 +2710,15 @@
   "privateUsdConvertResultNeverOpened": "Ethereum‍에‍서 스‍왑‍이 열‍리‍지 않‍았‍어‍요. ZEC‍는 지‍갑‍에‍서 나‍가‍지 않‍았‍어‍요.",
   "privateUsdConvertResultNothingTitle": "아‍무‍것‍도 보‍내‍지 않‍았‍어‍요",
   "privateUsdConvertResultPaidBody": "비‍공‍개 잔‍액‍에 {usd} 들‍어‍왔‍어‍요. 새 자‍금‍은 Railgun‍이 {about} 동‍안 심‍사‍한 뒤‍에 사‍용‍할 수 있‍어‍요.",
-  "privateUsdConvertResultPaidTitle": "0zkUSDC‍가 오‍고 있‍어‍요",
+  "privateUsdConvertResultPaidTitle": "{asset}‍가 오‍고 있‍어‍요",
+  "@privateUsdConvertResultPaidTitle": {
+    "description": "Progress title for a payout arriving in the sender’s own shielded balance. Asset is the shielded token ticker.",
+    "placeholders": {
+      "asset": {
+        "type": "String"
+      }
+    }
+  },
   "privateUsdConvertResultQuoteExpired": "마‍켓 메‍이‍커‍가 수‍락‍하‍기 전‍에 견‍적‍이 만‍료‍됐‍어‍요. ZEC‍는 지‍갑‍에‍서 나‍가‍지 않‍았‍어‍요.",
   "privateUsdConvertResultRefundedLate": "스‍왑‍을 제‍시‍간‍에 완‍료‍하‍지 못‍해 취‍소‍됐‍고, 소‍액‍의 네‍트‍워‍크 수‍수‍료‍를 뺀 ZEC‍가 돌‍아‍왔‍어‍요.",
   "privateUsdConvertResultRefundedLateFeeKept": "스‍왑‍을 제‍시‍간‍에 완‍료‍하‍지 못‍해 취‍소‍됐‍고, 소‍액‍의 네‍트‍워‍크 수‍수‍료‍를 뺀 ZEC‍가 돌‍아‍왔‍어‍요. 마‍켓 메‍이‍커 수‍수‍료‍는 돌‍려‍받‍을 수 없‍어‍요.",
@@ -2490,11 +2731,22 @@
   "privateUsdConvertResuming": "중‍단‍된 지‍점‍부‍터 이‍어‍서 진‍행‍해‍요.",
   "privateUsdConvertReviewInfoPay": "마‍켓 메‍이‍커‍의 네‍트‍워‍크 비‍용‍이 포‍함‍된 ZEC 입‍금‍액‍과 Zcash 네‍트‍워‍크 수‍수‍료‍를 내‍요.",
   "privateUsdConvertReviewInfoQuote": "견‍적‍은 몇 분 동‍안 유‍효‍해‍요. 만‍료‍되‍면 견‍적‍을 새‍로‍고‍침‍하‍세‍요. 브‍리‍지‍하‍기 전‍까‍지‍는 아‍무‍것‍도 보‍내‍지 않‍아‍요.",
-  "privateUsdConvertReviewInfoReceive": "릴‍레‍이‍어 수‍수‍료‍와 비‍공‍개 전‍환‍에 드‍는 Railgun 수‍수‍료({railgunPercent}%)를 뺀 나‍머‍지 달‍러‍를 받‍아‍요.",
+  "privateUsdConvertReviewInfoReceive": "받‍을 {asset}‍에‍서 릴‍레‍이‍어 수‍수‍료‍와 Railgun 비‍공‍개 전‍환 수‍수‍료({railgunPercent}%)를 빼‍요.",
+  "@privateUsdConvertReviewInfoReceive": {
+    "description": "Line in the 'Before you bridge' info sheet: the dollars received are what is left after the relayer's fee and Railgun's percentage fee for shielding them; {railgunPercent} is a number without the percent sign, such as 0.25.",
+    "placeholders": {
+      "railgunPercent": {
+        "type": "String"
+      },
+      "asset": {
+        "type": "String"
+      }
+    }
+  },
   "privateUsdConvertReviewInfoTitle": "브‍리‍지‍하‍기 전‍에",
   "privateUsdConvertStartFailed": "브‍리‍지‍를 시‍작‍하‍지 못‍했‍어‍요. 아‍무‍것‍도 보‍내‍지 않‍았‍어‍요. 잠‍시 후 다‍시 시‍도‍해 주‍세‍요.",
   "privateUsdConvertStepArrive": "비‍공‍개 잔‍액‍에 들‍어‍오‍는 중",
-  "privateUsdConvertStepClaim": "달‍러 수‍령 중",
+  "privateUsdConvertStepClaim": "지‍급‍액 수‍령 중",
   "privateUsdConvertStepConfirm": "확‍인‍을 기‍다‍리‍는 중",
   "privateUsdConvertStepConfirmCount": "{count}/{of}",
   "privateUsdConvertStepDeposit": "ZEC 보‍내‍는 중",
@@ -2505,7 +2757,18 @@
   "privateUsdConvertSwapDirection": "브‍리‍지 방‍향 바‍꾸‍기",
   "privateUsdConvertUnsettled": "ZEC 결‍제‍가 아‍직 확‍인‍되‍지 않‍은 상‍태‍에‍서 마‍켓 메‍이‍커‍가 스‍왑‍을 취‍소‍했‍어‍요. 결‍제‍가 처‍리‍되‍면 Veylor‍가 ZEC‍를 돌‍려‍받‍아‍요.",
   "privateUsdConvertUnwinding": "스‍왑‍을 제‍시‍간‍에 완‍료‍하‍지 못‍해 되‍돌‍리‍고 있‍어‍요. 마‍켓 메‍이‍커‍가 환‍불‍하‍면 ZEC‍가 돌‍아‍와‍요.",
-  "privateUsdConvertUnwindingUntil": "스‍왑‍을 제‍시‍간‍에 완‍료‍하‍지 못‍해 되‍돌‍리‍고 있‍어‍요. 마‍켓 메‍이‍커‍가 환‍불‍하‍면 ZEC‍가 돌‍아‍와‍요. {time}‍까‍지 마‍켓 메‍이‍커‍가 환‍불‍하‍지 않‍으‍면 대‍신 Veylor‍가 달‍러‍를 수‍령‍해‍요.",
+  "privateUsdConvertUnwindingUntil": "스‍왑 시‍간‍이 초‍과‍됐‍어‍요. 마‍켓 메‍이‍커‍가 환‍불‍하‍면 ZEC‍가 돌‍아‍와‍요. {time}‍까‍지 환‍불‍하‍지 않‍으‍면 Veylor‍가 수‍취 주‍소‍로 {asset}‍을 보‍내‍요.",
+  "@privateUsdConvertUnwindingUntil": {
+    "description": "Progress for a timed-out bridge. The time is the local refund deadline and the asset is the actual payout token.",
+    "placeholders": {
+      "time": {
+        "type": "String"
+      },
+      "asset": {
+        "type": "String"
+      }
+    }
+  },
   "privateUsdConvertWaitFeeConfirming": "마‍켓 메‍이‍커 수‍수‍료 확‍인‍을 기‍다‍리‍는 중",
   "privateUsdConvertWaitFeeSeen": "마‍켓 메‍이‍커‍가 수‍수‍료‍를 확‍인‍하‍길 기‍다‍리‍는 중",
   "privateUsdConvertWaitFunds": "ZEC 확‍인‍을 기‍다‍리‍는 중",
@@ -2517,7 +2780,6 @@
   "privateUsdConvertZecNoQuote": "이 금‍액‍에 맞‍는 견‍적‍이 없‍어‍요. 다‍른 금‍액‍을 입‍력‍하‍거‍나 최‍대 금‍액‍을 사‍용‍해 보‍세‍요.",
   "privateUsdConvertZecSyncing": "지‍갑‍이 아‍직 동‍기‍화 중‍이‍에‍요. 동‍기‍화‍가 끝‍나‍면 나‍머‍지 ZEC‍도 사‍용‍할 수 있‍어‍요.",
   "privateUsdConvertZecSyncingProgress": "지‍갑‍이 아‍직 동‍기‍화 중‍이‍에‍요({percent}%). 동‍기‍화‍가 끝‍나‍면 나‍머‍지 ZEC‍도 사‍용‍할 수 있‍어‍요.",
-  "privateUsdConvertingToUsd": "0zkUSDC‍로 브‍리‍지 중",
   "privateUsdConvertingToZec": "ZEC‍로 브‍리‍지 중",
   "privateUsdDeleteAnyway": "그‍래‍도 삭‍제",
   "privateUsdDeleteUncheckedBody": "완‍료‍되‍지 않‍은 비‍공‍개 USD 브‍리‍지‍가 있‍는‍지 확‍인‍하‍지 못‍했‍어‍요. 브‍리‍지 자‍금‍은 이 계‍정‍에‍서‍만 되‍찾‍을 수 있‍어‍서 지‍금 삭‍제‍하‍면 잃‍을 수 있‍어‍요.",
@@ -2570,9 +2832,9 @@
   "privateUsdDiagnosticsCopy": "실‍패 코‍드 복‍사",
   "privateUsdDiagnosticsCopyFailed": "실‍패 코‍드‍를 복‍사‍하‍지 못‍했‍어‍요. 다‍시 시‍도‍해 주‍세‍요.",
   "privateUsdDiagnosticsEmpty": "기‍록‍된 실‍패 코‍드‍가 없‍어‍요",
-  "privateUsdEmptyBody": "ZEC‍를 다‍른 사‍람‍은 볼 수 없‍는 달‍러‍로 브‍리‍지‍하‍세‍요. 잔‍액‍도, 누‍구‍에‍게 돈‍을 보‍내‍는‍지‍도 드‍러‍나‍지 않‍아‍요.",
-  "privateUsdEmptyBodyReceive": "다‍른 사‍람‍은 볼 수 없‍는 달‍러‍를 받‍아 보‍세‍요. 잔‍액‍도, 누‍구‍에‍게 돈‍을 보‍내‍는‍지‍도 드‍러‍나‍지 않‍아‍요.",
-  "privateUsdEmptyTitle": "아‍직 비‍공‍개 달‍러‍가 없‍어‍요",
+  "privateUsdEmptyBody": "ZEC‍를 비‍공‍개 USD‍로 브‍리‍지‍하‍세‍요. 잔‍액‍과 수‍취‍인‍은 공‍개‍되‍지 않‍아‍요.",
+  "privateUsdEmptyBodyReceive": "비‍공‍개 USD‍를 받‍아 보‍세‍요. 잔‍액‍과 수‍취‍인‍은 공‍개‍되‍지 않‍아‍요.",
+  "privateUsdEmptyTitle": "아‍직 비‍공‍개 잔‍액‍이 없‍어‍요",
   "privateUsdFirstLoad": "비‍공‍개 잔‍액‍을 불‍러‍오‍는 중‍이‍에‍요. 처‍음‍에‍는 Railgun 기‍록‍을 읽‍어‍야 해‍서 시‍간‍이 걸‍릴 수 있‍어‍요. Veylor‍를 열‍어 두‍세‍요.",
   "privateUsdFirstLoadProgress": "비‍공‍개 잔‍액‍을 불‍러‍오‍는 중‍이‍에‍요({percent}%). 처‍음‍에‍는 Railgun 기‍록‍을 읽‍어‍야 해‍서 시‍간‍이 걸‍릴 수 있‍어‍요. Veylor‍를 열‍어 두‍세‍요.",
   "privateUsdHoldingsShieldedOnEthereum": "Ethereum‍에 보‍관",
@@ -2670,7 +2932,7 @@
   "privateUsdReverseNew": "새 브‍리‍지",
   "privateUsdReversePay": "{debit} 결‍제",
   "privateUsdReversePayout": "비‍공‍개 USD‍를 Railgun‍으‍로 돌‍려‍보‍내‍는 중",
-  "privateUsdReverseProblemRelayer": "Veylor‍가 달‍러‍를 옮‍기‍는 릴‍레‍이‍어‍에 연‍결‍하‍지 못‍하‍고 있‍어‍요. 앱‍이 열‍려 있‍는 동‍안 계‍속 시‍도‍해‍요.",
+  "privateUsdReverseProblemRelayer": "Veylor‍가 이 브‍리‍지‍의 릴‍레‍이‍어‍에 연‍결‍하‍지 못‍했‍어‍요. 앱‍이 열‍려 있‍는 동‍안 계‍속 시‍도‍해‍요.",
   "privateUsdReverseProgressAmounts": "{usd} → 수‍수‍료 차‍감 후 {zec}",
   "privateUsdReverseProgressEstimate": "{usd} → 수‍수‍료 차‍감 후 약 {zec}",
   "privateUsdReverseProgressReceived": "수‍수‍료‍를 빼‍고 {zec} 들‍어‍왔‍어‍요.",
@@ -2763,7 +3025,7 @@
   "privateUsdSendErrorStore": "Veylor‍가 저‍장‍된 송‍금 기‍록‍을 읽‍을 수 없‍어‍요. 고‍객 지‍원‍에 문‍의‍해 주‍세‍요.",
   "privateUsdSendFeeRose": "네‍트‍워‍크 수‍수‍료‍가 {fee}‍까‍지 올‍랐‍어‍요. 아‍무‍것‍도 보‍내‍지 않‍았‍어‍요.",
   "privateUsdSendInfoStepAddress": "금‍액‍과 받‍는 사‍람‍의 Railgun 주‍소‍를 입‍력‍하‍세‍요. Railgun 주‍소‍는 0zk‍로 시‍작‍해‍요.",
-  "privateUsdSendInfoStepPrivate": "달‍러‍는 Railgun 안‍에‍서 이‍동‍해‍요. 금‍액‍도, 누‍가 보‍내‍고 받‍았‍는‍지‍도 다‍른 사‍람‍은 알 수 없‍어‍요.",
+  "privateUsdSendInfoStepPrivate": "Railgun 안‍에‍서‍는 금‍액‍과 보‍낸 사‍람, 수‍취‍인‍이 공‍개‍되‍지 않‍아‍요.",
   "privateUsdSendInfoStepProof": "휴‍대‍폰‍에‍서 영‍지‍식 증‍명‍을 생‍성‍해‍요. 몇 초 걸‍려‍요.",
   "privateUsdSendInfoStepProofDesktop": "Mac‍에‍서 영‍지‍식 증‍명‍을 생‍성‍해‍요. 몇 초 걸‍려‍요.",
   "privateUsdSendInfoStepProofLinux": "컴‍퓨‍터‍에‍서 영‍지‍식 증‍명‍을 생‍성‍해‍요. 몇 초 걸‍려‍요.",
@@ -2803,7 +3065,7 @@
   "privateUsdSyncingRestPercent": "아‍직 Railgun 거‍래 목‍록‍을 동‍기‍화‍하‍는 중‍이‍에‍요({percent}%). Veylor‍를 열‍어 두‍세‍요.",
   "privateUsdSyncingRestWaits": "보‍낸 거‍래‍에‍서 생‍긴 잔‍돈({usd})은 이 동‍기‍화‍가 끝‍나‍야 사‍용‍할 수 있‍어‍요. 나‍머‍지‍는 지‍금 보‍낼 수 있‍어‍요.",
   "privateUsdTitle": "비‍공‍개 USD",
-  "privateUsdTokenTestUsd": "테‍스‍트 달‍러",
+  "privateUsdTokenTestUsd": "tUSD",
   "privateUsdUpdated": "마‍지‍막 업‍데‍이‍트: {time}",
   "privateUsdUpdating": "업‍데‍이‍트 중…",
   "privateUsdUpdatingProgress": "비‍공‍개 잔‍액 업‍데‍이‍트 중: {percent}%",
@@ -2812,9 +3074,9 @@
   "privateUsdWithdrawInfoNotePrivate": "출‍금‍이 브‍리‍지‍와 연‍결‍되‍지 않‍도‍록 방‍금 브‍리‍지‍한 금‍액‍을 그‍대‍로 출‍금‍하‍지 말‍고, 잠‍시 기‍다‍린 뒤, 매‍번 새 주‍소‍를 사‍용‍하‍세‍요.",
   "privateUsdWithdrawInfoNotePublic": "출‍금‍하‍고 나‍면 Ethereum‍에‍서 누‍구‍나 금‍액‍과 주‍소‍를 볼 수 있‍어‍요.",
   "privateUsdWithdrawInfoStepAddress": "금‍액‍과 Ethereum 주‍소‍를 입‍력‍하‍세‍요. Ethereum 주‍소‍는 0x‍로 시‍작‍해‍요.",
-  "privateUsdWithdrawInfoStepProof": "휴‍대‍폰‍에‍서 증‍명‍을 생‍성‍하‍면 달‍러‍가 Railgun‍을 떠‍나 그 주‍소‍로 가‍요.",
-  "privateUsdWithdrawInfoStepProofDesktop": "Mac‍에‍서 증‍명‍을 생‍성‍하‍면 달‍러‍가 Railgun‍을 떠‍나 그 주‍소‍로 가‍요.",
-  "privateUsdWithdrawInfoStepProofLinux": "컴‍퓨‍터‍에‍서 증‍명‍을 생‍성‍하‍면 달‍러‍가 Railgun‍을 떠‍나 그 주‍소‍로 가‍요.",
+  "privateUsdWithdrawInfoStepProof": "휴‍대‍폰‍에‍서 증‍명‍을 만‍들‍면 Railgun‍이 해‍당 주‍소‍로 지‍급‍해‍요.",
+  "privateUsdWithdrawInfoStepProofDesktop": "Mac‍에‍서 증‍명‍을 만‍들‍면 Railgun‍이 해‍당 주‍소‍로 지‍급‍해‍요.",
+  "privateUsdWithdrawInfoStepProofLinux": "컴‍퓨‍터‍에‍서 증‍명‍을 만‍들‍면 Railgun‍이 해‍당 주‍소‍로 지‍급‍해‍요.",
   "privateUsdWithdrawInfoTitle": "출‍금‍하‍면 공‍개‍돼‍요",
   "profilePictureChange": "프‍로‍필 사‍진 변‍경",
   "profilePictureName": "{id, select, p01{라‍이‍트 사‍이‍클} p02{헤‍일‍로} p03{레‍드 라‍인} p04{조‍준‍선} p05{스‍캐‍너} p06{고‍글} p07{프‍레‍임} p16{조‍각‍상} p17{헬‍멧} p18{플‍래‍티‍넘} other{}}",

@@ -50,6 +50,7 @@ void main() {
 
     expect(activity.sends, [previewPrivateUsdSendRecord()]);
     expect(activity.receipts, [previewPrivateUsdReceipt()]);
+    expect(activity.tokenSymbol, 'tUSD');
   });
 
   // A bridge's row stands in for its market maker fee's own wallet
@@ -141,6 +142,12 @@ const _sepolia = ApiDeployment(
   maxRelayerFee: '2000000',
   minSwapUnits: 5000000,
   maxSwapUnits: 50000000,
-  usdTokens: [ApiUsdToken(address: _dollars, symbol: 'tUSD')],
+  usdTokens: [
+    ApiUsdToken(
+      address: '0x1c7D4B196Cb0C7B01d743Fbc6116a902379C7238',
+      symbol: 'USDC',
+    ),
+    ApiUsdToken(address: _dollars, symbol: 'tUSD'),
+  ],
   bridgeAvailable: true,
 );

@@ -100,6 +100,7 @@ class MobilePrivateUsdConversionView extends StatelessWidget {
               status: presentation.status,
               payAmountText: presentation.payAmountText,
               receiveAmountText: presentation.receiveAmountText,
+              publicPayoutSymbol: presentation.publicPayoutSymbol,
               bridged: presentation.bridged,
               celebrate: celebrate,
               onBridgedImpact: onBridgedImpact,
@@ -293,6 +294,7 @@ class PrivateUsdProgressBody extends StatelessWidget {
     required this.receiveAmountText,
     required this.onRetry,
     this.bridged = false,
+    this.publicPayoutSymbol,
     this.celebrate = false,
     this.onBridgedImpact,
     this.resultTitle,
@@ -319,6 +321,7 @@ class PrivateUsdProgressBody extends StatelessWidget {
   /// It finished, screened: [PrivateUsdBridgedHero] stands for the result
   /// card.
   final bool bridged;
+  final String? publicPayoutSymbol;
   final bool celebrate;
   final VoidCallback? onBridgedImpact;
   final String? resultTitle;
@@ -433,6 +436,7 @@ class PrivateUsdProgressBody extends StatelessWidget {
             status.receiveLabel,
             receiveAmountText,
             status.receiveAsset,
+            publicPayoutSymbol: publicPayoutSymbol,
           ),
           headerToBodyGap: AppSpacing.xs,
           activeTab: activeTab,
@@ -458,15 +462,16 @@ class PrivateUsdProgressBody extends StatelessWidget {
     AppLocalizations l10n,
     String label,
     String amountText,
-    SwapAsset asset,
-  ) => MobileSwapReviewHeaderRow(
+    SwapAsset asset, {
+    String? publicPayoutSymbol,
+  }) => MobileSwapReviewHeaderRow(
     label: label,
     amountText: amountText,
     asset: asset,
-    icon: privateUsdHeaderIcon(asset),
+    icon: privateUsdHeaderIcon(asset, publicPayout: publicPayoutSymbol != null),
     bottomText: asset == SwapAsset.zec
         ? l10n.privateUsdShieldedZec
-        : l10n.privateUsdTitle,
+        : (publicPayoutSymbol ?? l10n.privateUsdTitle),
   );
 }
 

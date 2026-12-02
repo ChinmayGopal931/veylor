@@ -11,11 +11,6 @@ import 'private_usd_use_cases.dart';
 
 // ── Send and withdraw ────────────────────────────────────────────────────
 
-/// Previews have no Rust: a full-length `0zk1` address reads as valid.
-bool previewPrivateUsdIsRailgunAddress(String address) =>
-    address.startsWith('0zk1') &&
-    address.length == previewPrivateUsdRecipient.length;
-
 final _balances = previewPrivateUsdBalance(available: 1250.4).balances;
 
 /// The relayer's floor, $0.50, is what a send leaves until it is priced.

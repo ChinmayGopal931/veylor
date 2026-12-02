@@ -52,14 +52,22 @@ class PrivateUsdConversionBannerView extends StatelessWidget {
     return MobileHomeEntryCard(
       key: const ValueKey('private_usd_conversion_banner'),
       icon: AppIcons.warning,
-      // Private USD's logo, unless it asks for attention.
-      leading: banner.attention ? null : const PrivateUsdLogo(),
+      leading: banner.attention
+          ? null
+          : PrivateUsdLogo(publicPayout: banner.publicPayout),
       title: banner.title(context.l10n),
       // Every step still to come needs the seed, so the app must stay open,
       // unless the relayer holds the claim.
       subtitle: banner.claimHandedOver
           ? context.l10n.privateUsdBannerRelayerDetail(
               banner.detail(context.l10n),
+              banner.forward?.record.recipient == null
+                  ? context.l10n.privateUsdBannerRelayerClaims(
+                      banner.payoutSymbol,
+                    )
+                  : context.l10n.privateUsdBridgeRelayerClaim(
+                      banner.payoutSymbol,
+                    ),
             )
           : context.l10n.privateUsdBannerDetail(banner.detail(context.l10n)),
       emphasized: true,

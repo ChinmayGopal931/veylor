@@ -77,7 +77,7 @@ The Kotlin driver in `of/` is the source of truth. Where `zc/` (the Rust referen
 | Call | Body | 200 answer |
 |---|---|---|
 | `GET /v1/info` | — | `{apiVersion:1, maker, chainId, contract, token, zcashNetwork:"mainnet"\|"testnet", reverseEnabled, contractKind?, minWindow?, lateWindow?}`. Windows the info names must be the pinned ones, and a kind must be `windows` (`WrongDeployment`); all three are optional because mainnet's lock-contract services name none. |
-| `POST /v1/quote` | `{units, payout: authAddress, payoutNote}` | `{quoteId, maker, makerShare, makerProof, chainId, contract, token, amount, depositZat, expiresAt, networkCost?, openFee?}`; `openFee: {zat, address}` is what the maker asks before it opens the swap (below) |
+| `POST /v1/quote` | `{units, payout: authAddress, payoutNote?}` | `{quoteId, maker, makerShare, makerProof, chainId, contract, token, amount, depositZat, expiresAt, networkCost?, openFee?}`; `openFee: {zat, address}` is what the maker asks before it opens the swap (below) |
 | `POST /v1/quote/{quoteId}/accept` | `{userShare, userProof, viewingKeys}` | `{swapId, t0, t1, ticket, lateWindow?}`; a `lateWindow` other than the pinned one is another contract's (`NothingSent(MISMATCH)`, nothing paid) |
 | `POST /v1/reverse/quote` | `{units, user: authAddress, refundNote}` | `{terms: <Quote>, user, refundNote, fundingDeadline, readyDeadline, refundAfter}` |
 | `POST /v1/reverse/quote/{quoteId}/accept` | as forward | `{swapId, t0, t1, ticket, lateWindow?}`; another `lateWindow` cancels the conversion, nothing paid |
@@ -241,6 +241,16 @@ Terms hashes (amount 150000000, t0 1790003600, t1 1790007200, makerKey E, userKe
 - Deposit notes have vectors of their own, inline in `deposits.rs`'s tests (`deposit_notes_are_the_ones_the_android_wallet_builds`): the seed above's testnet deposit address 0 shielding for an authorization valid before 1790000000, and its vault's first rescue (nonce 0), both into the Railgun wallet of a seed of 64 × `0x08`. zecSwap's `crates/zecswap-jni/tests/deposits.rs` and the Android module's `AtomicSwapTest.depositNotes` pin the same words, so every client that signs for a deposit address builds the note libzecswap would.
 
 ### 5.6 Forward (ZEC → USD) state machine
+
+Veylor stores the reviewed destination when it accepts a quote. Records that
+predate the destination field pay the account's own Railgun note. For another
+`0zk` address, the sender derives the note for that recipient and the maker
+receives its commitment. For a public address the maker quote omits
+`payoutNote`, and the on-chain terms use zero. The pinned relayer advertises
+its public fee in `payoutTo`. The payout carries `to` and a signature over
+`PayoutTo(bytes32 id,address to,address relayer,uint128 fee)`. A confirmed
+`PaidTo` must name the reviewed recipient and the pinned relayer. The public
+recipient receives the swap amount less the fee in that event.
 
 **Record** (`of/AtomicSwapModels.kt:76-107`; stored flat by `AtomicSwapRecordSerializer` `:209-292`):
 

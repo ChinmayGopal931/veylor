@@ -17,10 +17,12 @@ import '../../../swap/domain/swap_asset.dart';
 import '../../../swap/widgets/mobile/mobile_swap_review_header.dart';
 import '../../models/private_usd_balances.dart';
 import '../../models/private_usd_reverse_presentation.dart';
+import '../../models/private_usd_send.dart';
 import '../../private_usd_copy.dart';
 import '../../providers/private_usd_convert_provider.dart';
 import '../../providers/private_usd_reverse_convert_provider.dart';
 import 'private_usd_convert_widgets.dart';
+import '../private_usd_bridge_destination.dart';
 import 'private_usd_flow_widgets.dart';
 import 'private_usd_info_sheets.dart';
 import 'private_usd_logo.dart';
@@ -62,6 +64,10 @@ class MobilePrivateUsdConvertView extends StatelessWidget {
     required this.onBack,
     required this.relayerClaims,
     this.focusNode,
+    this.onDestinationChanged,
+    this.chainId,
+    this.tokenSymbol = PrivateUsdCopy.usdcSymbol,
+    this.isRailgunAddress = privateUsdIsRailgunAddress,
     this.privacyModeEnabled = false,
     this.privateUsdAvailable,
     this.zecUsdPrice,
@@ -72,6 +78,10 @@ class MobilePrivateUsdConvertView extends StatelessWidget {
   });
 
   final PrivateUsdConvertState state;
+  final void Function(PrivateUsdPayoutMode, String)? onDestinationChanged;
+  final int? chainId;
+  final String tokenSymbol;
+  final PrivateUsdRailgunAddressCheck isRailgunAddress;
   final TextEditingController controller;
   final FocusNode? focusNode;
   final bool privacyModeEnabled;
@@ -109,6 +119,14 @@ class MobilePrivateUsdConvertView extends StatelessWidget {
       onInfo: () => showPrivateUsdConvertInfoSheet(
         context,
         takes: _forwardTakes(blockTimes),
+        tokenSymbol: tokenSymbol,
+        destinationInfo: state.toWallet
+            ? null
+            : PrivateUsdCopy.bridgeDestinationInfo(
+                context.l10n,
+                public: state.toPublic,
+                tokenSymbol: tokenSymbol,
+              ),
         relayerClaims: relayerClaims,
       ),
       pay: PrivateUsdAmountPanel(
@@ -146,12 +164,21 @@ class MobilePrivateUsdConvertView extends StatelessWidget {
             : null,
       ),
       receive: PrivateUsdEstimatePanel(
-        caption: const PrivateUsdPanelCaption.privateUsd(),
+        destination: PrivateUsdBridgeDestination(
+          state: state,
+          chainId: chainId,
+          tokenSymbol: tokenSymbol,
+          isRailgunAddress: isRailgunAddress,
+          onChanged: onDestinationChanged,
+        ),
+        caption: state.toPublic
+            ? PrivateUsdPanelCaption.publicToken(tokenSymbol)
+            : const PrivateUsdPanelCaption.privateUsd(),
         quoting: state.quoting,
         estimate: quoted
             ? _masked(formatPrivateUsd(quote.receives), privacyModeEnabled)
             : null,
-        available: available == null
+        available: !state.toWallet || available == null
             ? null
             : _masked(formatPrivateUsd(available), privacyModeEnabled),
       ),
@@ -395,10 +422,18 @@ class MobilePrivateUsdConvertReviewView extends StatelessWidget {
     required this.onBack,
     required this.onConfirm,
     required this.onRefreshQuote,
+    this.onDestinationChanged,
+    this.chainId,
+    this.tokenSymbol = PrivateUsdCopy.usdcSymbol,
+    this.isRailgunAddress = privateUsdIsRailgunAddress,
     super.key,
   });
 
   final PrivateUsdConvertState state;
+  final void Function(PrivateUsdPayoutMode, String)? onDestinationChanged;
+  final int? chainId;
+  final String tokenSymbol;
+  final PrivateUsdRailgunAddressCheck isRailgunAddress;
   final bool privacyModeEnabled;
 
   /// The relayer claims for this bridge (Settings): Veylor stays open only
@@ -413,31 +448,46 @@ class MobilePrivateUsdConvertReviewView extends StatelessWidget {
     final quote = state.quote;
     return _ReviewLayout(
       onBack: onBack,
+      destination: PrivateUsdBridgeDestination(
+        key: const ValueKey('bridge_review_destination'),
+        state: state,
+        onChanged: onDestinationChanged,
+        chainId: chainId,
+        tokenSymbol: tokenSymbol,
+        isRailgunAddress: isRailgunAddress,
+      ),
       onInfo: () => showPrivateUsdReviewInfoSheet(
         context,
         railgunPercent: kPrivateUsdRailgunFeePercent,
+        tokenSymbol: tokenSymbol,
+        destinationInfo: state.toWallet
+            ? null
+            : PrivateUsdCopy.bridgeDestinationInfo(
+                context.l10n,
+                public: state.toPublic,
+                tokenSymbol: tokenSymbol,
+              ),
         relayerClaims: relayerClaims,
       ),
-      pay: quote == null
-          ? null
-          : MobileSwapReviewHeaderRow(
-              label: context.l10n.privateUsdConvertYouPay,
-              amountText: _masked(_zec(quote.totalZat), privacyModeEnabled),
-              asset: SwapAsset.zec,
-              bottomText: privateUsdZecIncludesFeeNote(context.l10n, quote),
-            ),
-      receive: quote == null
-          ? null
-          : MobileSwapReviewHeaderRow(
-              label: context.l10n.privateUsdConvertYouReceive,
-              amountText: _masked(
-                formatPrivateUsd(quote.receives),
-                privacyModeEnabled,
-              ),
-              asset: SwapAsset.usdc,
-              icon: const PrivateUsdLogo(),
-              bottomText: context.l10n.privateUsdTitle,
-            ),
+      pay: MobileSwapReviewHeaderRow(
+        label: context.l10n.privateUsdConvertYouPay,
+        amountText: quote == null
+            ? PrivateUsdCopy.unknown
+            : _masked(_zec(quote.totalZat), privacyModeEnabled),
+        asset: SwapAsset.zec,
+        bottomText: privateUsdZecIncludesFeeNote(context.l10n, quote),
+      ),
+      receive: MobileSwapReviewHeaderRow(
+        label: state.toWallet
+            ? context.l10n.privateUsdConvertYouReceive
+            : context.l10n.commonRecipientGets,
+        amountText: quote == null
+            ? PrivateUsdCopy.unknown
+            : _masked(formatPrivateUsd(quote.receives), privacyModeEnabled),
+        asset: SwapAsset.usdc,
+        icon: PrivateUsdLogo(publicPayout: state.toPublic),
+        bottomText: state.toPublic ? tokenSymbol : context.l10n.privateUsdTitle,
+      ),
       ledger: quote == null
           ? null
           : PrivateUsdQuoteLedger(
@@ -445,7 +495,16 @@ class MobilePrivateUsdConvertReviewView extends StatelessWidget {
               privacyModeEnabled: privacyModeEnabled,
             ),
       note: relayerClaims
-          ? context.l10n.privateUsdConvertRelayerReviewNote
+          ? (state.toWallet
+                ? context.l10n.privateUsdConvertRelayerReviewNote(
+                    PrivateUsdCopy.receiveShieldedTab(tokenSymbol),
+                  )
+                : context.l10n.privateUsdBridgeRelayerReview(
+                    PrivateUsdCopy.payoutSymbol(
+                      tokenSymbol,
+                      public: state.toPublic,
+                    ),
+                  ))
           : context.l10n.privateUsdConvertBackgroundNote,
       state: state,
       message: state.message(context.l10n),
@@ -545,6 +604,7 @@ class _ReviewLayout extends StatelessWidget {
     required this.receive,
     required this.ledger,
     required this.note,
+    this.destination,
     required this.state,
     required this.message,
     required this.onConfirm,
@@ -557,6 +617,7 @@ class _ReviewLayout extends StatelessWidget {
   final MobileSwapReviewHeaderRow? receive;
   final Widget? ledger;
   final String? note;
+  final Widget? destination;
   final PrivateUsdConvertFlowState state;
   final String? message;
   final VoidCallback onConfirm;
@@ -580,8 +641,13 @@ class _ReviewLayout extends StatelessWidget {
         key: const ValueKey('mobile_private_usd_review_scroll'),
         top: 0,
         children: [
-          if (pay != null && receive != null && ledger != null) ...[
-            MobileSwapReviewHeader(pay: pay, receive: receive),
+          if (pay != null && receive != null)
+            MobileSwapReviewHeader(
+              pay: pay,
+              receive: receive,
+              receiveTrailing: destination,
+            ),
+          if (ledger != null) ...[
             ledger,
             const SizedBox(height: AppSpacing.xs),
             PrivateUsdQuoteExpiry(
@@ -610,7 +676,7 @@ class _ReviewLayout extends StatelessWidget {
           ],
         ],
       ),
-      action: expired
+      action: state.canRefreshQuote
           ? AppButton(
               key: const ValueKey('mobile_private_usd_review_refresh'),
               expand: true,
