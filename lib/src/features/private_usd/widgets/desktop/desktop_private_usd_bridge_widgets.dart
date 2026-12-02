@@ -38,6 +38,7 @@ Future<void> showDesktopPrivateUsdConvertInfo(
   BuildContext context, {
   required Duration takes,
   required bool relayerClaims,
+  required String tokenSymbol,
   String? destinationInfo,
 }) {
   final l10n = context.l10n;
@@ -52,11 +53,18 @@ Future<void> showDesktopPrivateUsdConvertInfo(
       l10n.privateUsdConvertInfoStepDeposit,
       destinationInfo ??
           (relayerClaims
-              ? l10n.privateUsdConvertInfoStepClaimRelayer
-              : l10n.privateUsdConvertInfoStepClaim),
+              ? l10n.privateUsdConvertInfoStepClaimRelayer(
+                  PrivateUsdCopy.receiveShieldedTab(tokenSymbol),
+                )
+              : l10n.privateUsdConvertInfoStepClaim(
+                  PrivateUsdCopy.receiveShieldedTab(tokenSymbol),
+                )),
     ],
     notes: [
-      if (destinationInfo == null) l10n.privateUsdConvertInfoNoteEither,
+      if (destinationInfo == null)
+        l10n.privateUsdConvertInfoNoteEither(
+          PrivateUsdCopy.receiveShieldedTab(tokenSymbol),
+        ),
       relayerClaims
           ? l10n.privateUsdConvertInfoNoteTimeRelayer(about)
           : l10n.privateUsdConvertInfoNoteTime(about),
@@ -69,6 +77,7 @@ Future<void> showDesktopPrivateUsdReviewInfo(
   BuildContext context, {
   required String railgunPercent,
   required bool relayerClaims,
+  required String tokenSymbol,
   String? destinationInfo,
 }) {
   final l10n = context.l10n;
@@ -78,7 +87,10 @@ Future<void> showDesktopPrivateUsdReviewInfo(
     steps: [
       l10n.privateUsdConvertReviewInfoPay,
       destinationInfo ??
-          l10n.privateUsdConvertReviewInfoReceive(railgunPercent),
+          l10n.privateUsdConvertReviewInfoReceive(
+            railgunPercent,
+            PrivateUsdCopy.receiveShieldedTab(tokenSymbol),
+          ),
       l10n.privateUsdConvertReviewInfoQuote,
     ],
     notes: [
@@ -96,6 +108,7 @@ Future<void> showDesktopPrivateUsdProgressInfo(
   required int zcashConfirmations,
   required Duration screening,
   required bool relayerClaims,
+  required String tokenSymbol,
   String? destinationInfo,
 }) {
   final l10n = context.l10n;
@@ -103,13 +116,17 @@ Future<void> showDesktopPrivateUsdProgressInfo(
     context,
     title: l10n.privateUsdConvertProgressInfoTitle,
     steps: [
-      l10n.privateUsdConvertProgressInfoOpen,
+      l10n.privateUsdConvertProgressInfoOpen(tokenSymbol),
       l10n.privateUsdConvertProgressInfoDeposit,
       l10n.privateUsdConvertProgressInfoConfirm(zcashConfirmations),
       destinationInfo ??
           (relayerClaims
-              ? l10n.privateUsdConvertProgressInfoClaimRelayer
-              : l10n.privateUsdConvertProgressInfoClaim),
+              ? l10n.privateUsdConvertProgressInfoClaimRelayer(
+                  PrivateUsdCopy.receiveShieldedTab(tokenSymbol),
+                )
+              : l10n.privateUsdConvertProgressInfoClaim(
+                  PrivateUsdCopy.receiveShieldedTab(tokenSymbol),
+                )),
       if (destinationInfo == null)
         l10n.privateUsdConvertProgressInfoScreen(
           PrivateUsdCopy.about(l10n, screening),

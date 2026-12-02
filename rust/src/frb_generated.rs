@@ -14823,6 +14823,7 @@ impl SseDecode for crate::api::private_usd::ApiPrivateUsdErrorCode {
             28 => crate::api::private_usd::ApiPrivateUsdErrorCode::InvalidDestination,
             29 => crate::api::private_usd::ApiPrivateUsdErrorCode::PublicPayoutUnavailable,
             30 => crate::api::private_usd::ApiPrivateUsdErrorCode::PublicPayoutBlocked,
+            31 => crate::api::private_usd::ApiPrivateUsdErrorCode::PayoutBelowFee,
             _ => unreachable!("Invalid variant for ApiPrivateUsdErrorCode: {}", inner),
         };
     }
@@ -22299,6 +22300,7 @@ impl flutter_rust_bridge::IntoDart for crate::api::private_usd::ApiPrivateUsdErr
             Self::InvalidDestination => 28.into_dart(),
             Self::PublicPayoutUnavailable => 29.into_dart(),
             Self::PublicPayoutBlocked => 30.into_dart(),
+            Self::PayoutBelowFee => 31.into_dart(),
             _ => unreachable!(),
         }
     }
@@ -28326,6 +28328,7 @@ impl SseEncode for crate::api::private_usd::ApiPrivateUsdErrorCode {
                 crate::api::private_usd::ApiPrivateUsdErrorCode::InvalidDestination => 28,
                 crate::api::private_usd::ApiPrivateUsdErrorCode::PublicPayoutUnavailable => 29,
                 crate::api::private_usd::ApiPrivateUsdErrorCode::PublicPayoutBlocked => 30,
+                crate::api::private_usd::ApiPrivateUsdErrorCode::PayoutBelowFee => 31,
                 _ => {
                     unimplemented!("");
                 }

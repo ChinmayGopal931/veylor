@@ -119,6 +119,7 @@ class MobilePrivateUsdConvertView extends StatelessWidget {
       onInfo: () => showPrivateUsdConvertInfoSheet(
         context,
         takes: _forwardTakes(blockTimes),
+        tokenSymbol: tokenSymbol,
         destinationInfo: state.toWallet
             ? null
             : PrivateUsdCopy.bridgeDestinationInfo(
@@ -458,6 +459,7 @@ class MobilePrivateUsdConvertReviewView extends StatelessWidget {
       onInfo: () => showPrivateUsdReviewInfoSheet(
         context,
         railgunPercent: kPrivateUsdRailgunFeePercent,
+        tokenSymbol: tokenSymbol,
         destinationInfo: state.toWallet
             ? null
             : PrivateUsdCopy.bridgeDestinationInfo(
@@ -494,8 +496,15 @@ class MobilePrivateUsdConvertReviewView extends StatelessWidget {
             ),
       note: relayerClaims
           ? (state.toWallet
-                ? context.l10n.privateUsdConvertRelayerReviewNote
-                : context.l10n.privateUsdBridgeRelayerReview)
+                ? context.l10n.privateUsdConvertRelayerReviewNote(
+                    PrivateUsdCopy.receiveShieldedTab(tokenSymbol),
+                  )
+                : context.l10n.privateUsdBridgeRelayerReview(
+                    PrivateUsdCopy.payoutSymbol(
+                      tokenSymbol,
+                      public: state.toPublic,
+                    ),
+                  ))
           : context.l10n.privateUsdConvertBackgroundNote,
       state: state,
       message: state.message(context.l10n),

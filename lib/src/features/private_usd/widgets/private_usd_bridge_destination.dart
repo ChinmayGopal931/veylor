@@ -229,7 +229,7 @@ class _DestinationEditorState extends State<_DestinationEditor> {
 
   void _apply() {
     final address = _address.text.trim();
-    if (_unavailable || address.isEmpty || _error(address) != null) return;
+    if (address.isEmpty || _error(address) != null) return;
     Navigator.pop<_Destination>(context, (
       mode: _public
           ? PrivateUsdPayoutMode.public
@@ -244,7 +244,7 @@ class _DestinationEditorState extends State<_DestinationEditor> {
     final colors = context.colors;
     final text = _address.text.trim();
     final invalid = _error(text);
-    final canApply = !_unavailable && text.isNotEmpty && invalid == null;
+    final canApply = text.isNotEmpty && invalid == null;
     final ownAddress = !_public && text.isEmpty && widget.state.toWallet
         ? widget.state.quote?.quote.walletAddress
         : null;
@@ -276,54 +276,52 @@ class _DestinationEditorState extends State<_DestinationEditor> {
           ],
         ),
         const SizedBox(height: AppSpacing.sm),
-        if (!_unavailable) ...[
-          AppTextField(
-            key: const ValueKey('private_usd_bridge_recipient'),
-            controller: _address,
-            label: _public
-                ? l10n.privateUsdSendToWithdraw
-                : l10n.privateUsdSendToPrivate,
-            hintText: _public
-                ? PrivateUsdCopy.sendHintWithdraw
-                : PrivateUsdCopy.sendHintPrivate,
-            autocorrect: false,
-            enableSuggestions: false,
-            textInputAction: TextInputAction.done,
-            textStyle: AppTypography.codeMedium.copyWith(
-              color: colors.text.accent,
-            ),
-            onChanged: (_) => setState(() => _showFullAddress = false),
-            onSubmitted: (_) => _apply(),
-            tone: invalid == null
-                ? AppTextFieldTone.neutral
-                : AppTextFieldTone.destructive,
-            messageText: invalid,
-            trailing: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                PrivateUsdPasteButton(
-                  controller: _address,
-                  onPasted: (_) => setState(() {}),
-                ),
-                if (kDesktopFormFactor && scan != null)
-                  AppIconHoverButton(
-                    key: const ValueKey('private_usd_bridge_scan'),
-                    icon: AppIcons.qr,
-                    semanticLabel: l10n.commonScanQrCodeSentenceCase,
-                    tooltip: l10n.commonScanQrCodeSentenceCase,
-                    onTap: scan,
-                  ),
-              ],
-            ),
-            trailingFitsSlot: true,
-            trailingSlotWidth: kDesktopFormFactor && scan != null ? 80 : 48,
+        AppTextField(
+          key: const ValueKey('private_usd_bridge_recipient'),
+          controller: _address,
+          label: _public
+              ? l10n.privateUsdSendToWithdraw
+              : l10n.privateUsdSendToPrivate,
+          hintText: _public
+              ? PrivateUsdCopy.sendHintWithdraw
+              : PrivateUsdCopy.sendHintPrivate,
+          autocorrect: false,
+          enableSuggestions: false,
+          textInputAction: TextInputAction.done,
+          textStyle: AppTypography.codeMedium.copyWith(
+            color: colors.text.accent,
           ),
-          if (!kDesktopFormFactor && scan != null)
-            MobileScanAddressRow(
-              key: const ValueKey('private_usd_bridge_scan'),
-              onTap: scan,
-            ),
-        ],
+          onChanged: (_) => setState(() => _showFullAddress = false),
+          onSubmitted: (_) => _apply(),
+          tone: invalid == null
+              ? AppTextFieldTone.neutral
+              : AppTextFieldTone.destructive,
+          messageText: invalid,
+          trailing: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              PrivateUsdPasteButton(
+                controller: _address,
+                onPasted: (_) => setState(() {}),
+              ),
+              if (kDesktopFormFactor && scan != null)
+                AppIconHoverButton(
+                  key: const ValueKey('private_usd_bridge_scan'),
+                  icon: AppIcons.qr,
+                  semanticLabel: l10n.commonScanQrCodeSentenceCase,
+                  tooltip: l10n.commonScanQrCodeSentenceCase,
+                  onTap: scan,
+                ),
+            ],
+          ),
+          trailingFitsSlot: true,
+          trailingSlotWidth: kDesktopFormFactor && scan != null ? 80 : 48,
+        ),
+        if (!kDesktopFormFactor && scan != null)
+          MobileScanAddressRow(
+            key: const ValueKey('private_usd_bridge_scan'),
+            onTap: scan,
+          ),
         if (addressToVerify != null) ...[
           Align(
             alignment: Alignment.centerLeft,
@@ -344,7 +342,7 @@ class _DestinationEditorState extends State<_DestinationEditor> {
           if (_showFullAddress) FullAddressText(address: addressToVerify),
         ],
         if (_public) ...[
-          if (!_unavailable) const SizedBox(height: AppSpacing.xs),
+          const SizedBox(height: AppSpacing.xs),
           Text(
             _unavailable
                 ? l10n.privateUsdBridgePublicUnavailableChoice(
@@ -388,7 +386,9 @@ class _DestinationEditorState extends State<_DestinationEditor> {
                 growWithContent: true,
                 minWidth: 0,
                 onPressed: canApply ? _apply : null,
-                child: Text(l10n.commonDone),
+                child: Text(
+                  _unavailable ? l10n.commonTryAgain : l10n.commonDone,
+                ),
               ),
             ),
           ],

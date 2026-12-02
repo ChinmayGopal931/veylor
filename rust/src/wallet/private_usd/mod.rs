@@ -153,6 +153,8 @@ pub(crate) enum ErrorCode {
     InvalidDestination,
     PublicPayoutUnavailable,
     PublicPayoutBlocked,
+    /// The payout fee is within the cap but leaves nothing for the recipient.
+    PayoutBelowFee,
 }
 
 #[derive(Clone, PartialEq, Eq)]

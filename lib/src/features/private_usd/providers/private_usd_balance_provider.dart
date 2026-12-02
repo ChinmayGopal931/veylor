@@ -17,6 +17,7 @@ import '../models/railgun_models.dart';
 import '../services/private_usd_balance_cache.dart';
 import '../services/private_usd_balance_repository.dart';
 import '../services/private_usd_diagnostics.dart';
+import '../services/private_usd_engine.dart';
 import '../services/private_usd_pause.dart';
 import '../services/railgun_engine.dart';
 import '../services/railgun_host_channel.dart';
@@ -138,9 +139,13 @@ class PrivateUsdBalanceNotifier extends Notifier<PrivateUsdBalanceState> {
     // Syncs made for sending or converting count too, and the engine's scan
     // reports drive the first-sync percentage.
     ref.listen(railgunEngineStateProvider, (_, next) => _onEngine(next));
-    // An account that converted is in use: its payouts arrive here.
-    bool converted(Map<PrivateUsdRecordKey, Object?> all) =>
-        all.keys.any((key) => key.accountUuid == accountUuid);
+    // Only payouts to this account's own balance need a Railgun scan here.
+    bool converted(Map<PrivateUsdRecordKey, PrivateUsdConversionStatus> all) =>
+        all.entries.any(
+          (entry) =>
+              entry.key.accountUuid == accountUuid &&
+              entry.value.record.recipient == null,
+        );
     _inUse = converted(ref.read(privateUsdConversionsProvider));
     ref.listen(privateUsdConversionsProvider.select(converted), (_, next) {
       if (!next || _inUse) return;

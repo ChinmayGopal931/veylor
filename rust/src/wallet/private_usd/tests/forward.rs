@@ -332,8 +332,109 @@ async fn a_public_payment_requires_live_terms_and_the_reviewed_recipient_before_
         ),
         ErrorCode::PublicPayoutUnavailable
     );
+    h.world.set().public_fee = Some(12_000);
+    let quote = h
+        .forward()
+        .quote(&mut h.store(), AMOUNT as u32, Some(to))
+        .await
+        .unwrap();
+    h.world.set().public_fee = Some(super::super::deployment::MAX_RELAYER_FEE + 1);
+    let result = h
+        .forward()
+        .accept(
+            &mut h.store(),
+            quote.index,
+            quote.offer.max_total_zatoshi().unwrap(),
+            false,
+            Some(to),
+        )
+        .await;
+    assert_eq!(code(result), ErrorCode::RelayerFee);
+    assert!(h
+        .store()
+        .active(&h.account, Direction::Forward)
+        .unwrap()
+        .is_none());
     assert_eq!(h.posted(&accept_path()), 0);
+    assert!(h.world.get().fee_payments.is_empty());
     assert!(h.world.get().deposits.is_empty());
+}
+
+#[tokio::test]
+async fn a_public_quote_that_expires_during_revalidation_is_never_started() {
+    let h = Harness::new();
+    let to = "0x1111111111111111111111111111111111111111";
+    h.world.set().public_fee = Some(12_000);
+    let quote = h
+        .forward()
+        .quote(&mut h.store(), AMOUNT as u32, Some(to))
+        .await
+        .unwrap();
+    h.world.set().on_terms = Some(Box::new(|state| state.clock = state.quote_expires_at));
+    let result = h
+        .forward()
+        .accept(
+            &mut h.store(),
+            quote.index,
+            quote.offer.max_total_zatoshi().unwrap(),
+            false,
+            Some(to),
+        )
+        .await;
+    assert_eq!(code(result), ErrorCode::QuoteExpired);
+    assert!(h
+        .store()
+        .active(&h.account, Direction::Forward)
+        .unwrap()
+        .is_none());
+    assert_eq!(h.posted(&accept_path()), 0);
+    assert!(h.world.get().fee_payments.is_empty());
+    assert!(h.world.get().deposits.is_empty());
+}
+
+#[tokio::test]
+async fn a_fee_guarantee_expiring_during_public_checks_cannot_start_a_payment() {
+    let h = Harness::new();
+    let to = "0x1111111111111111111111111111111111111111";
+    h.world.set().public_fee = Some(12_000);
+    h.world.set().fee_expires_at = Some(NOW + 10);
+    let quote = h
+        .forward()
+        .quote(&mut h.store(), AMOUNT as u32, Some(to))
+        .await
+        .unwrap();
+    h.world.set().public_fee = Some(super::super::deployment::MAX_RELAYER_FEE + 1);
+    h.world.set().public_check_seconds = 11;
+    let result = h
+        .forward()
+        .accept(
+            &mut h.store(),
+            quote.index,
+            quote.offer.max_total_zatoshi().unwrap(),
+            false,
+            Some(to),
+        )
+        .await;
+    assert_eq!(code(result), ErrorCode::RelayerFee);
+    assert!(h
+        .store()
+        .active(&h.account, Direction::Forward)
+        .unwrap()
+        .is_none());
+    assert_eq!(h.posted(&accept_path()), 0);
+    assert!(h.world.get().fee_payments.is_empty());
+    assert!(h.world.get().deposits.is_empty());
+}
+
+#[test]
+fn destination_errors_reach_the_progress_report() {
+    for code in [
+        ErrorCode::PublicPayoutUnavailable,
+        ErrorCode::PublicPayoutBlocked,
+        ErrorCode::InvalidDestination,
+    ] {
+        assert_eq!(engine::problem(code), code);
+    }
 }
 
 #[tokio::test]
@@ -342,6 +443,7 @@ async fn public_usdc_binds_the_address_and_fee_and_settles_without_a_railgun_fee
     let h = Harness::new();
     let to = "0x1111111111111111111111111111111111111111";
     h.world.set().public_fee = Some(12_000);
+    h.world.set().fee_expires_at = Some(NOW + 10);
     let quote = h
         .forward()
         .quote(&mut h.store(), AMOUNT as u32, Some(to))
@@ -361,6 +463,12 @@ async fn public_usdc_binds_the_address_and_fee_and_settles_without_a_railgun_fee
         )
         .await
         .unwrap();
+    h.world.set().public_fee = Some(super::super::deployment::MAX_RELAYER_FEE + 1);
+    h.world.set().public_check_seconds = 11;
+    assert_eq!(code(h.advance().await), ErrorCode::RelayerFee);
+    assert!(!h.record().deposit_attempted);
+    assert_eq!(h.deposits(), 0);
+    h.world.set().public_fee = Some(12_000);
     assert_eq!(h.advance().await.unwrap(), h.confirming());
     h.world.set().stage = SwapStage::Ready;
     h.world.set().public_allowed = false;
@@ -1447,7 +1555,10 @@ async fn a_payout_is_never_signed_above_the_cap() {
     }
     let quoted = h.quote().await.unwrap();
     assert_eq!(quoted.offer.receives, Amount(0));
-    assert_eq!(code(h.accept(quoted.index).await), ErrorCode::RelayerFee);
+    assert_eq!(
+        code(h.accept(quoted.index).await),
+        ErrorCode::PayoutBelowFee
+    );
     assert!(h.paths().iter().all(|path| !path.ends_with("/accept")));
 }
 

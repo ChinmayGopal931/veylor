@@ -97,7 +97,9 @@ class PrivateUsdZecQuoteSearch {
     required this.maxUnits,
     int Function()? nowSeconds,
     BigInt Function()? leastFeeZat,
-  }) : _nowSeconds =
+    rust.ApiForwardQuote? latestPrice,
+  }) : _latest = latestPrice,
+       _nowSeconds =
            nowSeconds ?? (() => DateTime.now().millisecondsSinceEpoch ~/ 1000),
        _leastFeeZat = leastFeeZat ?? (() => kPrivateUsdPreNu7LeastFeeZat);
 
@@ -107,6 +109,9 @@ class PrivateUsdZecQuoteSearch {
   /// ZIP 317's least fee, assumed while a quote's own fee is not known.
   final BigInt Function() _leastFeeZat;
   rust.ApiForwardQuote? _latest;
+
+  /// May price a new destination. The new recipient always gets its own quote.
+  rust.ApiForwardQuote? get latestPrice => _latest;
 
   /// The least and the most one swap may be, in USDC base units. A quote of
   /// the least prices the next while no quote holds: its network cost is

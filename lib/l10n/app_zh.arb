@@ -2375,7 +2375,7 @@
   "privateUsdActivityReceivedScreening": "筛查后可用",
   "privateUsdActivityRefunded": "跨链已取消",
   "privateUsdActivityRefundedDetail": "ZEC 已退回",
-  "privateUsdActivityRefundedZecDetail": "美元已退回",
+  "privateUsdActivityRefundedZecDetail": "已退回你的隐私余额",
   "privateUsdActivitySenderHidden": "发送方未公开",
   "privateUsdActivitySent": "已发送",
   "privateUsdActivityTitle": "活动记录",
@@ -2388,102 +2388,62 @@
   "privateUsdBannerAttention": "跨链需要处理",
   "privateUsdBannerDetail": "{detail}\n请保持 Veylor 打开直至完成",
   "privateUsdBannerKeepOpen": "请保持 Veylor 打开直至完成",
-  "privateUsdBannerRelayerClaims": "可以离开了：中继者会代你领取美元",
-  "privateUsdBannerRelayerDetail": "{detail}\n可以离开了：中继者会代你领取美元",
-  "privateUsdBridgeRelayerReview": "请保持 Veylor 打开，直到做市商确认你的存款。随后中继方会向收款人付款。",
-  "@privateUsdBridgeRelayerReview": {
-    "description": "Instructions while a relayer will claim a bridge to a recipient."
+  "privateUsdBannerRelayerClaims": "可以关闭 Veylor。中继者会将 {asset} 发到你的钱包。",
+  "@privateUsdBannerRelayerClaims": {
+    "description": "Home banner after handover for a payout to the user’s own wallet. The asset is the shielded token symbol.",
+    "placeholders": {
+      "asset": {
+        "type": "String"
+      }
+    }
   },
-  "privateUsdBridgeRelayerClaim": "你的存款已确认。中继方会向收款人付款。现在可以关闭 Veylor。",
-  "@privateUsdBridgeRelayerClaim": {
-    "description": "Progress once the relayer has accepted a bridge payment to a recipient."
-  },
-  "privateUsdBridgeRecipientQuote": "输入要跨链的 ZEC 数量。报价会显示收款人可收到的金额。",
-  "@privateUsdBridgeRecipientQuote": {
-    "description": "How a quote works when bridging to another wallet."
-  },
-  "privateUsdBridgePayingRecipient": "正在向收款人付款",
-  "@privateUsdBridgePayingRecipient": {
-    "description": "Progress step for a payout to a different wallet."
-  },
-  "privateUsdBridgePublicPaid": "已向你选择的公开地址付款。",
-  "@privateUsdBridgePublicPaid": {
-    "description": "Confirmed public USDC bridge payment to a recipient."
-  },
-  "privateUsdBridgeShieldedPaid": "屏蔽 USD 已发送到你选择的 Railgun 地址。Railgun 筛查完成后，收款人即可使用。",
-  "@privateUsdBridgeShieldedPaid": {
-    "description": "Confirmed shielded bridge payment to a recipient who may still be screened."
-  },
-  "privateUsdBridgeScanSelectPublic": "要使用此以太坊地址，请选择“公开”。",
-  "@privateUsdBridgeScanSelectPublic": {
-    "description": "Bridge scanner feedback when a public address is scanned with Shielded selected."
-  },
-  "privateUsdBridgeScanSelectShielded": "要使用此 Railgun 地址，请选择“隐私”。",
-  "@privateUsdBridgeScanSelectShielded": {
-    "description": "Bridge scanner feedback when a shielded address is scanned with Public selected."
+  "privateUsdBannerRelayerDetail": "{detail}\n{message}",
+  "@privateUsdBannerRelayerDetail": {
+    "description": "The current bridge step and the recipient-specific handover message on separate lines in the Home banner.",
+    "placeholders": {
+      "detail": {
+        "type": "String"
+      },
+      "message": {
+        "type": "String"
+      }
+    }
   },
   "privateUsdBridgeDestination": "收款地址",
   "@privateUsdBridgeDestination": {
     "description": "Heading above the bridge payout address."
   },
-  "privateUsdBridgeWalletAddress": "我的钱包地址",
-  "@privateUsdBridgeWalletAddress": {
-    "description": "Shows the active wallet’s full shielded bridge address for verification."
-  },
-  "privateUsdBridgeWallet": "我的钱包",
-  "@privateUsdBridgeWallet": {
-    "description": "Bridge payout option that pays the active account."
-  },
-  "privateUsdBridgePublic": "公开",
-  "@privateUsdBridgePublic": {
-    "description": "Bridge payout option for a public Ethereum address."
-  },
-  "privateUsdBridgeOwnBalance": "我的隐私美元余额",
-  "@privateUsdBridgeOwnBalance": {
-    "description": "Destination shown when bridging to the active account."
-  },
-  "privateUsdBridgePublicUnavailable": "此网络暂不支持向公开地址付款。",
-  "@privateUsdBridgePublicUnavailable": {
-    "description": "The relayer is not offering public USDC bridge payouts."
-  },
-  "privateUsdBridgePublicUnavailableChoice": "此网络暂不支持向公开地址支付 {symbol}。若要发送到 Railgun 地址，请选择“隐私”。",
-  "@privateUsdBridgePublicUnavailableChoice": {
-    "description": "Explains public payouts are unavailable for the pinned bridge token and offers the shielded alternative.",
+  "privateUsdBridgeFeeLimit": "中继者手续费超过 {amount} {symbol} 的上限，尚未付款。请稍后重试。",
+  "@privateUsdBridgeFeeLimit": {
+    "description": "A forward bridge was refused because the live relayer fee exceeded the deployment’s cap. The amount and token symbol display the limit, for example 2 USDC or 2 tUSD.",
     "placeholders": {
+      "amount": {
+        "type": "String"
+      },
       "symbol": {
         "type": "String"
       }
     }
   },
-  "privateUsdBridgePublicFailed": "中继方暂时无法向此公开地址付款。",
-  "@privateUsdBridgePublicFailed": {
-    "description": "The selected Ethereum payout is unavailable."
-  },
   "privateUsdBridgeInvalidRecipient": "请检查收款地址及其网络。",
   "@privateUsdBridgeInvalidRecipient": {
     "description": "A bridge recipient failed address or network validation."
   },
-  "privateUsdBridgeRecipientReceived": "收款人实收",
-  "@privateUsdBridgeRecipientReceived": {
-    "description": "Amount delivered to the bridge recipient."
+  "privateUsdBridgeOwnBalance": "你的隐私 USD 余额",
+  "@privateUsdBridgeOwnBalance": {
+    "description": "Destination shown when bridging to the active account."
   },
-  "privateUsdBridgingToAsset": "正在跨链到 {asset}",
-  "@privateUsdBridgingToAsset": {
-    "description": "Activity and banner title while bridging to an external address. Asset is the pinned public or shielded dollar token.",
-    "placeholders": {
-      "asset": {
-        "type": "String"
-      }
-    }
+  "privateUsdBridgePayingRecipient": "正在向收款人付款",
+  "@privateUsdBridgePayingRecipient": {
+    "description": "Progress step for a payout to a different wallet."
   },
-  "privateUsdBridgeSentAsset": "已跨链并发送 {asset}",
-  "@privateUsdBridgeSentAsset": {
-    "description": "Paid bridge to an external address. Asset is the pinned token, shielded or public.",
-    "placeholders": {
-      "asset": {
-        "type": "String"
-      }
-    }
+  "privateUsdBridgePublic": "公开",
+  "@privateUsdBridgePublic": {
+    "description": "Bridge payout option for a public Ethereum address."
+  },
+  "privateUsdBridgePublicFailed": "中继方暂时无法向此公开地址付款。",
+  "@privateUsdBridgePublicFailed": {
+    "description": "The selected Ethereum payout is unavailable."
   },
   "privateUsdBridgePublicInfo": "收款人将收到扣除中继费后的 {symbol}。地址和金额均公开可见。",
   "@privateUsdBridgePublicInfo": {
@@ -2494,13 +2454,99 @@
       }
     }
   },
-  "privateUsdBridgeShieldedInfo": "收款人收到扣除中继费和 Railgun 费用后的隐私美元。Railgun 筛查完成后即可使用。",
+  "privateUsdBridgePublicPaid": "已向你选择的公开地址付款。",
+  "@privateUsdBridgePublicPaid": {
+    "description": "Confirmed public USDC bridge payment to a recipient."
+  },
+  "privateUsdBridgePublicUnavailable": "此网络暂不支持向公开地址付款。",
+  "@privateUsdBridgePublicUnavailable": {
+    "description": "The relayer is not offering public USDC bridge payouts."
+  },
+  "privateUsdBridgePublicUnavailableChoice": "暂时无法向公开地址支付 {symbol}。请重试，或选择“隐私”向 Railgun 地址付款。",
+  "@privateUsdBridgePublicUnavailableChoice": {
+    "description": "Explains public payouts are unavailable for the pinned bridge token and offers the shielded alternative.",
+    "placeholders": {
+      "symbol": {
+        "type": "String"
+      }
+    }
+  },
+  "privateUsdBridgeRecipientQuote": "输入要跨链的 ZEC 数量。报价会显示收款人可收到的金额。",
+  "@privateUsdBridgeRecipientQuote": {
+    "description": "How a quote works when bridging to another wallet."
+  },
+  "privateUsdBridgeRecipientReceived": "收款人实收",
+  "@privateUsdBridgeRecipientReceived": {
+    "description": "Amount delivered to the bridge recipient."
+  },
+  "privateUsdBridgeRelayerClaim": "你的存款已确认。中继者会向收款人发送 {asset}。现在可以关闭 Veylor。",
+  "@privateUsdBridgeRelayerClaim": {
+    "description": "Progress once the relayer has accepted a bridge payment to a recipient.",
+    "placeholders": {
+      "asset": {
+        "type": "String"
+      }
+    }
+  },
+  "privateUsdBridgeRelayerReview": "请保持 Veylor 打开，直到做市商确认你的存款。随后中继者会向收款人发送 {asset}。",
+  "@privateUsdBridgeRelayerReview": {
+    "description": "Instructions while a relayer will claim a bridge to a recipient.",
+    "placeholders": {
+      "asset": {
+        "type": "String"
+      }
+    }
+  },
+  "privateUsdBridgeScanSelectPublic": "要使用此以太坊地址，请选择“公开”。",
+  "@privateUsdBridgeScanSelectPublic": {
+    "description": "Bridge scanner feedback when a public address is scanned with Shielded selected."
+  },
+  "privateUsdBridgeScanSelectShielded": "要使用此 Railgun 地址，请选择“隐私”。",
+  "@privateUsdBridgeScanSelectShielded": {
+    "description": "Bridge scanner feedback when a shielded address is scanned with Public selected."
+  },
+  "privateUsdBridgeSentAsset": "已跨链并发送 {asset}",
+  "@privateUsdBridgeSentAsset": {
+    "description": "Paid bridge to an external address. Asset is the pinned token, shielded or public.",
+    "placeholders": {
+      "asset": {
+        "type": "String"
+      }
+    }
+  },
+  "privateUsdBridgeShieldedInfo": "收款人会收到扣除中继者与 Railgun 手续费后的 {asset}。通过 Railgun 筛查后即可使用。",
   "@privateUsdBridgeShieldedInfo": {
-    "description": "Explanation of a bridge payout to another Railgun wallet."
+    "description": "Explanation of a bridge payout to another Railgun wallet.",
+    "placeholders": {
+      "asset": {
+        "type": "String"
+      }
+    }
+  },
+  "privateUsdBridgeShieldedPaid": "隐私 USD 已发送到你选择的 Railgun 地址。Railgun 筛查完成后，收款人即可使用。",
+  "@privateUsdBridgeShieldedPaid": {
+    "description": "Confirmed shielded bridge payment to a recipient who may still be screened."
+  },
+  "privateUsdBridgeWallet": "我的钱包",
+  "@privateUsdBridgeWallet": {
+    "description": "Bridge payout option that pays the active account."
+  },
+  "privateUsdBridgeWalletAddress": "我的钱包地址",
+  "@privateUsdBridgeWalletAddress": {
+    "description": "Shows the active wallet’s full shielded bridge address for verification."
   },
   "privateUsdBridgedTitle": "跨链完成",
   "privateUsdBridgedYouPaid": "已支付金额",
   "privateUsdBridgedYouReceived": "已收到金额",
+  "privateUsdBridgingToAsset": "正在跨链到 {asset}",
+  "@privateUsdBridgingToAsset": {
+    "description": "Activity and banner title while bridging to an external address. Asset is the pinned public or shielded dollar token.",
+    "placeholders": {
+      "asset": {
+        "type": "String"
+      }
+    }
+  },
   "privateUsdCheckingPayments": "正在检查处理中的付款…",
   "privateUsdConversionPending": "跨链正在进行中，完成后即可发送。",
   "privateUsdConvertAboveSwapSizes": "单次跨链最多 {zec}。这笔金额可兑换 {swap}，扣除手续费后约 {receives} 到账。其余金额请在本次跨链完成后再跨链。",
@@ -2516,7 +2562,7 @@
   "privateUsdConvertErrorClockLinux": "电脑的时间不准确。请将其调整为正确时间，然后重试。",
   "privateUsdConvertErrorDeployment": "服务设置与此钱包不匹配。请检查 Veylor 是否有更新。",
   "privateUsdConvertErrorEthereum": "Veylor 目前无法连接 Ethereum，请稍后重试。",
-  "privateUsdConvertErrorFeeCap": "目前中继者手续费超过 2 美元 的上限，因此未发送任何内容。请稍后重试。",
+  "privateUsdConvertErrorFeeCap": "中继者手续费超过 Veylor 的上限，尚未付款。请稍后重试。",
   "privateUsdConvertErrorGeneric": "无法获取报价，请稍后重试。",
   "privateUsdConvertErrorMaker": "目前无法连接做市商，请稍后重试。",
   "privateUsdConvertErrorMakerBusy": "做市商正忙于处理其他跨链。请几分钟后重试。",
@@ -2532,17 +2578,52 @@
   "privateUsdConvertFeeWaitsForSync": "钱包同步完成后才能跨链。",
   "privateUsdConvertFees": "跨链手续费",
   "privateUsdConvertFeesValue": "中继者 {relayerUsd} · Railgun {railgunPercent}%",
-  "privateUsdConvertInfoNoteEither": "要么美元进入你的隐私余额，要么你的 ZEC 退回给你。",
+  "privateUsdConvertInfoNoteEither": "你的隐私余额会收到 {asset}，或你的 ZEC 会退回。",
+  "@privateUsdConvertInfoNoteEither": {
+    "description": "Note in the 'How bridging works' info sheet: a bridge has only two outcomes, either the dollars arrive in the shielded balance or the user's ZEC is returned.",
+    "placeholders": {
+      "asset": {
+        "type": "String"
+      }
+    }
+  },
   "privateUsdConvertInfoNoteTime": "需要{about}。完成前请保持 Veylor 打开并解锁。如果离开，流程会暂停；如果无法按时完成，流程会被取消，你的 ZEC 将在扣除网络手续费后退回。",
   "privateUsdConvertInfoNoteTimeRelayer": "需要{about}。请保持 Veylor 打开并解锁，直到做市商确认你的存入，约需几分钟；其余由中继者完成。如果无法按时完成，流程会被取消，下次打开 Veylor 时，你的 ZEC 会在扣除网络手续费后退回。",
-  "privateUsdConvertInfoStepClaim": "存入确认后，Veylor 会将美元领取到你的隐私余额。",
-  "privateUsdConvertInfoStepClaimRelayer": "存入确认后，中继者会将美元领取到你的隐私余额。",
+  "privateUsdConvertInfoStepClaim": "存款确认后，Veylor 会将 {asset} 领入你的隐私余额。",
+  "@privateUsdConvertInfoStepClaim": {
+    "description": "Third step in the 'How bridging works' info sheet for bridging ZEC to shielded USD: once the ZEC deposit is confirmed, Veylor itself claims the dollars into the user's shielded balance.",
+    "placeholders": {
+      "asset": {
+        "type": "String"
+      }
+    }
+  },
+  "privateUsdConvertInfoStepClaimRelayer": "存款确认后，中继者会将 {asset} 转入你的隐私余额。",
+  "@privateUsdConvertInfoStepClaimRelayer": {
+    "description": "Third step in the 'How bridging works' info sheet when the relayer-claims setting is on: once the ZEC deposit is confirmed, the relayer (a service that pays the Ethereum fees) claims the dollars into the user's shielded balance.",
+    "placeholders": {
+      "asset": {
+        "type": "String"
+      }
+    }
+  },
   "privateUsdConvertInfoStepDeposit": "你的 ZEC 会转入由你和做市商共同控制的存入地址。",
   "privateUsdConvertInfoStepQuote": "输入要跨链的 ZEC 数量（含网络手续费）。做市商会报出你将收到的隐私 USD 金额。报价会保留几分钟。",
   "privateUsdConvertInfoTitle": "跨链运作方式",
   "privateUsdConvertInsufficient": "ZEC 不足，可用余额为 {zec}。",
   "privateUsdConvertMakerCost": "做市商网络费用",
-  "privateUsdConvertMakerSilent": "做市商尚未确认你的存入。如果到 {time} 仍未确认，Veylor 会自行领取你的美元。在此之前请保持 Veylor 打开。",
+  "privateUsdConvertMakerSilent": "做市商尚未确认你的存款。如果到 {time} 仍未确认，Veylor 会将 {asset} 发到收款地址。在此之前请保持 Veylor 打开。",
+  "@privateUsdConvertMakerSilent": {
+    "description": "Progress when the maker is late. The time is the local deadline and the asset is the actual payout token.",
+    "placeholders": {
+      "time": {
+        "type": "String"
+      },
+      "asset": {
+        "type": "String"
+      }
+    }
+  },
   "privateUsdConvertNewQuote": "刷新报价",
   "privateUsdConvertOpenFee": "做市商手续费",
   "privateUsdConvertOpenFeeValue": "{amount} · 不予退还",
@@ -2555,7 +2636,7 @@
   "privateUsdConvertProblemRailgun": "Railgun 目前不接受存入，因此 Veylor 暂缓领取。如果未能及时恢复，兑换将被取消，你的 ZEC 会退回。",
   "privateUsdConvertProblemRejected": "Zcash 网络拒绝了此跨链的交易。Veylor 会持续重新发送，直到交易完成或过期。",
   "privateUsdConvertProblemRelayer": "Veylor 无法连接负责发送你领取交易的中继者。Veylor 打开期间会持续重试。",
-  "privateUsdConvertProblemRelayerFee": "中继者手续费高于此跨链的支付金额，或超过 2 美元 的上限，因此 Veylor 会等待手续费回落。",
+  "privateUsdConvertProblemRelayerFee": "中继者手续费超过 Veylor 的上限，或会用完整笔款项。手续费降低后，Veylor 会重试。",
   "privateUsdConvertProblemRelayerRefused": "中继者一直拒绝此跨链的交易。Veylor 打开期间会持续重试。",
   "privateUsdConvertProblemRetry": "立即重试",
   "privateUsdConvertProblemRoute": "Tor 正在启动或不可用。Veylor 打开期间会持续重试。",
@@ -2564,11 +2645,35 @@
   "privateUsdConvertProblemUnpayable": "你的钱包目前无法支付存入金额，例如因为网络手续费上涨。Veylor 会持续重试。如果仍无法按时支付，兑换将结束，不会发送任何资金。",
   "privateUsdConvertProblemWallet": "Veylor 无法通过你的 Zcash 钱包完成此步骤。在 Veylor 打开且解锁期间会持续重试。",
   "privateUsdConvertProgressAmounts": "{zec} 换取约 {usd}",
-  "privateUsdConvertProgressInfoClaim": "Veylor 将美元领取到你的隐私余额，Ethereum 手续费由中继者支付。",
-  "privateUsdConvertProgressInfoClaimRelayer": "中继者将美元领取到你的隐私余额，并支付 Ethereum 手续费。",
+  "privateUsdConvertProgressInfoClaim": "Veylor 会将 {asset} 领入你的隐私余额。Ethereum 手续费由中继者支付。",
+  "@privateUsdConvertProgressInfoClaim": {
+    "description": "Fourth step in the progress info sheet: Veylor claims the dollars into the shielded balance, and a relayer pays the Ethereum network fees.",
+    "placeholders": {
+      "asset": {
+        "type": "String"
+      }
+    }
+  },
+  "privateUsdConvertProgressInfoClaimRelayer": "中继者会将 {asset} 转入你的隐私余额，并支付 Ethereum 手续费。",
+  "@privateUsdConvertProgressInfoClaimRelayer": {
+    "description": "Fourth step in the progress info sheet when the relayer claims: the relayer claims the dollars into the shielded balance and pays the Ethereum network fees.",
+    "placeholders": {
+      "asset": {
+        "type": "String"
+      }
+    }
+  },
   "privateUsdConvertProgressInfoConfirm": "做市商会等待 {confirmations} 个 Zcash 确认。",
   "privateUsdConvertProgressInfoDeposit": "Veylor 将你的 ZEC 发送到你与做市商共用的存入地址。",
-  "privateUsdConvertProgressInfoOpen": "做市商在 Ethereum 上开启兑换，并将美元放入其中。",
+  "privateUsdConvertProgressInfoOpen": "做市商会将 {asset} 存入 Ethereum 上的兑换合约。",
+  "@privateUsdConvertProgressInfoOpen": {
+    "description": "First step in the progress info sheet: the market maker opens the swap contract on Ethereum and funds it with the dollars.",
+    "placeholders": {
+      "asset": {
+        "type": "String"
+      }
+    }
+  },
   "privateUsdConvertProgressInfoRefund": "如果兑换无法按时完成，将被取消，你的 ZEC 会在扣除少量网络手续费后退回。",
   "privateUsdConvertProgressInfoScreen": "Railgun 会先筛查{about}，之后才能使用。",
   "privateUsdConvertProgressInfoTitle": "流程说明",
@@ -2581,9 +2686,25 @@
   "privateUsdConvertQuoteLoading": "正在获取报价…",
   "privateUsdConvertQuoteRanOut": "此报价已过期。请刷新报价以继续。",
   "privateUsdConvertRefunding": "兑换已取消。Veylor 正在将你的 ZEC 退回钱包。",
-  "privateUsdConvertRelayerClaims": "现在可以离开 Veylor 了。做市商已确认你的存入，中继者会领取你的美元。",
+  "privateUsdConvertRelayerClaims": "你的存款已确认。中继者会将 {asset} 发到你的钱包。现在可以关闭 Veylor。",
+  "@privateUsdConvertRelayerClaims": {
+    "description": "Note on the bridge progress screen once the relayer holds the claim: the user may now close Veylor, since the market maker confirmed the deposit and the relayer will claim the dollars.",
+    "placeholders": {
+      "asset": {
+        "type": "String"
+      }
+    }
+  },
   "privateUsdConvertRelayerInfoKeepOpen": "Veylor 在打开且解锁时发送你的 ZEC，并在做市商确认后将领取交给中继者。退款和发送只在 Veylor 打开且解锁时进行。",
-  "privateUsdConvertRelayerReviewNote": "请保持 Veylor 打开，直到做市商确认你的存入，约需几分钟。之后中继者会领取你的美元，你就可以离开了。",
+  "privateUsdConvertRelayerReviewNote": "请保持 Veylor 打开，直到做市商确认你的存款。随后中继者会将 {asset} 发到你的钱包，你就可以关闭 Veylor。",
+  "@privateUsdConvertRelayerReviewNote": {
+    "description": "Note on the bridge review screen, and on the progress screen until the relayer holds the claim, when the relayer claims for the user: Veylor must stay open a few minutes until the market maker confirms the ZEC deposit, after which the user may leave the app.",
+    "placeholders": {
+      "asset": {
+        "type": "String"
+      }
+    }
+  },
   "privateUsdConvertResultFeeKept": "跨链未开始。做市商会保留其手续费；其余 ZEC 从未离开钱包。",
   "privateUsdConvertResultFeeNotHonoured": "做市商确认手续费之前，报价已过期。已确认的手续费不予退还；未确认的手续费会留在钱包中。",
   "privateUsdConvertResultMakerCancelled": "在你的 ZEC 发送之前，做市商取消了兑换。你的 ZEC 从未离开钱包。",
@@ -2614,11 +2735,22 @@
   "privateUsdConvertResuming": "正在从中断处继续。",
   "privateUsdConvertReviewInfoPay": "你需支付 ZEC 存入金额（已包含做市商的网络成本），外加 Zcash 网络手续费。",
   "privateUsdConvertReviewInfoQuote": "报价在几分钟内有效。过期后请刷新：在你确认跨链之前，不会发送任何资金。",
-  "privateUsdConvertReviewInfoReceive": "你收到的美元会扣除中继者手续费，以及 Railgun 将其转为隐私余额时收取的 {railgunPercent}% 手续费。",
+  "privateUsdConvertReviewInfoReceive": "你收到的 {asset} 已扣除中继者手续费和 {railgunPercent}% 的 Railgun 隐私转入手续费。",
+  "@privateUsdConvertReviewInfoReceive": {
+    "description": "Line in the 'Before you bridge' info sheet: the dollars received are what is left after the relayer's fee and Railgun's percentage fee for shielding them; {railgunPercent} is a number without the percent sign, such as 0.25.",
+    "placeholders": {
+      "railgunPercent": {
+        "type": "String"
+      },
+      "asset": {
+        "type": "String"
+      }
+    }
+  },
   "privateUsdConvertReviewInfoTitle": "跨链前须知",
   "privateUsdConvertStartFailed": "跨链未能开始。未发送任何内容。请稍后重试。",
   "privateUsdConvertStepArrive": "正在转入隐私余额",
-  "privateUsdConvertStepClaim": "正在领取美元",
+  "privateUsdConvertStepClaim": "正在领取款项",
   "privateUsdConvertStepConfirm": "正在等待确认",
   "privateUsdConvertStepConfirmCount": "{count}/{of}",
   "privateUsdConvertStepDeposit": "正在发送 ZEC",
@@ -2629,7 +2761,18 @@
   "privateUsdConvertSwapDirection": "切换跨链方向",
   "privateUsdConvertUnsettled": "你的 ZEC 付款尚未确认时，做市商取消了兑换。如果这笔付款最终上链，Veylor 会取回你的 ZEC。",
   "privateUsdConvertUnwinding": "兑换未能按时完成，因此将原路退回：做市商退款后，你的 ZEC 就会回来。",
-  "privateUsdConvertUnwindingUntil": "兑换未能按时完成，因此将原路退回：做市商退款后，你的 ZEC 就会回来。如果做市商到 {time} 仍未退款，Veylor 将改为领取你的美元。",
+  "privateUsdConvertUnwindingUntil": "兑换已超时。做市商退款后，你的 ZEC 将退回。如果到 {time} 仍未退款，Veylor 会将 {asset} 发到收款地址。",
+  "@privateUsdConvertUnwindingUntil": {
+    "description": "Progress for a timed-out bridge. The time is the local refund deadline and the asset is the actual payout token.",
+    "placeholders": {
+      "time": {
+        "type": "String"
+      },
+      "asset": {
+        "type": "String"
+      }
+    }
+  },
   "privateUsdConvertWaitFeeConfirming": "正在等待做市商手续费确认",
   "privateUsdConvertWaitFeeSeen": "正在等待做市商确认手续费",
   "privateUsdConvertWaitFunds": "正在等待你的 ZEC 确认",
@@ -2693,9 +2836,9 @@
   "privateUsdDiagnosticsCopy": "复制失败代码",
   "privateUsdDiagnosticsCopyFailed": "无法复制失败代码。请重试。",
   "privateUsdDiagnosticsEmpty": "暂无失败代码记录",
-  "privateUsdEmptyBody": "将 ZEC 跨链为他人看不到的美元：你的余额和付款对象都不会暴露。",
-  "privateUsdEmptyBodyReceive": "接收他人看不到的美元：你的余额和付款对象都不会暴露。",
-  "privateUsdEmptyTitle": "还没有隐私美元",
+  "privateUsdEmptyBody": "将 ZEC 跨链为隐私 USD。你的余额和收款人信息都会保密。",
+  "privateUsdEmptyBodyReceive": "接收隐私 USD。你的余额和收款人信息都会保密。",
+  "privateUsdEmptyTitle": "暂无隐私余额",
   "privateUsdFirstLoad": "正在加载隐私余额。首次加载需要读取 Railgun 的历史记录，可能需要一段时间。请保持 Veylor 打开。",
   "privateUsdFirstLoadProgress": "正在加载隐私余额：{percent}%。首次加载需要读取 Railgun 的历史记录，可能需要一段时间。请保持 Veylor 打开。",
   "privateUsdHoldingsShieldedOnEthereum": "在 Ethereum 上",
@@ -2793,7 +2936,7 @@
   "privateUsdReverseNew": "发起新跨链",
   "privateUsdReversePay": "支付 {debit}",
   "privateUsdReversePayout": "正在将隐私 USD 退回 Railgun",
-  "privateUsdReverseProblemRelayer": "Veylor 无法连接负责转移你美元的中继者。Veylor 打开期间会持续重试。",
+  "privateUsdReverseProblemRelayer": "Veylor 无法连接此次跨链的中继者。应用打开期间会持续重试。",
   "privateUsdReverseProgressAmounts": "{usd} 换取 {zec}（已扣除手续费）",
   "privateUsdReverseProgressEstimate": "{usd} 换取约 {zec}（已扣除手续费）",
   "privateUsdReverseProgressReceived": "扣除手续费后，已收到 {zec}。",
@@ -2886,7 +3029,7 @@
   "privateUsdSendErrorStore": "Veylor 无法读取已保存的付款记录。请联系支持团队。",
   "privateUsdSendFeeRose": "网络手续费已涨至 {fee}。未发送任何内容。",
   "privateUsdSendInfoStepAddress": "输入金额和收款方的 Railgun 地址（以 0zk 开头）。",
-  "privateUsdSendInfoStepPrivate": "美元在 Railgun 内部转移：其他人看不到金额，也不知道谁发送、谁接收。",
+  "privateUsdSendInfoStepPrivate": "Railgun 会对金额、付款人和收款人保密。",
   "privateUsdSendInfoStepProof": "你的手机会生成零知识证明，需要几秒钟。",
   "privateUsdSendInfoStepProofDesktop": "你的 Mac 会生成零知识证明，需要几秒钟。",
   "privateUsdSendInfoStepProofLinux": "你的电脑会生成零知识证明，需要几秒钟。",
@@ -2926,7 +3069,7 @@
   "privateUsdSyncingRestPercent": "仍在同步 Railgun 交易列表：{percent}%。请保持 Veylor 打开。",
   "privateUsdSyncingRestWaits": "你发送产生的找零 {usd} 需等待此同步完成。其余金额现在即可发送。",
   "privateUsdTitle": "隐私 USD",
-  "privateUsdTokenTestUsd": "测试美元",
+  "privateUsdTokenTestUsd": "tUSD",
   "privateUsdUpdated": "更新于 {time}",
   "privateUsdUpdating": "正在更新…",
   "privateUsdUpdatingProgress": "正在更新隐私余额：{percent}%",
@@ -2935,9 +3078,9 @@
   "privateUsdWithdrawInfoNotePrivate": "为避免提取与你的跨链被关联：不要提取刚跨链的确切金额，先等待一段时间，并且每次都使用新地址。",
   "privateUsdWithdrawInfoNotePublic": "提取后，任何人都能在 Ethereum 上看到金额和地址。",
   "privateUsdWithdrawInfoStepAddress": "输入金额和 Ethereum 地址（以 0x 开头）。",
-  "privateUsdWithdrawInfoStepProof": "你的手机会生成证明，然后美元会离开 Railgun，转到该地址。",
-  "privateUsdWithdrawInfoStepProofDesktop": "你的 Mac 会生成证明，然后美元会离开 Railgun，转到该地址。",
-  "privateUsdWithdrawInfoStepProofLinux": "你的电脑会生成证明，然后美元会离开 Railgun，转到该地址。",
+  "privateUsdWithdrawInfoStepProof": "你的手机会生成证明，以便 Railgun 向该地址付款。",
+  "privateUsdWithdrawInfoStepProofDesktop": "你的Mac会生成证明，以便 Railgun 向该地址付款。",
+  "privateUsdWithdrawInfoStepProofLinux": "你的电脑会生成证明，以便 Railgun 向该地址付款。",
   "privateUsdWithdrawInfoTitle": "提取后将公开",
   "profilePictureChange": "更换头像",
   "profilePictureName": "{id, select, p01{光轮摩托} p02{光环} p03{红线} p04{十字准星} p05{扫描仪} p06{护目镜} p07{边框} p16{雕像} p17{头盔} p18{铂金} other{}}",

@@ -14375,7 +14375,7 @@ abstract class AppLocalizations {
   /// Subtitle of an activity row for a called-off bridge to ZEC: the user's shielded dollars came back.
   ///
   /// In en, this message translates to:
-  /// **'your dollars came back'**
+  /// **'Returned to your shielded balance'**
   String get privateUsdActivityRefundedZecDetail;
 
   /// Subtitle of a received Shielded USD activity row when the sender did not reveal their address.
@@ -14450,35 +14450,41 @@ abstract class AppLocalizations {
   /// **'Keep Veylor open to finish'**
   String get privateUsdBannerKeepOpen;
 
-  /// Second line of the bridge banner on Home once the relayer holds the bridge's claim: the user may close Veylor, because the relayer claims the dollars into the shielded balance.
+  /// Home banner after handover for a payout to the user’s own wallet. The asset is the shielded token symbol.
   ///
   /// In en, this message translates to:
-  /// **'You can leave: the relayer claims your dollars'**
-  String get privateUsdBannerRelayerClaims;
+  /// **'You can close Veylor. The relayer will send {asset} to your wallet.'**
+  String privateUsdBannerRelayerClaims(String asset);
 
-  /// Subtitle of the bridge banner on Home once the relayer holds the bridge's claim: the current step on the first line, then that the user may leave; {detail} is the current step, such as Claiming your dollars.
+  /// The current bridge step and the recipient-specific handover message on separate lines in the Home banner.
   ///
   /// In en, this message translates to:
-  /// **'{detail}\nYou can leave: the relayer claims your dollars'**
-  String privateUsdBannerRelayerDetail(String detail);
+  /// **'{detail}\n{message}'**
+  String privateUsdBannerRelayerDetail(String detail, String message);
 
-  /// Instructions while a relayer will claim a bridge to a recipient.
+  /// Heading above the bridge payout address.
   ///
   /// In en, this message translates to:
-  /// **'Keep Veylor open until the market maker confirms your deposit. The relayer then pays the recipient.'**
-  String get privateUsdBridgeRelayerReview;
+  /// **'Destination address'**
+  String get privateUsdBridgeDestination;
 
-  /// Progress once the relayer has accepted a bridge payment to a recipient.
+  /// A forward bridge was refused because the live relayer fee exceeded the deployment’s cap. The amount and token symbol display the limit, for example 2 USDC or 2 tUSD.
   ///
   /// In en, this message translates to:
-  /// **'Your deposit is confirmed. The relayer will pay the recipient. You can close Veylor.'**
-  String get privateUsdBridgeRelayerClaim;
+  /// **'The relayer fee exceeds the limit of {amount} {symbol}. Nothing was sent. Try again later.'**
+  String privateUsdBridgeFeeLimit(String amount, String symbol);
 
-  /// How a quote works when bridging to another wallet.
+  /// A bridge recipient failed address or network validation.
   ///
   /// In en, this message translates to:
-  /// **'Enter the ZEC you want to bridge. The quote shows how much the recipient gets.'**
-  String get privateUsdBridgeRecipientQuote;
+  /// **'Check the destination address and its network.'**
+  String get privateUsdBridgeInvalidRecipient;
+
+  /// Destination shown when bridging to the active account.
+  ///
+  /// In en, this message translates to:
+  /// **'Your Shielded USD balance'**
+  String get privateUsdBridgeOwnBalance;
 
   /// Progress step for a payout to a different wallet.
   ///
@@ -14486,17 +14492,65 @@ abstract class AppLocalizations {
   /// **'Paying the recipient'**
   String get privateUsdBridgePayingRecipient;
 
+  /// Bridge payout option for a public Ethereum address.
+  ///
+  /// In en, this message translates to:
+  /// **'Public'**
+  String get privateUsdBridgePublic;
+
+  /// The selected Ethereum payout is unavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'The relayer cannot pay this public address right now.'**
+  String get privateUsdBridgePublicFailed;
+
+  /// How the public payout to the recipient works for the pinned bridge token.
+  ///
+  /// In en, this message translates to:
+  /// **'The recipient gets {symbol} after the relayer fee. The address and amount are public.'**
+  String privateUsdBridgePublicInfo(String symbol);
+
   /// Confirmed public USDC bridge payment to a recipient.
   ///
   /// In en, this message translates to:
   /// **'The recipient was paid at the public address you chose.'**
   String get privateUsdBridgePublicPaid;
 
-  /// Confirmed shielded bridge payment to a recipient who may still be screened.
+  /// The relayer is not offering public USDC bridge payouts.
   ///
   /// In en, this message translates to:
-  /// **'The shielded USD was sent to the Railgun address you chose. Railgun screens it before the recipient can spend it.'**
-  String get privateUsdBridgeShieldedPaid;
+  /// **'Public payouts are unavailable on this network right now.'**
+  String get privateUsdBridgePublicUnavailable;
+
+  /// Explains public payouts are unavailable for the pinned bridge token and offers the shielded alternative.
+  ///
+  /// In en, this message translates to:
+  /// **'Public {symbol} payouts are temporarily unavailable. Try again or choose Shielded to pay a Railgun address.'**
+  String privateUsdBridgePublicUnavailableChoice(String symbol);
+
+  /// How a quote works when bridging to another wallet.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter the ZEC you want to bridge. The quote shows how much the recipient gets.'**
+  String get privateUsdBridgeRecipientQuote;
+
+  /// Amount delivered to the bridge recipient.
+  ///
+  /// In en, this message translates to:
+  /// **'Recipient received'**
+  String get privateUsdBridgeRecipientReceived;
+
+  /// Progress once the relayer has accepted a bridge payment to a recipient.
+  ///
+  /// In en, this message translates to:
+  /// **'Your deposit is confirmed. The relayer will send {asset} to the recipient. You can close Veylor.'**
+  String privateUsdBridgeRelayerClaim(String asset);
+
+  /// Instructions while a relayer will claim a bridge to a recipient.
+  ///
+  /// In en, this message translates to:
+  /// **'Keep Veylor open until the market maker confirms your deposit. The relayer will then send {asset} to the recipient.'**
+  String privateUsdBridgeRelayerReview(String asset);
 
   /// Bridge scanner feedback when a public address is scanned with Shielded selected.
   ///
@@ -14510,17 +14564,23 @@ abstract class AppLocalizations {
   /// **'Choose Shielded to use this Railgun address.'**
   String get privateUsdBridgeScanSelectShielded;
 
-  /// Heading above the bridge payout address.
+  /// Paid bridge to an external address. Asset is the pinned token, shielded or public.
   ///
   /// In en, this message translates to:
-  /// **'Destination address'**
-  String get privateUsdBridgeDestination;
+  /// **'Bridged and sent {asset}'**
+  String privateUsdBridgeSentAsset(String asset);
 
-  /// Shows the active wallet’s full shielded bridge address for verification.
+  /// Explanation of a bridge payout to another Railgun wallet.
   ///
   /// In en, this message translates to:
-  /// **'My wallet address'**
-  String get privateUsdBridgeWalletAddress;
+  /// **'The recipient gets {asset} after the relayer and Railgun fees. Railgun screens it before it can be spent.'**
+  String privateUsdBridgeShieldedInfo(String asset);
+
+  /// Confirmed shielded bridge payment to a recipient who may still be screened.
+  ///
+  /// In en, this message translates to:
+  /// **'Shielded USD was sent to the Railgun address you chose. The recipient can spend it once Railgun finishes screening.'**
+  String get privateUsdBridgeShieldedPaid;
 
   /// Bridge payout option that pays the active account.
   ///
@@ -14528,71 +14588,11 @@ abstract class AppLocalizations {
   /// **'My wallet'**
   String get privateUsdBridgeWallet;
 
-  /// Bridge payout option for a public Ethereum address.
+  /// Shows the active wallet’s full shielded bridge address for verification.
   ///
   /// In en, this message translates to:
-  /// **'Public'**
-  String get privateUsdBridgePublic;
-
-  /// Destination shown when bridging to the active account.
-  ///
-  /// In en, this message translates to:
-  /// **'Your Shielded USD balance'**
-  String get privateUsdBridgeOwnBalance;
-
-  /// The relayer is not offering public USDC bridge payouts.
-  ///
-  /// In en, this message translates to:
-  /// **'Public payouts are unavailable on this network right now.'**
-  String get privateUsdBridgePublicUnavailable;
-
-  /// Explains public payouts are unavailable for the pinned bridge token and offers the shielded alternative.
-  ///
-  /// In en, this message translates to:
-  /// **'Public {symbol} payouts are unavailable on this network right now. Choose Shielded to send to a Railgun address.'**
-  String privateUsdBridgePublicUnavailableChoice(String symbol);
-
-  /// The selected Ethereum payout is unavailable.
-  ///
-  /// In en, this message translates to:
-  /// **'The relayer cannot pay this public address right now.'**
-  String get privateUsdBridgePublicFailed;
-
-  /// A bridge recipient failed address or network validation.
-  ///
-  /// In en, this message translates to:
-  /// **'Check the destination address and its network.'**
-  String get privateUsdBridgeInvalidRecipient;
-
-  /// Amount delivered to the bridge recipient.
-  ///
-  /// In en, this message translates to:
-  /// **'Recipient received'**
-  String get privateUsdBridgeRecipientReceived;
-
-  /// Activity and banner title while bridging to an external address. Asset is the pinned public or shielded dollar token.
-  ///
-  /// In en, this message translates to:
-  /// **'Bridging to {asset}'**
-  String privateUsdBridgingToAsset(String asset);
-
-  /// Paid bridge to an external address. Asset is the pinned token, shielded or public.
-  ///
-  /// In en, this message translates to:
-  /// **'Bridged and sent {asset}'**
-  String privateUsdBridgeSentAsset(String asset);
-
-  /// How the public payout to the recipient works for the pinned bridge token.
-  ///
-  /// In en, this message translates to:
-  /// **'The recipient gets {symbol} after the relayer fee. The address and amount are public.'**
-  String privateUsdBridgePublicInfo(String symbol);
-
-  /// Explanation of a bridge payout to another Railgun wallet.
-  ///
-  /// In en, this message translates to:
-  /// **'The recipient gets shielded USD after the relayer and Railgun fees. Railgun screens it before it can be spent.'**
-  String get privateUsdBridgeShieldedInfo;
+  /// **'My wallet address'**
+  String get privateUsdBridgeWalletAddress;
 
   /// Large lit sign on the progress screen when a bridge has finished successfully; drawn in uppercase, and also its screen-reader label.
   ///
@@ -14611,6 +14611,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'You received'**
   String get privateUsdBridgedYouReceived;
+
+  /// Activity and banner title while bridging to an external address. Asset is the pinned public or shielded dollar token.
+  ///
+  /// In en, this message translates to:
+  /// **'Bridging to {asset}'**
+  String privateUsdBridgingToAsset(String asset);
 
   /// Note on the Shielded USD screen while Veylor checks for an earlier outgoing payment that is still pending, before Send, Withdraw or Bridge can start.
   ///
@@ -14713,7 +14719,7 @@ abstract class AppLocalizations {
   /// Error on the bridge screens when the relayer's fee is above Veylor's 2 USDC cap, so Veylor refused to send anything.
   ///
   /// In en, this message translates to:
-  /// **'The relayer\'s fee is above the \$2 limit right now, so nothing was sent. Try again later.'**
+  /// **'The relayer fee exceeds Veylor’s limit. Nothing was sent. Try again later.'**
   String get privateUsdConvertErrorFeeCap;
 
   /// Error on the bridge screens when getting a quote, or starting from it, failed for another reason; nothing was sent.
@@ -14809,8 +14815,8 @@ abstract class AppLocalizations {
   /// Note in the 'How bridging works' info sheet: a bridge has only two outcomes, either the dollars arrive in the shielded balance or the user's ZEC is returned.
   ///
   /// In en, this message translates to:
-  /// **'Either the dollars reach your shielded balance, or your ZEC comes back to you.'**
-  String get privateUsdConvertInfoNoteEither;
+  /// **'You receive {asset} in your shielded balance or your ZEC is refunded.'**
+  String privateUsdConvertInfoNoteEither(String asset);
 
   /// Note in the 'How bridging works' info sheet: how long a bridge takes, that Veylor must stay open and unlocked, that leaving pauses it, and that a bridge which cannot finish in time is called off and the ZEC returned minus a network fee; {about} is an already localized rough duration, such as 'about 10 min' or 'about 1 h'.
   ///
@@ -14827,14 +14833,14 @@ abstract class AppLocalizations {
   /// Third step in the 'How bridging works' info sheet for bridging ZEC to shielded USD: once the ZEC deposit is confirmed, Veylor itself claims the dollars into the user's shielded balance.
   ///
   /// In en, this message translates to:
-  /// **'Once the deposit is confirmed, Veylor claims the dollars into your shielded balance.'**
-  String get privateUsdConvertInfoStepClaim;
+  /// **'Once the deposit is confirmed, Veylor credits your shielded balance with {asset}.'**
+  String privateUsdConvertInfoStepClaim(String asset);
 
   /// Third step in the 'How bridging works' info sheet when the relayer-claims setting is on: once the ZEC deposit is confirmed, the relayer (a service that pays the Ethereum fees) claims the dollars into the user's shielded balance.
   ///
   /// In en, this message translates to:
-  /// **'Once the deposit is confirmed, the relayer claims the dollars into your shielded balance.'**
-  String get privateUsdConvertInfoStepClaimRelayer;
+  /// **'Once the deposit is confirmed, the relayer credits your shielded balance with {asset}.'**
+  String privateUsdConvertInfoStepClaimRelayer(String asset);
 
   /// Second step in the bridge info sheet: where the ZEC goes.
   ///
@@ -14866,11 +14872,11 @@ abstract class AppLocalizations {
   /// **'Market maker\'s network cost'**
   String get privateUsdConvertMakerCost;
 
-  /// Note on the bridge progress screen when the deposit has enough confirmations but the market maker has not confirmed it: if it still has not by a set time, Veylor claims the dollars itself, so the app must stay open; {time} is a localized date and time such as 25 May, 13:30.
+  /// Progress when the maker is late. The time is the local deadline and the asset is the actual payout token.
   ///
   /// In en, this message translates to:
-  /// **'The market maker hasn\'t confirmed your deposit yet. If it still hasn\'t by {time}, Veylor claims your dollars itself. Keep Veylor open until then.'**
-  String privateUsdConvertMakerSilent(String time);
+  /// **'The market maker hasn’t confirmed your deposit yet. If it hasn’t confirmed by {time}, Veylor will send {asset} to the destination address. Keep Veylor open until then.'**
+  String privateUsdConvertMakerSilent(String time, String asset);
 
   /// Button on the bridge review that asks the market maker for a new quote after the old one expired.
   ///
@@ -14947,7 +14953,7 @@ abstract class AppLocalizations {
   /// Problem card message: the relayer's fee is more than this bridge pays out or above the 2 USDC fee cap, so Veylor waits for the fee to drop.
   ///
   /// In en, this message translates to:
-  /// **'The relayer\'s fee is more than this bridge pays out, or above the \$2 limit, so Veylor waits for it to come down.'**
+  /// **'The relayer fee exceeds Veylor’s limit or would use the entire payout. Veylor will retry when the fee comes down.'**
   String get privateUsdConvertProblemRelayerFee;
 
   /// Problem card message, in either bridge direction: the relayer keeps rejecting this bridge's transaction; Veylor keeps retrying while the app is open.
@@ -15001,14 +15007,14 @@ abstract class AppLocalizations {
   /// Fourth step in the progress info sheet: Veylor claims the dollars into the shielded balance, and a relayer pays the Ethereum network fees.
   ///
   /// In en, this message translates to:
-  /// **'Veylor claims the dollars into your shielded balance. A relayer pays the Ethereum fees.'**
-  String get privateUsdConvertProgressInfoClaim;
+  /// **'Veylor credits your shielded balance with {asset}. A relayer pays the Ethereum fees.'**
+  String privateUsdConvertProgressInfoClaim(String asset);
 
   /// Fourth step in the progress info sheet when the relayer claims: the relayer claims the dollars into the shielded balance and pays the Ethereum network fees.
   ///
   /// In en, this message translates to:
-  /// **'The relayer claims the dollars into your shielded balance and pays the Ethereum fees.'**
-  String get privateUsdConvertProgressInfoClaimRelayer;
+  /// **'The relayer sends {asset} to your shielded balance and pays the Ethereum fees.'**
+  String privateUsdConvertProgressInfoClaimRelayer(String asset);
 
   /// Third step in the progress info sheet: the market maker waits for a number of Zcash block confirmations of the deposit; {confirmations} is that number, such as 3.
   ///
@@ -15025,8 +15031,8 @@ abstract class AppLocalizations {
   /// First step in the progress info sheet: the market maker opens the swap contract on Ethereum and funds it with the dollars.
   ///
   /// In en, this message translates to:
-  /// **'The market maker opens the swap on Ethereum and puts the dollars in it.'**
-  String get privateUsdConvertProgressInfoOpen;
+  /// **'The market maker deposits {asset} into the swap contract on Ethereum.'**
+  String privateUsdConvertProgressInfoOpen(String asset);
 
   /// Note in the progress info sheet: if the swap cannot finish in time, it is called off and the ZEC is returned minus a small network fee.
   ///
@@ -15103,8 +15109,8 @@ abstract class AppLocalizations {
   /// Note on the bridge progress screen once the relayer holds the claim: the user may now close Veylor, since the market maker confirmed the deposit and the relayer will claim the dollars.
   ///
   /// In en, this message translates to:
-  /// **'You can leave Veylor now. The market maker confirmed your deposit, and the relayer claims your dollars.'**
-  String get privateUsdConvertRelayerClaims;
+  /// **'Your deposit is confirmed. The relayer will send {asset} to your wallet. You can close Veylor.'**
+  String privateUsdConvertRelayerClaims(String asset);
 
   /// Note in the bridge review and progress info sheets when the relayer claims: Veylor sends the ZEC only while open and unlocked and then hands the claim to the relayer once the market maker confirms; refunds and sends still need Veylor open and unlocked.
   ///
@@ -15115,8 +15121,8 @@ abstract class AppLocalizations {
   /// Note on the bridge review screen, and on the progress screen until the relayer holds the claim, when the relayer claims for the user: Veylor must stay open a few minutes until the market maker confirms the ZEC deposit, after which the user may leave the app.
   ///
   /// In en, this message translates to:
-  /// **'Keep Veylor open until the market maker confirms your deposit, a few minutes. Then the relayer claims your dollars, and you can leave.'**
-  String get privateUsdConvertRelayerReviewNote;
+  /// **'Keep Veylor open until the market maker confirms your deposit. The relayer will then send {asset} to your wallet, and you can close Veylor.'**
+  String privateUsdConvertRelayerReviewNote(String asset);
 
   /// Result on the bridge progress screen, and the note in its details, when a bridge ended before it started but after the market maker's fee was paid and confirmed: that fee isn't refunded.
   ///
@@ -15253,8 +15259,11 @@ abstract class AppLocalizations {
   /// Line in the 'Before you bridge' info sheet: the dollars received are what is left after the relayer's fee and Railgun's percentage fee for shielding them; {railgunPercent} is a number without the percent sign, such as 0.25.
   ///
   /// In en, this message translates to:
-  /// **'You receive the dollars left after the relayer\'s fee and Railgun\'s {railgunPercent}% fee for shielding them.'**
-  String privateUsdConvertReviewInfoReceive(String railgunPercent);
+  /// **'The relayer fee and the {railgunPercent}% Railgun shielding fee are deducted from the {asset} you receive.'**
+  String privateUsdConvertReviewInfoReceive(
+    String railgunPercent,
+    String asset,
+  );
 
   /// Title of the info sheet on the review screen of a ZEC-to-shielded-USD bridge, explaining what the user pays and receives before confirming.
   ///
@@ -15277,7 +15286,7 @@ abstract class AppLocalizations {
   /// Title of the fourth step in the bridge progress timeline, and Home banner detail: the dollars are being claimed from the swap on Ethereum.
   ///
   /// In en, this message translates to:
-  /// **'Claiming your dollars'**
+  /// **'Claiming the payout'**
   String get privateUsdConvertStepClaim;
 
   /// Title of the third step in the bridge progress timeline, and Home banner detail: waiting for Zcash block confirmations of the ZEC deposit.
@@ -15340,11 +15349,11 @@ abstract class AppLocalizations {
   /// **'The swap couldn\'t be completed in time, so it unwinds: your ZEC comes back after the market maker\'s refund.'**
   String get privateUsdConvertUnwinding;
 
-  /// The unwinding note on the bridge progress screen with a deadline: if the market maker has not refunded the swap by then, Veylor claims the dollars instead; {time} is a localized date and time such as 25 May, 13:30.
+  /// Progress for a timed-out bridge. The time is the local refund deadline and the asset is the actual payout token.
   ///
   /// In en, this message translates to:
-  /// **'The swap couldn\'t be completed in time, so it unwinds: your ZEC comes back after the market maker\'s refund. If the market maker hasn\'t refunded by {time}, Veylor claims your dollars instead.'**
-  String privateUsdConvertUnwindingUntil(String time);
+  /// **'The swap timed out. Your ZEC will return after the market maker issues a refund. If the maker hasn’t refunded by {time}, Veylor will send {asset} to the destination address.'**
+  String privateUsdConvertUnwindingUntil(String time, String asset);
 
   /// Detail under the first bridge progress step, and the Home banner, while the fee paid to the market maker before it opens the swap waits for a Zcash block.
   ///
@@ -15727,19 +15736,19 @@ abstract class AppLocalizations {
   /// Body of the empty-state card on the Shielded USD screen, inviting the user to bridge ZEC into shielded dollars and saying what stays private.
   ///
   /// In en, this message translates to:
-  /// **'Bridge ZEC into dollars nobody else can see: not your balance, and not who you pay.'**
+  /// **'Bridge ZEC to Shielded USD. Your balance and the people you pay stay private.'**
   String get privateUsdEmptyBody;
 
   /// Body of the empty-state card on the Shielded USD screen where bridging is unavailable, so receiving is the way to get shielded dollars.
   ///
   /// In en, this message translates to:
-  /// **'Receive dollars nobody else can see: not your balance, and not who you pay.'**
+  /// **'Receive Shielded USD privately. Your balance and the people you pay stay private.'**
   String get privateUsdEmptyBodyReceive;
 
   /// Title of the empty-state card on the Shielded USD screen when the balance is zero.
   ///
   /// In en, this message translates to:
-  /// **'No shielded dollars yet'**
+  /// **'No shielded balance yet'**
   String get privateUsdEmptyTitle;
 
   /// Status under the balance on the Shielded USD screen, also read by screen readers, during the first load of the balance, which can be long.
@@ -16327,7 +16336,7 @@ abstract class AppLocalizations {
   /// Problem card message on a shielded-USD-to-ZEC bridge: Veylor cannot reach the relayer that moves the user's dollars, and keeps retrying while the app is open.
   ///
   /// In en, this message translates to:
-  /// **'Veylor can\'t reach the relayer that moves your dollars. It keeps trying while it\'s open.'**
+  /// **'Veylor can’t reach the relayer for this bridge. It will keep trying while open.'**
   String get privateUsdReverseProblemRelayer;
 
   /// Summary line of a shielded-USD-to-ZEC bridge: the dollars paid and the ZEC received after fees; {usd} is a dollar amount such as $25.10 and {zec} a ZEC amount such as 0.5 ZEC (either may show as ***** in privacy mode).
@@ -16885,7 +16894,7 @@ abstract class AppLocalizations {
   /// Third step in the send info sheet: a send stays inside Railgun, so its amount and parties stay hidden.
   ///
   /// In en, this message translates to:
-  /// **'The dollars move inside Railgun: nobody else sees the amount, or who sent and received it.'**
+  /// **'Railgun keeps the amount, sender and recipient private.'**
   String get privateUsdSendInfoStepPrivate;
 
   /// Second step in the send info sheet: the phone builds a zero-knowledge proof.
@@ -17125,7 +17134,7 @@ abstract class AppLocalizations {
   /// Name of the test network's dollar token (tUSD) in the Assets card of the Shielded USD screen.
   ///
   /// In en, this message translates to:
-  /// **'Test dollar'**
+  /// **'tUSD'**
   String get privateUsdTokenTestUsd;
 
   /// Line under the Shielded USD balance, also read by screen readers, saying when the balance was last updated; {time} is a date and time formatted for the language, such as 25 May, 13:30.
@@ -17179,19 +17188,19 @@ abstract class AppLocalizations {
   /// Second step in the withdraw info sheet: the phone builds a proof and the dollars leave Railgun for the address.
   ///
   /// In en, this message translates to:
-  /// **'Your phone builds a proof, and the dollars leave Railgun for that address.'**
+  /// **'Your phone builds a proof so Railgun can release the payment to that address.'**
   String get privateUsdWithdrawInfoStepProof;
 
   /// In the Mac app: the second step in the withdraw info card, where the Mac builds a proof and the dollars leave Railgun for the address.
   ///
   /// In en, this message translates to:
-  /// **'Your Mac builds a proof, and the dollars leave Railgun for that address.'**
+  /// **'Your Mac builds a proof so Railgun can release the payment to that address.'**
   String get privateUsdWithdrawInfoStepProofDesktop;
 
   /// In the Linux and Windows apps: the second step in the withdraw info card, where the computer builds a proof and the dollars leave Railgun for the address.
   ///
   /// In en, this message translates to:
-  /// **'Your computer builds a proof, and the dollars leave Railgun for that address.'**
+  /// **'Your computer builds a proof so Railgun can release the payment to that address.'**
   String get privateUsdWithdrawInfoStepProofLinux;
 
   /// Title of the info sheet on the withdraw screens: a withdrawal moves the dollars to a public Ethereum address.

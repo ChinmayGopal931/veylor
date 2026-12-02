@@ -178,14 +178,13 @@ class PrivateUsdBannerState {
 
   bool get publicPayout => forward?.record.recipient?.startsWith('0x') == true;
 
+  String get payoutSymbol =>
+      PrivateUsdCopy.payoutSymbol(tokenSymbol, public: publicPayout);
+
   String title(AppLocalizations l10n) => attention
       ? l10n.privateUsdBannerAttention
       : forward != null
-      ? l10n.privateUsdBridgingToAsset(
-          publicPayout
-              ? tokenSymbol
-              : PrivateUsdCopy.receiveShieldedTab(tokenSymbol),
-        )
+      ? l10n.privateUsdBridgingToAsset(payoutSymbol)
       : l10n.privateUsdConvertingToZec;
 
   /// The stage it is at.

@@ -8763,7 +8763,8 @@ class AppLocalizationsEn extends AppLocalizations {
   String get privateUsdActivityRefundedDetail => 'your ZEC came back';
 
   @override
-  String get privateUsdActivityRefundedZecDetail => 'your dollars came back';
+  String get privateUsdActivityRefundedZecDetail =>
+      'Returned to your shielded balance';
 
   @override
   String get privateUsdActivitySenderHidden => 'sender hidden';
@@ -8809,36 +8810,74 @@ class AppLocalizationsEn extends AppLocalizations {
   String get privateUsdBannerKeepOpen => 'Keep Veylor open to finish';
 
   @override
-  String get privateUsdBannerRelayerClaims =>
-      'You can leave: the relayer claims your dollars';
-
-  @override
-  String privateUsdBannerRelayerDetail(String detail) {
-    return '$detail\nYou can leave: the relayer claims your dollars';
+  String privateUsdBannerRelayerClaims(String asset) {
+    return 'You can close Veylor. The relayer will send $asset to your wallet.';
   }
 
   @override
-  String get privateUsdBridgeRelayerReview =>
-      'Keep Veylor open until the market maker confirms your deposit. The relayer then pays the recipient.';
+  String privateUsdBannerRelayerDetail(String detail, String message) {
+    return '$detail\n$message';
+  }
 
   @override
-  String get privateUsdBridgeRelayerClaim =>
-      'Your deposit is confirmed. The relayer will pay the recipient. You can close Veylor.';
+  String get privateUsdBridgeDestination => 'Destination address';
 
   @override
-  String get privateUsdBridgeRecipientQuote =>
-      'Enter the ZEC you want to bridge. The quote shows how much the recipient gets.';
+  String privateUsdBridgeFeeLimit(String amount, String symbol) {
+    return 'The relayer fee exceeds the limit of $amount $symbol. Nothing was sent. Try again later.';
+  }
+
+  @override
+  String get privateUsdBridgeInvalidRecipient =>
+      'Check the destination address and its network.';
+
+  @override
+  String get privateUsdBridgeOwnBalance => 'Your Shielded USD balance';
 
   @override
   String get privateUsdBridgePayingRecipient => 'Paying the recipient';
+
+  @override
+  String get privateUsdBridgePublic => 'Public';
+
+  @override
+  String get privateUsdBridgePublicFailed =>
+      'The relayer cannot pay this public address right now.';
+
+  @override
+  String privateUsdBridgePublicInfo(String symbol) {
+    return 'The recipient gets $symbol after the relayer fee. The address and amount are public.';
+  }
 
   @override
   String get privateUsdBridgePublicPaid =>
       'The recipient was paid at the public address you chose.';
 
   @override
-  String get privateUsdBridgeShieldedPaid =>
-      'The shielded USD was sent to the Railgun address you chose. Railgun screens it before the recipient can spend it.';
+  String get privateUsdBridgePublicUnavailable =>
+      'Public payouts are unavailable on this network right now.';
+
+  @override
+  String privateUsdBridgePublicUnavailableChoice(String symbol) {
+    return 'Public $symbol payouts are temporarily unavailable. Try again or choose Shielded to pay a Railgun address.';
+  }
+
+  @override
+  String get privateUsdBridgeRecipientQuote =>
+      'Enter the ZEC you want to bridge. The quote shows how much the recipient gets.';
+
+  @override
+  String get privateUsdBridgeRecipientReceived => 'Recipient received';
+
+  @override
+  String privateUsdBridgeRelayerClaim(String asset) {
+    return 'Your deposit is confirmed. The relayer will send $asset to the recipient. You can close Veylor.';
+  }
+
+  @override
+  String privateUsdBridgeRelayerReview(String asset) {
+    return 'Keep Veylor open until the market maker confirms your deposit. The relayer will then send $asset to the recipient.';
+  }
 
   @override
   String get privateUsdBridgeScanSelectPublic =>
@@ -8849,58 +8888,24 @@ class AppLocalizationsEn extends AppLocalizations {
       'Choose Shielded to use this Railgun address.';
 
   @override
-  String get privateUsdBridgeDestination => 'Destination address';
-
-  @override
-  String get privateUsdBridgeWalletAddress => 'My wallet address';
-
-  @override
-  String get privateUsdBridgeWallet => 'My wallet';
-
-  @override
-  String get privateUsdBridgePublic => 'Public';
-
-  @override
-  String get privateUsdBridgeOwnBalance => 'Your Shielded USD balance';
-
-  @override
-  String get privateUsdBridgePublicUnavailable =>
-      'Public payouts are unavailable on this network right now.';
-
-  @override
-  String privateUsdBridgePublicUnavailableChoice(String symbol) {
-    return 'Public $symbol payouts are unavailable on this network right now. Choose Shielded to send to a Railgun address.';
-  }
-
-  @override
-  String get privateUsdBridgePublicFailed =>
-      'The relayer cannot pay this public address right now.';
-
-  @override
-  String get privateUsdBridgeInvalidRecipient =>
-      'Check the destination address and its network.';
-
-  @override
-  String get privateUsdBridgeRecipientReceived => 'Recipient received';
-
-  @override
-  String privateUsdBridgingToAsset(String asset) {
-    return 'Bridging to $asset';
-  }
-
-  @override
   String privateUsdBridgeSentAsset(String asset) {
     return 'Bridged and sent $asset';
   }
 
   @override
-  String privateUsdBridgePublicInfo(String symbol) {
-    return 'The recipient gets $symbol after the relayer fee. The address and amount are public.';
+  String privateUsdBridgeShieldedInfo(String asset) {
+    return 'The recipient gets $asset after the relayer and Railgun fees. Railgun screens it before it can be spent.';
   }
 
   @override
-  String get privateUsdBridgeShieldedInfo =>
-      'The recipient gets shielded USD after the relayer and Railgun fees. Railgun screens it before it can be spent.';
+  String get privateUsdBridgeShieldedPaid =>
+      'Shielded USD was sent to the Railgun address you chose. The recipient can spend it once Railgun finishes screening.';
+
+  @override
+  String get privateUsdBridgeWallet => 'My wallet';
+
+  @override
+  String get privateUsdBridgeWalletAddress => 'My wallet address';
 
   @override
   String get privateUsdBridgedTitle => 'Bridged';
@@ -8910,6 +8915,11 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get privateUsdBridgedYouReceived => 'You received';
+
+  @override
+  String privateUsdBridgingToAsset(String asset) {
+    return 'Bridging to $asset';
+  }
 
   @override
   String get privateUsdCheckingPayments => 'Checking pending payments…';
@@ -8981,7 +8991,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get privateUsdConvertErrorFeeCap =>
-      'The relayer\'s fee is above the \$2 limit right now, so nothing was sent. Try again later.';
+      'The relayer fee exceeds Veylor’s limit. Nothing was sent. Try again later.';
 
   @override
   String get privateUsdConvertErrorGeneric =>
@@ -9041,8 +9051,9 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
-  String get privateUsdConvertInfoNoteEither =>
-      'Either the dollars reach your shielded balance, or your ZEC comes back to you.';
+  String privateUsdConvertInfoNoteEither(String asset) {
+    return 'You receive $asset in your shielded balance or your ZEC is refunded.';
+  }
 
   @override
   String privateUsdConvertInfoNoteTime(String about) {
@@ -9055,12 +9066,14 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
-  String get privateUsdConvertInfoStepClaim =>
-      'Once the deposit is confirmed, Veylor claims the dollars into your shielded balance.';
+  String privateUsdConvertInfoStepClaim(String asset) {
+    return 'Once the deposit is confirmed, Veylor credits your shielded balance with $asset.';
+  }
 
   @override
-  String get privateUsdConvertInfoStepClaimRelayer =>
-      'Once the deposit is confirmed, the relayer claims the dollars into your shielded balance.';
+  String privateUsdConvertInfoStepClaimRelayer(String asset) {
+    return 'Once the deposit is confirmed, the relayer credits your shielded balance with $asset.';
+  }
 
   @override
   String get privateUsdConvertInfoStepDeposit =>
@@ -9082,8 +9095,8 @@ class AppLocalizationsEn extends AppLocalizations {
   String get privateUsdConvertMakerCost => 'Market maker\'s network cost';
 
   @override
-  String privateUsdConvertMakerSilent(String time) {
-    return 'The market maker hasn\'t confirmed your deposit yet. If it still hasn\'t by $time, Veylor claims your dollars itself. Keep Veylor open until then.';
+  String privateUsdConvertMakerSilent(String time, String asset) {
+    return 'The market maker hasn’t confirmed your deposit yet. If it hasn’t confirmed by $time, Veylor will send $asset to the destination address. Keep Veylor open until then.';
   }
 
   @override
@@ -9135,7 +9148,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get privateUsdConvertProblemRelayerFee =>
-      'The relayer\'s fee is more than this bridge pays out, or above the \$2 limit, so Veylor waits for it to come down.';
+      'The relayer fee exceeds Veylor’s limit or would use the entire payout. Veylor will retry when the fee comes down.';
 
   @override
   String get privateUsdConvertProblemRelayerRefused =>
@@ -9169,12 +9182,14 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
-  String get privateUsdConvertProgressInfoClaim =>
-      'Veylor claims the dollars into your shielded balance. A relayer pays the Ethereum fees.';
+  String privateUsdConvertProgressInfoClaim(String asset) {
+    return 'Veylor credits your shielded balance with $asset. A relayer pays the Ethereum fees.';
+  }
 
   @override
-  String get privateUsdConvertProgressInfoClaimRelayer =>
-      'The relayer claims the dollars into your shielded balance and pays the Ethereum fees.';
+  String privateUsdConvertProgressInfoClaimRelayer(String asset) {
+    return 'The relayer sends $asset to your shielded balance and pays the Ethereum fees.';
+  }
 
   @override
   String privateUsdConvertProgressInfoConfirm(int confirmations) {
@@ -9192,8 +9207,9 @@ class AppLocalizationsEn extends AppLocalizations {
       'Veylor sends your ZEC to the deposit address you and the market maker share.';
 
   @override
-  String get privateUsdConvertProgressInfoOpen =>
-      'The market maker opens the swap on Ethereum and puts the dollars in it.';
+  String privateUsdConvertProgressInfoOpen(String asset) {
+    return 'The market maker deposits $asset into the swap contract on Ethereum.';
+  }
 
   @override
   String get privateUsdConvertProgressInfoRefund =>
@@ -9244,16 +9260,18 @@ class AppLocalizationsEn extends AppLocalizations {
       'The swap was called off. Veylor is bringing your ZEC back to your wallet.';
 
   @override
-  String get privateUsdConvertRelayerClaims =>
-      'You can leave Veylor now. The market maker confirmed your deposit, and the relayer claims your dollars.';
+  String privateUsdConvertRelayerClaims(String asset) {
+    return 'Your deposit is confirmed. The relayer will send $asset to your wallet. You can close Veylor.';
+  }
 
   @override
   String get privateUsdConvertRelayerInfoKeepOpen =>
       'Veylor sends your ZEC while it\'s open and unlocked and, once the market maker confirms it, hands the claim to the relayer. Refunds and sends run only while Veylor is open and unlocked.';
 
   @override
-  String get privateUsdConvertRelayerReviewNote =>
-      'Keep Veylor open until the market maker confirms your deposit, a few minutes. Then the relayer claims your dollars, and you can leave.';
+  String privateUsdConvertRelayerReviewNote(String asset) {
+    return 'Keep Veylor open until the market maker confirms your deposit. The relayer will then send $asset to your wallet, and you can close Veylor.';
+  }
 
   @override
   String get privateUsdConvertResultFeeKept =>
@@ -9343,8 +9361,11 @@ class AppLocalizationsEn extends AppLocalizations {
       'The quote holds for a few minutes. If it expires, refresh it: nothing is sent until you bridge.';
 
   @override
-  String privateUsdConvertReviewInfoReceive(String railgunPercent) {
-    return 'You receive the dollars left after the relayer\'s fee and Railgun\'s $railgunPercent% fee for shielding them.';
+  String privateUsdConvertReviewInfoReceive(
+    String railgunPercent,
+    String asset,
+  ) {
+    return 'The relayer fee and the $railgunPercent% Railgun shielding fee are deducted from the $asset you receive.';
   }
 
   @override
@@ -9358,7 +9379,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get privateUsdConvertStepArrive => 'Arriving in your shielded balance';
 
   @override
-  String get privateUsdConvertStepClaim => 'Claiming your dollars';
+  String get privateUsdConvertStepClaim => 'Claiming the payout';
 
   @override
   String get privateUsdConvertStepConfirm => 'Waiting for confirmations';
@@ -9396,8 +9417,8 @@ class AppLocalizationsEn extends AppLocalizations {
       'The swap couldn\'t be completed in time, so it unwinds: your ZEC comes back after the market maker\'s refund.';
 
   @override
-  String privateUsdConvertUnwindingUntil(String time) {
-    return 'The swap couldn\'t be completed in time, so it unwinds: your ZEC comes back after the market maker\'s refund. If the market maker hasn\'t refunded by $time, Veylor claims your dollars instead.';
+  String privateUsdConvertUnwindingUntil(String time, String asset) {
+    return 'The swap timed out. Your ZEC will return after the market maker issues a refund. If the maker hasn’t refunded by $time, Veylor will send $asset to the destination address.';
   }
 
   @override
@@ -9644,14 +9665,14 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get privateUsdEmptyBody =>
-      'Bridge ZEC into dollars nobody else can see: not your balance, and not who you pay.';
+      'Bridge ZEC to Shielded USD. Your balance and the people you pay stay private.';
 
   @override
   String get privateUsdEmptyBodyReceive =>
-      'Receive dollars nobody else can see: not your balance, and not who you pay.';
+      'Receive Shielded USD privately. Your balance and the people you pay stay private.';
 
   @override
-  String get privateUsdEmptyTitle => 'No shielded dollars yet';
+  String get privateUsdEmptyTitle => 'No shielded balance yet';
 
   @override
   String get privateUsdFirstLoad =>
@@ -10027,7 +10048,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get privateUsdReverseProblemRelayer =>
-      'Veylor can\'t reach the relayer that moves your dollars. It keeps trying while it\'s open.';
+      'Veylor can’t reach the relayer for this bridge. It will keep trying while open.';
 
   @override
   String privateUsdReverseProgressAmounts(String usd, String zec) {
@@ -10381,7 +10402,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get privateUsdSendInfoStepPrivate =>
-      'The dollars move inside Railgun: nobody else sees the amount, or who sent and received it.';
+      'Railgun keeps the amount, sender and recipient private.';
 
   @override
   String get privateUsdSendInfoStepProof =>
@@ -10535,7 +10556,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get privateUsdTitle => 'Shielded USD';
 
   @override
-  String get privateUsdTokenTestUsd => 'Test dollar';
+  String get privateUsdTokenTestUsd => 'tUSD';
 
   @override
   String privateUsdUpdated(String time) {
@@ -10572,15 +10593,15 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get privateUsdWithdrawInfoStepProof =>
-      'Your phone builds a proof, and the dollars leave Railgun for that address.';
+      'Your phone builds a proof so Railgun can release the payment to that address.';
 
   @override
   String get privateUsdWithdrawInfoStepProofDesktop =>
-      'Your Mac builds a proof, and the dollars leave Railgun for that address.';
+      'Your Mac builds a proof so Railgun can release the payment to that address.';
 
   @override
   String get privateUsdWithdrawInfoStepProofLinux =>
-      'Your computer builds a proof, and the dollars leave Railgun for that address.';
+      'Your computer builds a proof so Railgun can release the payment to that address.';
 
   @override
   String get privateUsdWithdrawInfoTitle => 'Withdrawing makes it public';

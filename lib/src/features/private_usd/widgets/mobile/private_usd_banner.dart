@@ -61,6 +61,13 @@ class PrivateUsdConversionBannerView extends StatelessWidget {
       subtitle: banner.claimHandedOver
           ? context.l10n.privateUsdBannerRelayerDetail(
               banner.detail(context.l10n),
+              banner.forward?.record.recipient == null
+                  ? context.l10n.privateUsdBannerRelayerClaims(
+                      banner.payoutSymbol,
+                    )
+                  : context.l10n.privateUsdBridgeRelayerClaim(
+                      banner.payoutSymbol,
+                    ),
             )
           : context.l10n.privateUsdBannerDetail(banner.detail(context.l10n)),
       emphasized: true,

@@ -1917,6 +1917,9 @@ enum ApiPrivateUsdErrorCode {
   invalidDestination,
   publicPayoutUnavailable,
   publicPayoutBlocked,
+
+  /// The payout is too small to cover the relayer fee.
+  payoutBelowFee,
 }
 
 /// A proved send or withdrawal, as Dart hands it to Rust to keep before it is

@@ -5,6 +5,11 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:zcash_wallet/src/core/storage/app_secure_store.dart';
 import 'package:zcash_wallet/src/features/private_usd/models/railgun_models.dart';
+import 'package:zcash_wallet/src/features/private_usd/models/private_usd_record_key.dart';
+import 'package:zcash_wallet/src/features/private_usd/services/private_usd_engine.dart';
+import 'package:zcash_wallet/src/features/private_usd/providers/private_usd_unfinished_provider.dart';
+import 'package:zcash_wallet/widgetbook/private_usd_use_cases.dart'
+    show previewPrivateUsdRecord, previewPrivateUsdAddress;
 import 'package:zcash_wallet/src/features/private_usd/providers/private_usd_available_provider.dart';
 import 'package:zcash_wallet/src/features/private_usd/providers/private_usd_balance_provider.dart';
 import 'package:zcash_wallet/src/features/private_usd/providers/private_usd_engine_provider.dart';
@@ -31,6 +36,7 @@ void main() {
     CachedPrivateUsdBalances? cached,
     ApiDeployment? deployment,
     bool engineRuns = false,
+    PrivateUsdRailgunHeads? heads,
   }) {
     page = _Page();
     final engine = RailgunEngine(
@@ -47,6 +53,8 @@ void main() {
         privateUsdBalanceCacheProvider.overrideWithValue(_Cache(cached)),
         privateUsdCurrentDeploymentProvider.overrideWithValue(deployment),
         if (engineRuns) privateUsdEngineEnabledProvider.overrideWithValue(true),
+        if (heads != null)
+          privateUsdRailgunHeadsProvider.overrideWithValue(heads),
       ],
     );
     addTearDown(() async {
@@ -306,6 +314,57 @@ void main() {
     await pumpEventQueue();
     expect(state().rpcFailed, isTrue);
   });
+
+  test(
+    'home only starts the first Railgun sync for a bridge into this wallet',
+    () async {
+      var reads = 0;
+      final container = containerWith(
+        deployment: _sepolia,
+        engineRuns: true,
+        heads: PrivateUsdRailgunHeads(
+          read: () async => (reads++).toString(),
+          now: () => clock,
+        ),
+      );
+      final notifier = container.read(
+        privateUsdBalanceProvider(_account).notifier,
+      );
+      final unwatch = notifier.watch(ifUsed: true);
+      addTearDown(unwatch);
+      const key = PrivateUsdRecordKey(
+        accountUuid: _account,
+        direction: PrivateUsdDirection.forward,
+        index: 7,
+      );
+      final conversions = container.read(
+        privateUsdConversionsProvider.notifier,
+      );
+      for (final recipient in [
+        previewPrivateUsdAddress,
+        '0x1111111111111111111111111111111111111111',
+      ]) {
+        conversions.publish({
+          key: PrivateUsdConversionStatus(
+            record: previewPrivateUsdRecord(recipient: recipient),
+          ),
+        });
+        await notifier.pollNow();
+        await pumpEventQueue();
+        expect(reads, 0);
+        expect(page.refreshing, isNull);
+        expect(container.read(privateUsdFirstSyncKeepAwakeProvider), isFalse);
+      }
+      conversions.publish({
+        key: PrivateUsdConversionStatus(record: previewPrivateUsdRecord()),
+      });
+      await pumpEventQueue();
+      expect(reads, 1);
+      expect(page.refreshing, isNotNull);
+      page.refreshing!.complete('{"balances":{},"screening":"ok"}');
+      await pumpEventQueue();
+    },
+  );
 
   test(
     'a first sync whose rest runs on keeps the screen on until it ends',

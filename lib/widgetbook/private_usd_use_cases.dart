@@ -1041,20 +1041,27 @@ class FixedPrivateUsdReverseConversionsNotifier
 
 /// The banner a conversion under way shows; [claimHandedOver] once the
 /// relayer holds its claim.
-PrivateUsdBannerState previewPrivateUsdBanner({bool claimHandedOver = false}) =>
-    PrivateUsdBannerState.forward(
-      path: const PrivateUsdRoutePath(
-        direction: PrivateUsdDirection.forward,
-        index: 7,
-      ),
-      forward: PrivateUsdConversionStatus(
-        record: previewPrivateUsdRecord(depositConfirmations: 1),
-        wait: ApiForwardWait.confirming,
-      ),
-      zcashConfirmations: _confirmations,
-      attention: false,
-      claimHandedOver: claimHandedOver,
-    );
+PrivateUsdBannerState previewPrivateUsdBanner({
+  bool claimHandedOver = false,
+  String? recipient,
+  String tokenSymbol = PrivateUsdCopy.usdcSymbol,
+}) => PrivateUsdBannerState.forward(
+  path: const PrivateUsdRoutePath(
+    direction: PrivateUsdDirection.forward,
+    index: 7,
+  ),
+  forward: PrivateUsdConversionStatus(
+    record: previewPrivateUsdRecord(
+      depositConfirmations: 1,
+      recipient: recipient,
+    ),
+    wait: ApiForwardWait.confirming,
+  ),
+  zcashConfirmations: _confirmations,
+  attention: false,
+  claimHandedOver: claimHandedOver,
+  tokenSymbol: tokenSymbol,
+);
 
 /// Activity rows for [records], as the screens build them.
 List<ActivityRowData> previewPrivateUsdActivityRows(

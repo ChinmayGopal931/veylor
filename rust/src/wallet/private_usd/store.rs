@@ -31,9 +31,10 @@ const FILE_NAME: &str = "swaps.db";
 /// returned payouts, and paid forward records kept for them. 6: the index
 /// counters per seed and ZIP-32 index. 7: forward records that pay their
 /// quote's open fee. 8: the same tables and records as 7. 9: sends refused
-/// after an earlier post, and forward records whose accept was posted. A
-/// build refuses a store newer than itself, never resetting it.
-const SCHEMA_VERSION: i32 = 9;
+/// after an earlier post, and forward records whose accept was posted. 10:
+/// forward records can pay a recipient and store an address for a public payout.
+/// A build refuses a store newer than itself, never resetting it.
+const SCHEMA_VERSION: i32 = 10;
 const BUSY_TIMEOUT: Duration = Duration::from_secs(5);
 /// Finished records kept per direction. Reverse `REFUNDED` and forward
 /// `PAID` ones are kept beyond it: a rescue may still be possible.
@@ -247,8 +248,8 @@ impl SwapStore {
             // 6 → 7 changes no table: records gain the open fee, which a
             // build that knows 6 would not read. 8 → 9 changes no table:
             // sends and forward records gain fields a build that knows 8
-            // would not read.
-            1..=8 => {
+            // would not read. 9 → 10 also changes only the forward record format.
+            1..=9 => {
                 if version == 1 {
                     tx.execute_batch(SCHEMA_V2).map_err(sql)?;
                 }
@@ -1263,14 +1264,14 @@ mod tests {
         assert_eq!(store.take_index(SPACE, ACCOUNT).unwrap(), next + 1);
     }
 
-    /// A store schema 1, 3, 4, 5, 6, 7 or 8 wrote opens at schema 9: the
+    /// A store written by any earlier schema opens at schema 10: the
     /// deposits tables and the seed's index counters join schema 1's, and
     /// every record, the active pointer and the send log stay as they were.
     /// The account's counter is folded into its seed's on the next index
     /// taken.
     #[test]
     fn an_older_store_migrates_keeping_its_records() {
-        for version in [1, 3, 4, 5, 6, 7, 8] {
+        for version in 1..=9 {
             older_store_migrates_keeping_its_records(version);
         }
     }
@@ -1318,7 +1319,7 @@ mod tests {
             .query_row("PRAGMA user_version", [], |row| row.get(0))
             .unwrap();
         assert_eq!(version, SCHEMA_VERSION);
-        assert_eq!(SCHEMA_VERSION, 9);
+        assert_eq!(SCHEMA_VERSION, 10);
         assert_eq!(
             store.active(ACCOUNT, Direction::Forward).unwrap(),
             Some(StoredRecord::Forward(Box::new(forward(&json))))

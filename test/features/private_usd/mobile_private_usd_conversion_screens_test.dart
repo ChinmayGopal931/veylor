@@ -373,7 +373,7 @@ void main() {
       );
 
       expect(
-        find.text(testL10n.privateUsdConvertRelayerReviewNote),
+        find.text(testL10n.privateUsdConvertRelayerReviewNote('0zkUSDC')),
         findsOneWidget,
       );
       expect(find.text(testL10n.privateUsdConvertBackgroundNote), findsNothing);
@@ -498,6 +498,53 @@ void main() {
       },
     );
 
+    testWidgets('late claims name the token sent to the destination', (
+      tester,
+    ) async {
+      for (final (recipient, asset) in [
+        ('0x1111111111111111111111111111111111111111', 'USDC'),
+        (previewPrivateUsdAddress, '0zkUSDC'),
+      ]) {
+        final record = previewPrivateUsdRecord(
+          recipient: recipient,
+          depositConfirmations: 2,
+        );
+        String time(int seconds) => formatDayMonthTime(
+          DateTime.fromMillisecondsSinceEpoch(seconds * 1000),
+          testL10n.localeName,
+        );
+        await pumpProgress(
+          tester,
+          PrivateUsdConversionStatus(
+            record: record,
+            wait: ApiForwardWait.confirming,
+          ),
+        );
+        expect(
+          find.text(
+            testL10n.privateUsdConvertMakerSilent(time(record.t0!), asset),
+          ),
+          findsOneWidget,
+        );
+        await pumpProgress(
+          tester,
+          PrivateUsdConversionStatus(
+            record: record,
+            wait: ApiForwardWait.unwinding,
+          ),
+        );
+        expect(
+          find.text(
+            testL10n.privateUsdConvertUnwindingUntil(
+              time(record.lateClaimAt!),
+              asset,
+            ),
+          ),
+          findsOneWidget,
+        );
+      }
+    });
+
     testWidgets('confirmations count up, and the keep-open card shows', (
       tester,
     ) async {
@@ -554,7 +601,7 @@ void main() {
       await pumpProgress(tester, status);
 
       expect(
-        find.text(testL10n.privateUsdConvertRelayerClaims),
+        find.text(testL10n.privateUsdConvertRelayerClaims('0zkUSDC')),
         findsOneWidget,
       );
       expect(keepOpenCard, findsNothing);
@@ -575,13 +622,14 @@ void main() {
         confirmed.record.t0! * 1000,
       );
       expect(
-        find.text(testL10n.privateUsdConvertRelayerClaims),
+        find.text(testL10n.privateUsdConvertRelayerClaims('0zkUSDC')),
         findsOneWidget,
       );
       expect(
         find.text(
           testL10n.privateUsdConvertMakerSilent(
             formatDayMonthTime(t0, testL10n.localeName),
+            '0zkUSDC',
           ),
         ),
         findsNothing,
@@ -604,7 +652,10 @@ void main() {
       );
 
       expect(find.text(testL10n.privateUsdConvertRefunding), findsOneWidget);
-      expect(find.text(testL10n.privateUsdConvertRelayerClaims), findsNothing);
+      expect(
+        find.text(testL10n.privateUsdConvertRelayerClaims('0zkUSDC')),
+        findsNothing,
+      );
       expect(keepOpenCard, findsOneWidget);
     });
 
@@ -655,7 +706,7 @@ void main() {
         relayerClaims: true,
       );
       expect(
-        find.text(testL10n.privateUsdConvertRelayerReviewNote),
+        find.text(testL10n.privateUsdConvertRelayerReviewNote('0zkUSDC')),
         findsOneWidget,
       );
       expect(keepOpenCard, findsNothing);
@@ -670,7 +721,7 @@ void main() {
         relayerClaims: true,
       );
       expect(
-        find.text(testL10n.privateUsdConvertRelayerReviewNote),
+        find.text(testL10n.privateUsdConvertRelayerReviewNote('0zkUSDC')),
         findsOneWidget,
       );
       expect(keepOpenCard, findsNothing);
@@ -689,7 +740,7 @@ void main() {
         relayerClaims: true,
       );
       expect(
-        find.text(testL10n.privateUsdConvertRelayerReviewNote),
+        find.text(testL10n.privateUsdConvertRelayerReviewNote('0zkUSDC')),
         findsNothing,
       );
       expect(keepOpenCard, findsOneWidget);
@@ -880,6 +931,7 @@ void main() {
         find.text(
           testL10n.privateUsdConvertUnwindingUntil(
             formatDayMonthTime(lateClaimAt, testL10n.localeName),
+            '0zkUSDC',
           ),
         ),
         findsOneWidget,
@@ -977,7 +1029,7 @@ void main() {
     expect(
       find.text(
         'Waiting for confirmations · 1 of 2\n'
-        '${testL10n.privateUsdBannerRelayerClaims}',
+        '${testL10n.privateUsdBannerRelayerClaims('0zkUSDC')}',
       ),
       findsOneWidget,
     );
@@ -986,6 +1038,38 @@ void main() {
       findsNothing,
     );
   });
+
+  testWidgets(
+    'handed-over recipient payouts name the testnet token and recipient',
+    (tester) async {
+      for (final (recipient, asset) in [
+        ('0x1111111111111111111111111111111111111111', 'tUSD'),
+        (previewPrivateUsdAddress, '0zktUSD'),
+      ]) {
+        await pump(
+          tester,
+          Scaffold(
+            body: PrivateUsdConversionBannerView(
+              banner: previewPrivateUsdBanner(
+                claimHandedOver: true,
+                recipient: recipient,
+                tokenSymbol: 'tUSD',
+              ),
+              onTap: () {},
+            ),
+          ),
+        );
+        expect(
+          find.textContaining(testL10n.privateUsdBridgeRelayerClaim(asset)),
+          findsOneWidget,
+        );
+        expect(
+          find.textContaining(testL10n.privateUsdBannerRelayerClaims(asset)),
+          findsNothing,
+        );
+      }
+    },
+  );
 
   testWidgets('/private-usd shows the conversion, its activity and Convert', (
     tester,

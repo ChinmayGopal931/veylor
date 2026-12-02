@@ -639,14 +639,15 @@ where
         }
         require_time_to_accept(&quote, now)?;
         let swap_id = terms::swap_id(&self.pins.maker, &self.keys.user_share(index)?);
-        self.require_fundable_destination(
-            &offer.destination,
-            &swap_id,
-            quote.amount,
-            offer.relayer_fee,
-            offer.fee_expires_at,
-        )
-        .await?;
+        let public_fee = self
+            .check_funding_destination(
+                &offer.destination,
+                &swap_id,
+                quote.amount,
+                offer.relayer_fee,
+                offer.fee_expires_at,
+            )
+            .await?;
         // The maker's proof is checked before anything is paid.
         let acceptance = self.acceptance(index, &quote, &offer.destination)?;
         // Read before the fee is proposed: nothing waits on the network
@@ -668,13 +669,19 @@ where
             }
             None => None,
         };
+        // The relayer and chain checks can use up the remaining quote time.
+        let accepted_at = self.clock.now();
+        require_time_to_accept(&quote, accepted_at)?;
+        if let Some(fee) = public_fee {
+            fee.require_payable(accepted_at)?;
+        }
         let record = ForwardRecord {
             destination: offer.destination.clone(),
             index,
             quote,
             swap_id: Hex(swap_id),
             zcash_height,
-            accepted_at: self.clock.now(),
+            accepted_at,
             receives: offer.receives,
             relayer_fee: offer.relayer_fee,
             deposit_attempted: false,
@@ -1082,14 +1089,15 @@ where
                 "the conversion has no approved total for its open fee",
             )
         })?;
-        self.require_fundable_destination(
-            &record.destination,
-            &record.swap_id.0,
-            record.quote.amount,
-            record.relayer_fee,
-            record.fee_expires_at,
-        )
-        .await?;
+        let public_fee = self
+            .check_funding_destination(
+                &record.destination,
+                &record.swap_id.0,
+                record.quote.amount,
+                record.relayer_fee,
+                record.fee_expires_at,
+            )
+            .await?;
         engine::check_cancelled(self.op)?;
         let (proposal, network_fee) = self
             .zcash
@@ -1104,6 +1112,9 @@ where
             < self.pins.open_fee_min_quote_life_seconds
         {
             return Ok(FeePaying::TooLate);
+        }
+        if let Some(fee) = public_fee {
+            fee.require_payable(self.clock.now())?;
         }
         let mut started = record.clone();
         if !started.open_fee_attempted {
@@ -1501,14 +1512,15 @@ where
                 if !self.zcash.synced().await? {
                     return Ok(Deposit::Syncing);
                 }
-                self.require_fundable_destination(
-                    &current.destination,
-                    &current.swap_id.0,
-                    current.quote.amount,
-                    current.relayer_fee,
-                    current.fee_expires_at,
-                )
-                .await?;
+                let public_fee = self
+                    .check_funding_destination(
+                        &current.destination,
+                        &current.swap_id.0,
+                        current.quote.amount,
+                        current.relayer_fee,
+                        current.fee_expires_at,
+                    )
+                    .await?;
                 engine::check_cancelled(self.op)?;
                 let max_total = current.max_total_zat.ok_or_else(|| {
                     PrivateUsdError::new(
@@ -1546,6 +1558,9 @@ where
                 // background that arrived meanwhile stops here, before any key is
                 // used. The guard releases the proposal.
                 engine::check_cancelled(self.op)?;
+                if let Some(fee) = public_fee {
+                    fee.require_payable(self.clock.now())?;
+                }
                 engine::set_activity(self.op, Activity::Depositing);
                 // Started before it exists: an interruption from here on finds
                 // it in the wallet rather than paying again.
@@ -2092,21 +2107,27 @@ where
 
     // A public payout may stop being offered or payable while the maker opens
     // the swap. Check before paying either a fresh open fee or a fresh deposit.
-    async fn require_fundable_destination(
+    async fn check_funding_destination(
         &self,
         destination: &ForwardDestination,
         id: &[u8; 32],
         amount: Amount,
         quoted_fee: Amount,
         fee_expires_at: Option<u64>,
-    ) -> Result<()> {
-        if let Some(to) = destination.public() {
-            let (asked, _) = destination.fee(&self.relayer_terms().await?)?;
-            let fee = effective_payout_fee(quoted_fee, fee_expires_at, self.clock.now(), asked);
-            require_payout_fee(amount, fee)?;
-            self.require_public_payout(id, &to.0).await?;
-        }
-        Ok(())
+    ) -> Result<Option<PublicPayoutFee>> {
+        let Some(to) = destination.public() else {
+            return Ok(None);
+        };
+        let (current, _) = destination.fee(&self.relayer_terms().await?)?;
+        let fee = PublicPayoutFee {
+            amount,
+            quoted: quoted_fee,
+            expires_at: fee_expires_at,
+            current,
+        };
+        fee.require_payable(self.clock.now())?;
+        self.require_public_payout(id, &to.0).await?;
+        Ok(Some(fee))
     }
 
     async fn require_public_payout(&self, id: &[u8; 32], to: &[u8; 20]) -> Result<()> {
@@ -2369,6 +2390,22 @@ pub(crate) async fn abandon<C: ChainReader, K: Clock>(
 }
 
 // ---- rules ----
+
+/// Keep the observed fee during preparation. If the reviewed fee guarantee
+/// expires while a request or a proposal runs, funding uses the current fee.
+struct PublicPayoutFee {
+    amount: Amount,
+    quoted: Amount,
+    expires_at: Option<u64>,
+    current: Amount,
+}
+
+impl PublicPayoutFee {
+    fn require_payable(&self, now: u64) -> Result<()> {
+        let fee = effective_payout_fee(self.quoted, self.expires_at, now, self.current);
+        require_payout_fee(self.amount, fee)
+    }
+}
 
 fn effective_payout_fee(
     quoted: Amount,

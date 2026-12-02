@@ -20,6 +20,7 @@ import '../../support/test_l10n.dart';
 
 void main() {
   setUpAll(loadAppTestFonts);
+  const recipient = '0x1111111111111111111111111111111111111111';
   Finder key(String name) => find.byKey(ValueKey('private_usd_bridge_$name'));
 
   Future<void> card(
@@ -104,7 +105,6 @@ void main() {
     'desktop Pay scanner populates a draft and cancel keeps the reviewed recipient',
     (tester) async {
       mockAddressScanCamera();
-      const recipient = '0x1111111111111111111111111111111111111111';
       final applied = <String>[];
       await card(
         tester,
@@ -169,8 +169,18 @@ void main() {
       find.text(testL10n.privateUsdBridgePublicUnavailableChoice('tUSD')),
       findsOneWidget,
     );
-    expect(key('recipient'), findsNothing);
+    expect(key('recipient'), findsOneWidget);
     expect(tester.widget<AppButton>(key('apply')).onPressed, isNull);
+    await tester.enterText(
+      find.descendant(
+        of: key('recipient'),
+        matching: find.byType(EditableText),
+      ),
+      recipient,
+    );
+    await tester.pump();
+    expect(tester.widget<AppButton>(key('apply')).onPressed, isNotNull);
+    expect(find.text(testL10n.commonTryAgain), findsOneWidget);
     await tester.tap(key('own'));
     await tester.pumpAndSettle();
     expect(applied, [PrivateUsdPayoutMode.wallet]);

@@ -189,6 +189,23 @@ void main() {
     expect(steps(5), 3);
   });
 
+  for (final code in [
+    ApiPrivateUsdErrorCode.invalidDestination,
+    ApiPrivateUsdErrorCode.publicPayoutBlocked,
+    ApiPrivateUsdErrorCode.publicPayoutUnavailable,
+  ]) {
+    engineTest('a persistent destination failure keeps its reason ($code)', (
+      tester,
+    ) async {
+      backend = FakePrivateUsdBackend(answers: List.filled(5, throwing(code)));
+      final engine = engineFor(tester);
+      engine.start();
+      await tester.pump();
+      await tester.pump(persisted);
+      expect(problem(engine), code);
+    });
+  }
+
   engineTest('cancellation is never taken for a failed step', (tester) async {
     backend = FakePrivateUsdBackend(
       answers: [

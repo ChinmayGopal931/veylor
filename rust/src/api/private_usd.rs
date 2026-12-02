@@ -87,6 +87,8 @@ pub enum ApiPrivateUsdErrorCode {
     InvalidDestination,
     PublicPayoutUnavailable,
     PublicPayoutBlocked,
+    /// The payout is too small to cover the relayer fee.
+    PayoutBelowFee,
 }
 
 /// A Private USD failure. Its Dart `toString()` is the message.
@@ -148,6 +150,7 @@ fn api_code(code: ErrorCode) -> ApiPrivateUsdErrorCode {
         ErrorCode::InvalidDestination => Api::InvalidDestination,
         ErrorCode::PublicPayoutUnavailable => Api::PublicPayoutUnavailable,
         ErrorCode::PublicPayoutBlocked => Api::PublicPayoutBlocked,
+        ErrorCode::PayoutBelowFee => Api::PayoutBelowFee,
     }
 }
 

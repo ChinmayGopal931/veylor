@@ -494,10 +494,21 @@ pub(crate) const RETRY_DELAY: Duration = Duration::from_secs(15);
 pub(crate) fn problem(code: ErrorCode) -> ErrorCode {
     use ErrorCode::*;
     match code {
-        RelayerUnreachable | RelayerRefused | RelayerFee | EthereumUnreachable | RailgunClosed
-        | ZcashWallet | DepositUnpayable | ZcashRejected | Mismatch | RouteBlocked | ClockOff => {
-            code
-        }
+        RelayerUnreachable
+        | RelayerRefused
+        | RelayerFee
+        | EthereumUnreachable
+        | RailgunClosed
+        | ZcashWallet
+        | DepositUnpayable
+        | ZcashRejected
+        | Mismatch
+        | RouteBlocked
+        | ClockOff
+        | PublicPayoutUnavailable
+        | PublicPayoutBlocked
+        | InvalidDestination => code,
+        PayoutBelowFee => RelayerFee,
         ChainLagging | ChainUnreadable => EthereumUnreachable,
         // A service serving another deployment reads as the relayer being
         // unreachable.

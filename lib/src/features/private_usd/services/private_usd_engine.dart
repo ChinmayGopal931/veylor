@@ -793,10 +793,16 @@ class PrivateUsdEngine {
   static rust.ApiPrivateUsdErrorCode _problemOf(
     rust.ApiPrivateUsdErrorCode code,
   ) => switch (code) {
+    rust.ApiPrivateUsdErrorCode.payoutBelowFee =>
+      rust.ApiPrivateUsdErrorCode.relayerFee,
+    rust.ApiPrivateUsdErrorCode.relayerFee ||
     rust.ApiPrivateUsdErrorCode.wrongDeployment ||
     rust.ApiPrivateUsdErrorCode.mismatch ||
     rust.ApiPrivateUsdErrorCode.zcashWallet ||
     rust.ApiPrivateUsdErrorCode.storeUnreadable ||
+    rust.ApiPrivateUsdErrorCode.publicPayoutUnavailable ||
+    rust.ApiPrivateUsdErrorCode.publicPayoutBlocked ||
+    rust.ApiPrivateUsdErrorCode.invalidDestination ||
     rust.ApiPrivateUsdErrorCode.routeBlocked ||
     rust.ApiPrivateUsdErrorCode.relayerUnreachable ||
     rust.ApiPrivateUsdErrorCode.ethereumUnreachable => code,

@@ -308,6 +308,7 @@ class _DesktopPrivateUsdConvertScreenState
         showDesktopPrivateUsdConvertInfo(
           context,
           takes: desktopPrivateUsdForwardTakes(blockTimes),
+          tokenSymbol: tokenSymbol,
           destinationInfo: state.toWallet
               ? null
               : PrivateUsdCopy.bridgeDestinationInfo(
@@ -577,6 +578,7 @@ class DesktopPrivateUsdConvertReviewScreen extends ConsumerWidget {
         showDesktopPrivateUsdReviewInfo(
           context,
           railgunPercent: kPrivateUsdRailgunFeePercent,
+          tokenSymbol: tokenSymbol,
           destinationInfo: state.toWallet
               ? null
               : PrivateUsdCopy.bridgeDestinationInfo(
@@ -614,8 +616,15 @@ class DesktopPrivateUsdConvertReviewScreen extends ConsumerWidget {
             ),
       note: relayerClaims
           ? (state.toWallet
-                ? l10n.privateUsdConvertRelayerReviewNote
-                : l10n.privateUsdBridgeRelayerReview)
+                ? l10n.privateUsdConvertRelayerReviewNote(
+                    PrivateUsdCopy.receiveShieldedTab(tokenSymbol),
+                  )
+                : l10n.privateUsdBridgeRelayerReview(
+                    PrivateUsdCopy.payoutSymbol(
+                      tokenSymbol,
+                      public: state.toPublic,
+                    ),
+                  ))
           : l10n.privateUsdConvertBackgroundNote,
       message: state.message(l10n),
       onConfirm: () => unawaited(_confirm(context, notifier.confirm)),

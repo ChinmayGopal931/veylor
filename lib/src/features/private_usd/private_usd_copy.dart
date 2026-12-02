@@ -23,7 +23,7 @@ abstract final class PrivateUsdCopy {
     required String tokenSymbol,
   }) => public
       ? l10n.privateUsdBridgePublicInfo(tokenSymbol)
-      : l10n.privateUsdBridgeShieldedInfo;
+      : l10n.privateUsdBridgeShieldedInfo(receiveShieldedTab(tokenSymbol));
 
   static const unknown = '—';
   static const usdcSymbol = 'USDC'; // l10n-ignore: currency ticker
@@ -39,6 +39,9 @@ abstract final class PrivateUsdCopy {
 
   static String receiveShieldedTab(String symbol) =>
       '0zk$symbol'; // l10n-ignore: currency ticker
+  static String payoutSymbol(String tokenSymbol, {required bool public}) =>
+      public ? tokenSymbol : receiveShieldedTab(tokenSymbol);
+
   static String homeZecEquivalent(String zec) =>
       '≈ $zec ZEC'; // l10n-ignore: amount format
 

@@ -80,6 +80,13 @@ void main() {
     supportsPublic = true;
     backend = FakePrivateUsdBackend(records: {account: []})
       ..onQuote = (units) {
+        if (!supportsPublic &&
+            backend.quotedRecipients.last?.startsWith('0x') == true) {
+          throw const ApiPrivateUsdError(
+            code: ApiPrivateUsdErrorCode.publicPayoutUnavailable,
+            message: 'not offered',
+          );
+        }
         asked.add(units);
         final depositZat = BigInt.from(units * zatPerUnit);
         final fee = nextFee == null ? null : BigInt.from(nextFee!);
@@ -184,6 +191,8 @@ void main() {
       expect(state().quote, isNull);
       expect(await notifier().confirm(), isNull);
 
+      final reviewedUnits = asked.last;
+      final previousCount = asked.length;
       final pending = Completer<void>();
       quoteGate = pending;
       notifier().setDestination(PrivateUsdPayoutMode.public, firstRecipient);
@@ -194,10 +203,42 @@ void main() {
       await tester.pump(Duration.zero);
       expect(state().canConfirm, isFalse);
       await settle(tester);
+      expect(asked.skip(previousCount), everyElement(reviewedUnits));
+      expect(
+        backend.quotedRecipients.where((to) => to == secondRecipient),
+        hasLength(1),
+      );
       expect(state().quote!.quote.recipient, secondRecipient);
       expect(state().canConfirm, isTrue);
       expect(await notifier().confirm(), isNotNull);
       expect(backend.acceptedRecipients, [secondRecipient]);
+    },
+  );
+
+  convertTest(
+    'equivalent address text preserves the reviewed index and an invalid checksum clears it',
+    (tester) async {
+      const address = '0x5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAed';
+      await start(tester, holdings: spendable(oneZec));
+      notifier().setDestination(PrivateUsdPayoutMode.public, address);
+      await type(tester, '0.5');
+      expect(notifier().openReview(), isTrue);
+      final reviewed = state().quote;
+      final count = asked.length;
+      for (final edit in [' $address ', address.toLowerCase()]) {
+        notifier().setDestination(PrivateUsdPayoutMode.public, edit);
+        await settle(tester);
+        expect(state().quote, same(reviewed));
+        expect(state().canConfirm, isTrue);
+      }
+      notifier().setDestination(
+        PrivateUsdPayoutMode.public,
+        address.replaceFirst('A', 'a'),
+      );
+      await settle(tester);
+      expect(state().canConfirm, isFalse);
+      expect(state().quote, isNull);
+      expect(asked, hasLength(count));
     },
   );
 
@@ -240,7 +281,7 @@ void main() {
       expect(notifier().openReview(), isTrue);
       notifier().setDestination(
         PrivateUsdPayoutMode.shielded,
-        previewPrivateUsdAddress,
+        previewPrivateUsdAddress.toUpperCase(),
       );
       await settle(tester);
       expect(backend.quotedRecipients.last, previewPrivateUsdAddress);
@@ -263,6 +304,16 @@ void main() {
       await settle(tester);
       expect(asked, hasLength(count));
       expect(state().canReview, isFalse);
+      expect(
+        state().message(testL10n),
+        testL10n.privateUsdBridgePublicUnavailable,
+      );
+      supportsPublic = true;
+      notifier().setDestination(PrivateUsdPayoutMode.public, firstRecipient);
+      await settle(tester);
+      expect(asked, hasLength(count + 1));
+      expect(state().canReview, isTrue);
+      expect(state().quote!.quote.recipient, firstRecipient);
       notifier().setDestination(PrivateUsdPayoutMode.wallet, '');
       await settle(tester);
       expect(state().canReview, isTrue);
@@ -321,11 +372,43 @@ void main() {
       expect(await notifier().confirm(), isNull);
       expect(state().publicPayoutAvailable, isFalse);
       expect(state().canConfirm, isFalse);
-      expect(state().canRefreshQuote, isFalse);
+      expect(state().canRefreshQuote, isTrue);
       expect(state().quote, isNull);
       expect(state().isExpired, isFalse);
+      expect(
+        state().reviewMessage(testL10n),
+        testL10n.privateUsdBridgePublicUnavailable,
+      );
+      backend.acceptError = null;
+      notifier().refreshQuote();
+      await settle(tester);
+      expect(state().publicPayoutAvailable, isTrue);
+      expect(state().canConfirm, isTrue);
     },
   );
+
+  for (final (code, expected) in [
+    (
+      ApiPrivateUsdErrorCode.relayerFee,
+      testL10n.privateUsdBridgeFeeLimit('2', 'tUSD'),
+    ),
+    (
+      ApiPrivateUsdErrorCode.payoutBelowFee,
+      testL10n.privateUsdConvertErrorBelowFee,
+    ),
+  ]) {
+    convertTest('acceptance reports the live payout fee failure ($code)', (
+      tester,
+    ) async {
+      await start(tester, holdings: spendable(oneZec));
+      notifier().setDestination(PrivateUsdPayoutMode.public, firstRecipient);
+      await type(tester, '0.5');
+      expect(notifier().openReview(), isTrue);
+      backend.acceptError = ApiPrivateUsdError(code: code, message: 'live fee');
+      expect(await notifier().confirm(), isNull);
+      expect(state().reviewMessage(testL10n), expected);
+    });
+  }
 
   convertTest('a paused quote waits, then quotes the latest amount once', (
     tester,

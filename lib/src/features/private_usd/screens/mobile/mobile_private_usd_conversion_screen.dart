@@ -131,6 +131,7 @@ class _MobilePrivateUsdConversionScreenState
                 context,
                 zcashConfirmations: deployment.zcashConfirmations,
                 screening: screening,
+                tokenSymbol: PrivateUsdCopy.bridgeTokenSymbol(deployment),
                 destinationInfo: recipient == null
                     ? null
                     : PrivateUsdCopy.bridgeDestinationInfo(

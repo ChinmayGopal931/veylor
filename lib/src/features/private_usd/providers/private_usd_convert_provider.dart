@@ -12,6 +12,7 @@ import '../../../providers/network_upgrade_window_provider.dart';
 import '../../../providers/sync_provider.dart';
 import '../../../rust/api/private_usd.dart' as rust;
 import '../../migration/providers/ironwood_migration_announcement_provider.dart';
+import '../../swap/models/swap_token_amount_formatting.dart';
 import '../models/private_usd_balances.dart';
 import '../models/private_usd_desktop_wording.dart';
 import '../models/private_usd_messages.dart';
@@ -449,11 +450,11 @@ class PrivateUsdConvertState
   bool get destinationReady => switch (payoutMode) {
     PrivateUsdPayoutMode.wallet => recipient == null,
     PrivateUsdPayoutMode.shielded => recipient?.startsWith('0zk') == true,
-    PrivateUsdPayoutMode.public =>
-      publicPayoutAvailable != false && recipient?.startsWith('0x') == true,
+    PrivateUsdPayoutMode.public => recipient?.startsWith('0x') == true,
   };
   bool get quoteMatchesDestination =>
       destinationReady &&
+      (!toPublic || publicPayoutAvailable == true) &&
       quote?.quote.recipient?.toLowerCase() == recipient?.toLowerCase();
 
   static final _maxZatoshi = BigInt.from(2100000000000000);
@@ -636,7 +637,10 @@ class PrivateUsdConvertNotifier
     return PrivateUsdConvertState(now: clock(), holdings: holdings);
   }
 
-  PrivateUsdZecQuoteSearch _searchFor(String? recipient) {
+  PrivateUsdZecQuoteSearch _searchFor(
+    String? recipient, {
+    rust.ApiForwardQuote? latestPrice,
+  }) {
     final deployment = ref.read(privateUsdCurrentDeploymentProvider);
     final owner = account;
     return PrivateUsdZecQuoteSearch(
@@ -653,6 +657,7 @@ class PrivateUsdConvertNotifier
             .read(privateUsdEngineProvider)
             .quote(owner!, units: units, recipient: recipient);
       },
+      latestPrice: latestPrice,
       minUnits: deployment?.minSwapUnits ?? 0,
       maxUnits: deployment?.maxSwapUnits ?? 0,
       nowSeconds: () => clock().millisecondsSinceEpoch ~/ 1000,
@@ -663,26 +668,32 @@ class PrivateUsdConvertNotifier
   /// A quoted index belongs to one destination. Edits also invalidate an
   /// outstanding price search, including one that completes after a paste.
   void setDestination(PrivateUsdPayoutMode mode, String text) {
-    if (state.isConfirming ||
-        (mode == state.payoutMode && text == state.addressText)) {
-      return;
-    }
-    final to = mode == PrivateUsdPayoutMode.wallet || text.trim().isEmpty
+    if (state.isConfirming) return;
+    final input = mode == PrivateUsdPayoutMode.wallet ? '' : text.trim();
+    final to = input.isEmpty
         ? null
         : privateUsdSendDestination(
             mode == PrivateUsdPayoutMode.public
                 ? PrivateUsdSendMode.withdraw
                 : PrivateUsdSendMode.private,
-            text,
+            input,
           )?.text;
+    final sameAddress = to == null
+        ? state.recipient == null && input == state.addressText.trim()
+        : to.toLowerCase() == state.recipient?.toLowerCase();
+    final retryPublic =
+        state.toPublic &&
+        state.publicPayoutAvailable == false &&
+        !state.quoting;
+    if (mode == state.payoutMode && sameAddress && !retryPublic) return;
     final requested = state.quote?.requestedUnits;
     cancelQuote();
     _afterSync = null;
     _feeQuoteReplaced = false;
-    _search = _searchFor(to);
+    _search = _searchFor(to, latestPrice: _search.latestPrice);
     state = state.copyWith(
       payoutMode: mode,
-      addressText: text,
+      addressText: input,
       recipient: to,
       clearRecipient: to == null,
       clearQuote: true,
@@ -860,18 +871,17 @@ class PrivateUsdConvertNotifier
           );
           return null;
         case rust.ApiPrivateUsdErrorCode.relayerFee:
-          startFailed(
-            (l10n) => _aboveCap(quote.relayerFee)
-                ? l10n.privateUsdConvertErrorFeeCap
-                : l10n.privateUsdConvertErrorBelowFee,
-          );
+          startFailed(_feeCapMessage());
+          return null;
+        case rust.ApiPrivateUsdErrorCode.payoutBelowFee:
+          startFailed((l10n) => l10n.privateUsdConvertErrorBelowFee);
           return null;
         case rust.ApiPrivateUsdErrorCode.publicPayoutUnavailable:
           state = state.copyWith(
             step: PrivateUsdConvertStep.review,
             publicPayoutAvailable: false,
             clearQuote: true,
-            clearStartError: true,
+            startError: (l10n) => l10n.privateUsdBridgePublicUnavailable,
           );
           return null;
         case rust.ApiPrivateUsdErrorCode.invalidDestination:
@@ -966,12 +976,18 @@ class PrivateUsdConvertNotifier
     }
   }
 
-  // Without a cap from the deployment, no fee is within it.
-  bool _aboveCap(BigInt fee) {
-    final cap = privateUsdRelayerFeeCap(
-      ref.read(privateUsdCurrentDeploymentProvider),
+  PrivateUsdText _feeCapMessage() {
+    final deployment = ref.read(privateUsdCurrentDeploymentProvider);
+    final cap = privateUsdRelayerFeeCap(deployment);
+    final symbol = PrivateUsdCopy.bridgeTokenSymbol(deployment);
+    if (deployment == null || cap == null || symbol == PrivateUsdCopy.unknown) {
+      return (l10n) => l10n.privateUsdConvertErrorFeeCap;
+    }
+    final amount = swapBaseUnitsToDecimal(
+      cap.toString(),
+      deployment.tokenDecimals,
     );
-    return cap == null || fee > cap;
+    return (l10n) => l10n.privateUsdBridgeFeeLimit(amount, symbol);
   }
 
   void _requestQuote(
@@ -999,7 +1015,7 @@ class PrivateUsdConvertNotifier
         state.recipient != null &&
         quote.quote.recipient == null &&
         quote.quote.walletAddress == state.recipient) {
-      _search = _searchFor(null);
+      _search = _searchFor(null, latestPrice: quote.quote);
       state = state.copyWith(
         payoutMode: PrivateUsdPayoutMode.wallet,
         addressText: '',
@@ -1074,7 +1090,7 @@ class PrivateUsdConvertNotifier
         publicPayoutAvailable: false,
         quoting: false,
         clearQuote: true,
-        clearQuoteError: true,
+        quoteError: (l10n) => l10n.privateUsdBridgePublicUnavailable,
       );
       return;
     }
@@ -1082,6 +1098,8 @@ class PrivateUsdConvertNotifier
       PrivateUsdNoQuoteFitsException() =>
         (l10n) => l10n.privateUsdConvertZecNoQuote,
       PrivateUsdZecOutOfRangeException() => _outOfRangeText(error),
+      rust.ApiPrivateUsdError(code: rust.ApiPrivateUsdErrorCode.relayerFee) =>
+        _feeCapMessage(),
       rust.ApiPrivateUsdError(:final code) => privateUsdErrorText(code),
       PrivateUsdPause() => null,
       _ => (l10n) => l10n.privateUsdConvertErrorGeneric,

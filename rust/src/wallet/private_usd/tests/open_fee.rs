@@ -76,6 +76,44 @@ fn mine(h: &Harness, name: &str) {
     h.world.set().statuses.insert(tx_id(name), mined(1));
 }
 
+#[tokio::test]
+async fn a_resumed_open_fee_rechecks_the_public_relayer_price_before_paying() {
+    let h = asking(FEE, fee_address());
+    let to = "0x1111111111111111111111111111111111111111";
+    h.world.set().public_fee = Some(12_000);
+    h.world.set().fee_expires_at = Some(NOW + 10);
+    let quote = h
+        .forward()
+        .quote(&mut h.store(), AMOUNT as u32, Some(to))
+        .await
+        .unwrap();
+    h.world.set().fee_create_fails = true;
+    let result = h
+        .forward()
+        .accept(
+            &mut h.store(),
+            quote.index,
+            quote.offer.max_total_zatoshi().unwrap(),
+            false,
+            Some(to),
+        )
+        .await;
+    assert_eq!(result.unwrap_err().code, ErrorCode::ZcashWallet);
+    assert!(h.world.get().fee_payments.is_empty());
+
+    h.world.set().fee_create_fails = false;
+    h.world.set().public_fee = Some(super::super::deployment::MAX_RELAYER_FEE + 1);
+    h.world.set().public_check_seconds = 11;
+    assert_eq!(h.advance().await.unwrap_err().code, ErrorCode::RelayerFee);
+    assert!(h.world.get().fee_payments.is_empty());
+    h.world.set().public_fee = Some(12_000);
+    assert_eq!(
+        h.advance().await.unwrap(),
+        waiting(ForwardWait::FeeConfirming)
+    );
+    assert_eq!(h.world.get().fee_payments.len(), 1);
+}
+
 /// Done when 1: a fee above the cap, of nothing, to an address of another
 /// network or beside a transparent receiver is refused at the quote with
 /// nothing paid, though the index is spent. A wallet that could not also

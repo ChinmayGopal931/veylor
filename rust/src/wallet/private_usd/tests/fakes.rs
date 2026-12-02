@@ -242,6 +242,7 @@ pub(super) struct State {
     pub relayer_fee: u128,
     pub public_fee: Option<u128>,
     pub public_allowed: bool,
+    pub public_check_seconds: u64,
     pub payout_recipient: Option<[u8; 20]>,
     pub fee_expires_at: Option<u64>,
     /// Payouts below this fee are refused `400 rejected`.
@@ -384,6 +385,7 @@ impl State {
             payout_visible: true,
             public_fee: None,
             public_allowed: true,
+            public_check_seconds: 0,
             payout_recipient: None,
             payout_hash: word(0),
             payout_fee: RELAYER_FEE,
@@ -757,7 +759,10 @@ impl ChainReader for FakeChain {
     }
 
     async fn public_payout_allowed(&self, _id: &[u8; 32], _to: &[u8; 20]) -> Result<bool> {
-        Ok(self.0.get().public_allowed)
+        let mut state = self.0.set();
+        let elapsed = state.public_check_seconds;
+        state.pass(elapsed);
+        Ok(state.public_allowed)
     }
 
     async fn confirmed_payout(

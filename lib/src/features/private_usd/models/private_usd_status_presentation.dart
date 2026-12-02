@@ -103,6 +103,8 @@ PrivateUsdProgressPresentation privateUsdProgressPresentation(
     privacyModeEnabled: privacyModeEnabled,
   );
   final recipient = record.recipient;
+  final public = recipient?.startsWith('0x') == true;
+  final asset = PrivateUsdCopy.payoutSymbol(tokenSymbol, public: public);
   final receives = BigInt.parse(record.receives);
   final usdText = privacyModeEnabled
       ? fixedPrivacyMask()
@@ -144,9 +146,7 @@ PrivateUsdProgressPresentation privateUsdProgressPresentation(
     payAmountText: zecText,
     receiveAmountText: usdText,
     amountsText: amountsText,
-    publicPayoutSymbol: recipient?.startsWith('0x') == true
-        ? tokenSymbol
-        : null,
+    publicPayoutSymbol: public ? tokenSymbol : null,
     resultTitle: title,
     resultBody: body,
     action: action,
@@ -160,14 +160,9 @@ PrivateUsdProgressPresentation privateUsdProgressPresentation(
   switch (record.outcome) {
     case ApiForwardOutcome.paid:
       if (recipient != null) {
-        final public = recipient.startsWith('0x');
         return ended(
           badgeKind: SwapStatusBadgeKind.completed,
-          title: l10n.privateUsdBridgeSentAsset(
-            public
-                ? tokenSymbol
-                : PrivateUsdCopy.receiveShieldedTab(tokenSymbol),
-          ),
+          title: l10n.privateUsdBridgeSentAsset(asset),
           body: public
               ? l10n.privateUsdBridgePublicPaid
               : l10n.privateUsdBridgeShieldedPaid,
@@ -334,6 +329,7 @@ PrivateUsdProgressPresentation privateUsdProgressPresentation(
               DateTime.fromMillisecondsSinceEpoch(lateClaimAt * 1000),
               l10n.localeName,
             ),
+            asset,
           );
   } else if (status.wait == ApiForwardWait.depositUnsettled) {
     note = l10n.privateUsdConvertUnsettled;
@@ -342,16 +338,17 @@ PrivateUsdProgressPresentation privateUsdProgressPresentation(
   } else if (handedOver) {
     // Handed over only once the maker made the swap ready: never silent.
     note = recipient == null
-        ? l10n.privateUsdConvertRelayerClaims
-        : l10n.privateUsdBridgeRelayerClaim;
+        ? l10n.privateUsdConvertRelayerClaims(asset)
+        : l10n.privateUsdBridgeRelayerClaim(asset);
   } else if (makerSilent) {
     note = l10n.privateUsdConvertMakerSilent(
       formatDayMonthTime(t0, l10n.localeName),
+      asset,
     );
   } else if (relayerToClaim) {
     note = recipient == null
-        ? l10n.privateUsdConvertRelayerReviewNote
-        : l10n.privateUsdBridgeRelayerReview;
+        ? l10n.privateUsdConvertRelayerReviewNote(asset)
+        : l10n.privateUsdBridgeRelayerReview(asset);
   } else {
     note = null;
   }
@@ -367,9 +364,7 @@ PrivateUsdProgressPresentation privateUsdProgressPresentation(
     payAmountText: zecText,
     receiveAmountText: usdText,
     amountsText: amountsText,
-    publicPayoutSymbol: recipient?.startsWith('0x') == true
-        ? tokenSymbol
-        : null,
+    publicPayoutSymbol: public ? tokenSymbol : null,
     note: note,
     problem: problem == null ? null : privateUsdProblemMessage(l10n, problem),
     showsCallOff: slowOpening && problem == null,
