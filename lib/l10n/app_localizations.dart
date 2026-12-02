@@ -14480,12 +14480,6 @@ abstract class AppLocalizations {
   /// **'Check the destination address and its network.'**
   String get privateUsdBridgeInvalidRecipient;
 
-  /// Destination shown when bridging to the active account.
-  ///
-  /// In en, this message translates to:
-  /// **'Your Shielded USD balance'**
-  String get privateUsdBridgeOwnBalance;
-
   /// Progress step for a payout to a different wallet.
   ///
   /// In en, this message translates to:
@@ -14498,10 +14492,10 @@ abstract class AppLocalizations {
   /// **'Public'**
   String get privateUsdBridgePublic;
 
-  /// The selected Ethereum payout is unavailable.
+  /// A public payout is blocked by a token or address restriction. Shown before acceptance and on bridge progress.
   ///
   /// In en, this message translates to:
-  /// **'The relayer cannot pay this public address right now.'**
+  /// **'This public payout is blocked. Token transfers may be paused, or an address in this payment may be restricted.'**
   String get privateUsdBridgePublicFailed;
 
   /// How the public payout to the recipient works for the pinned bridge token.
@@ -15736,13 +15730,13 @@ abstract class AppLocalizations {
   /// Body of the empty-state card on the Shielded USD screen, inviting the user to bridge ZEC into shielded dollars and saying what stays private.
   ///
   /// In en, this message translates to:
-  /// **'Bridge ZEC to Shielded USD. Your balance and the people you pay stay private.'**
+  /// **'Bridge ZEC to shielded USD. Your balance and the people you pay stay private.'**
   String get privateUsdEmptyBody;
 
   /// Body of the empty-state card on the Shielded USD screen where bridging is unavailable, so receiving is the way to get shielded dollars.
   ///
   /// In en, this message translates to:
-  /// **'Receive Shielded USD privately. Your balance and the people you pay stay private.'**
+  /// **'Receive shielded USD privately. Your balance and the people you pay stay private.'**
   String get privateUsdEmptyBodyReceive;
 
   /// Title of the empty-state card on the Shielded USD screen when the balance is zero.

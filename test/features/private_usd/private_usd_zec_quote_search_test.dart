@@ -53,7 +53,7 @@ void main() {
     asked = [];
     answer = quoteFor;
     quotes = PrivateUsdZecQuoteSearch(
-      (units) async {
+      (units, _) async {
         asked.add(units);
         return answer(units);
       },

@@ -2059,6 +2059,7 @@ mod tests {
             "chainId": pins.chain_id,
             "contract": hex0x(&pins.swap_contract().unwrap().address),
             "fee": "100000",
+            "payoutTo": {"fee": {"units": "12000"}},
             "deposits": {
                 "contract": hex0x(&pin.contract),
                 "relayer": hex0x(&pin.relayer),
@@ -2076,6 +2077,9 @@ mod tests {
             let terms: RelayerTerms = serde_json::from_value(terms.clone()).unwrap();
             pinned_terms(&terms, pins)
         };
+        let mut bad_base_fee = hosted.clone();
+        bad_base_fee["fee"] = serde_json::json!({"units": "100000"});
+        assert!(serde_json::from_value::<RelayerTerms>(bad_base_fee).is_err());
         assert_eq!(
             read(&hosted).unwrap(),
             DepositTerms {

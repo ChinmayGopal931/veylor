@@ -8177,16 +8177,14 @@ class AppLocalizationsZh extends AppLocalizations {
   String get privateUsdBridgeInvalidRecipient => '请检查收款地址及其网络。';
 
   @override
-  String get privateUsdBridgeOwnBalance => '你的隐私 USD 余额';
-
-  @override
   String get privateUsdBridgePayingRecipient => '正在向收款人付款';
 
   @override
   String get privateUsdBridgePublic => '公开';
 
   @override
-  String get privateUsdBridgePublicFailed => '中继方暂时无法向此公开地址付款。';
+  String get privateUsdBridgePublicFailed =>
+      '这笔公开付款受限。代币转账可能已暂停，或此次付款涉及的某个地址受限。';
 
   @override
   String privateUsdBridgePublicInfo(String symbol) {

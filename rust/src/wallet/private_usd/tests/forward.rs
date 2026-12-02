@@ -59,6 +59,24 @@ fn accept_path() -> String {
 }
 
 impl Harness {
+    async fn accept_public(&self, to: &str, relayer_claims: bool) {
+        let quote = self
+            .forward()
+            .quote(&mut self.store(), AMOUNT as u32, Some(to))
+            .await
+            .unwrap();
+        self.forward()
+            .accept(
+                &mut self.store(),
+                quote.index,
+                quote.offer.max_total_zatoshi().unwrap(),
+                relayer_claims,
+                Some(to),
+            )
+            .await
+            .unwrap();
+    }
+
     fn posted(&self, path: &str) -> usize {
         self.paths().iter().filter(|posted| *posted == path).count()
     }
@@ -290,6 +308,36 @@ async fn a_shielded_payment_survives_reopening_and_only_its_recipient_can_open_i
 }
 
 #[tokio::test]
+async fn malformed_public_terms_only_disable_public_payouts() {
+    use serde_json::json;
+    for value in [
+        json!(null),
+        json!("changed"),
+        json!({}),
+        json!({"fee": []}),
+        json!({"fee": "12000", "feeExpiresAt": "later"}),
+    ] {
+        let h = Harness::new();
+        h.world.set().extra_relayer_terms = Some(json!({"payoutTo": value}));
+        let quote = h.quote().await.unwrap();
+        assert!(!quote.offer.public_payout_available);
+        assert_eq!(quote.offer.relayer_fee, Amount(RELAYER_FEE));
+        assert_eq!(
+            code(
+                h.forward()
+                    .quote(
+                        &mut h.store(),
+                        AMOUNT as u32,
+                        Some("0x1111111111111111111111111111111111111111")
+                    )
+                    .await
+            ),
+            ErrorCode::PublicPayoutUnavailable
+        );
+    }
+}
+
+#[tokio::test]
 async fn a_public_payment_requires_live_terms_and_the_reviewed_recipient_before_funding() {
     let h = Harness::new();
     let to = "0x1111111111111111111111111111111111111111";
@@ -505,21 +553,7 @@ async fn a_relayer_held_public_payout_is_recognized_only_for_its_saved_recipient
     h.world.set().public_fee = Some(12_000);
     h.world.set().railgun_accepts = false;
     let to = "0x1111111111111111111111111111111111111111";
-    let quote = h
-        .forward()
-        .quote(&mut h.store(), AMOUNT as u32, Some(to))
-        .await
-        .unwrap();
-    h.forward()
-        .accept(
-            &mut h.store(),
-            quote.index,
-            quote.offer.max_total_zatoshi().unwrap(),
-            true,
-            Some(to),
-        )
-        .await
-        .unwrap();
+    h.accept_public(to, true).await;
     h.world.set().public_fee = None;
     assert_eq!(code(h.advance().await), ErrorCode::PublicPayoutUnavailable);
     assert_eq!(h.deposits(), 0);
@@ -530,16 +564,48 @@ async fn a_relayer_held_public_payout_is_recognized_only_for_its_saved_recipient
     assert_eq!(h.record().claim_hold, Some(ClaimHold::Held));
     assert_eq!(h.world.get().holds[0]["payout"]["to"], to);
     h.relayer_sends_held_claim();
-    h.world.set().payout_recipient = Some([9; 20]);
+    let recipient = h.world.set().payout_recipient.take();
+    assert_eq!(recipient, Some([0x11; 20]));
+    // A shielded event does not match the public event filter.
     assert_eq!(code(h.advance().await), ErrorCode::ChainLagging);
     assert!(h.record().outcome.is_none());
-    h.world.set().payout_recipient = Some([0x11; 20]);
+    h.world.set().payout_recipient = Some([9; 20]);
+    assert_eq!(code(h.advance().await), ErrorCode::Mismatch);
+    assert!(h.record().outcome.is_none());
+    h.world.set().payout_recipient = recipient;
     assert_eq!(h.advance().await.unwrap(), paid());
 }
 
-#[test]
-fn invalid_or_reserved_addresses_are_refused() {
+#[tokio::test]
+async fn a_resumed_public_bridge_pays_its_saved_address_after_the_claim() {
+    let h = Harness::new();
+    let to = "0x1111111111111111111111111111111111111111";
+    h.world.set().public_fee = Some(12_000);
+    h.accept_public(to, false).await;
+    assert_eq!(h.advance().await.unwrap(), h.confirming());
+    // The claim landed before the interruption. Only its payout is outstanding.
+    h.world.set().stage = SwapStage::Claimed;
+    assert_eq!(h.advance().await.unwrap(), paid());
+    assert_eq!(h.posted("/v1/claim"), 0);
+    assert_eq!(h.posted("/v1/payout"), 1);
+    let record = h.record();
+    let state = h.world.get();
+    let request = &state.bodies["/v1/payout"];
+    assert_eq!(request["to"], to);
+    assert!(request.get("note").is_none());
+    assert_eq!(
+        request["signature"],
+        record.payout.as_ref().unwrap().signature.to_hex()
+    );
+    assert_eq!(record.payout_tx, Some(Hex(state.payout_hash)));
+    assert_eq!(record.receives, Amount(AMOUNT - state.payout_fee));
+}
+
+#[tokio::test]
+async fn invalid_or_reserved_addresses_are_refused_before_spending_an_index() {
+    use super::super::deployment::{deployment, MULTICALL3};
     use super::super::destination::ForwardDestination;
+    use super::super::PrivateUsdNetwork;
     let h = Harness::new();
     for bad in [
         "0zk1invalid".to_string(),
@@ -554,6 +620,70 @@ fn invalid_or_reserved_addresses_are_refused() {
             ErrorCode::InvalidDestination
         );
     }
+    for network in [PrivateUsdNetwork::Mainnet, PrivateUsdNetwork::Testnet] {
+        let pins = deployment(network);
+        let deposits = pins.deposits.unwrap();
+        for address in [
+            pins.relay_adapt,
+            MULTICALL3,
+            deposits.contract,
+            deposits.multicall,
+        ]
+        .iter()
+        .chain(pins.retired_contracts)
+        .chain(pins.usd_tokens.iter().map(|token| &token.address))
+        {
+            let to = Hex(*address).to_hex();
+            assert_eq!(
+                code(ForwardDestination::parse(Some(&to), pins, &h.keys)),
+                ErrorCode::InvalidDestination
+            );
+        }
+    }
+    let to = Hex(pins().relay_adapt).to_hex();
+    assert_eq!(
+        code(
+            h.forward()
+                .quote(&mut h.store(), AMOUNT as u32, Some(&to))
+                .await
+        ),
+        ErrorCode::InvalidDestination
+    );
+    assert!(h.world.get().quote_requests.is_empty());
+    assert_eq!(h.quote().await.unwrap().index, 0);
+}
+
+#[tokio::test]
+async fn a_saved_bridge_to_a_reserved_address_cannot_start_its_deposit() {
+    use super::super::destination::ForwardDestination;
+    let h = Harness::new();
+    h.world.set().public_fee = Some(12_000);
+    h.accept_public("0x1111111111111111111111111111111111111111", false)
+        .await;
+    let mut record = h.record();
+    record.destination = ForwardDestination::Public(Hex(pins().relay_adapt));
+    h.keep(&record);
+    assert_eq!(code(h.advance().await), ErrorCode::InvalidDestination);
+    assert!(!h.record().deposit_attempted);
+    assert_eq!(h.deposits(), 0);
+    assert_eq!(h.posted("/v1/payout"), 0);
+}
+
+#[tokio::test]
+async fn a_claimed_bridge_to_a_reserved_address_cannot_sign_or_post_a_payout() {
+    use super::super::destination::ForwardDestination;
+    let h = Harness::new();
+    h.world.set().public_fee = Some(12_000);
+    h.accept_public("0x1111111111111111111111111111111111111111", false)
+        .await;
+    assert_eq!(h.advance().await.unwrap(), h.confirming());
+    h.world.set().stage = SwapStage::Claimed;
+    let mut record = h.record();
+    record.destination = ForwardDestination::Public(Hex(pins().relay_adapt));
+    h.keep(&record);
+    assert_eq!(code(h.advance().await), ErrorCode::InvalidDestination);
+    assert!(h.record().payout.is_none());
+    assert_eq!(h.posted("/v1/payout"), 0);
 }
 
 /// Claiming reveals `z`, so another swap on the same index would be the
@@ -2116,7 +2246,7 @@ async fn services_naming_other_windows_are_refused() {
         serde_json::json!({ "contractKind": "locks" }),
     ] {
         let h = Harness::new();
-        h.world.set().terms_windows = Some(windows.clone());
+        h.world.set().extra_relayer_terms = Some(windows.clone());
         assert_eq!(
             code(h.quote().await),
             ErrorCode::WrongDeployment,
@@ -2137,7 +2267,7 @@ async fn services_naming_other_windows_are_refused() {
         "contractKind": "windows",
     });
     let h = Harness::new();
-    h.world.set().terms_windows = Some(pinned.clone());
+    h.world.set().extra_relayer_terms = Some(pinned.clone());
     h.world.set().info_windows = Some(pinned);
     assert!(h.quote().await.is_ok());
 }

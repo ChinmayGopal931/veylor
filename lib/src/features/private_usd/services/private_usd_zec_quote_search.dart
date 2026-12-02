@@ -97,21 +97,18 @@ class PrivateUsdZecQuoteSearch {
     required this.maxUnits,
     int Function()? nowSeconds,
     BigInt Function()? leastFeeZat,
-    rust.ApiForwardQuote? latestPrice,
-  }) : _latest = latestPrice,
-       _nowSeconds =
+  }) : _nowSeconds =
            nowSeconds ?? (() => DateTime.now().millisecondsSinceEpoch ~/ 1000),
        _leastFeeZat = leastFeeZat ?? (() => kPrivateUsdPreNu7LeastFeeZat);
 
-  final Future<rust.ApiForwardQuote> Function(int units) _quote;
+  final Future<rust.ApiForwardQuote> Function(int units, String? recipient)
+  _quote;
   final int Function() _nowSeconds;
 
   /// ZIP 317's least fee, assumed while a quote's own fee is not known.
   final BigInt Function() _leastFeeZat;
+  // A previous recipient's price can size a new quote for this account.
   rust.ApiForwardQuote? _latest;
-
-  /// May price a new destination. The new recipient always gets its own quote.
-  rust.ApiForwardQuote? get latestPrice => _latest;
 
   /// The least and the most one swap may be, in USDC base units. A quote of
   /// the least prices the next while no quote holds: its network cost is
@@ -127,6 +124,7 @@ class PrivateUsdZecQuoteSearch {
   /// own error.
   Future<PrivateUsdZecQuote> quote(
     BigInt totalZat, {
+    String? recipient,
     int? requestedUnits,
     bool most = false,
   }) async {
@@ -149,7 +147,7 @@ class PrivateUsdZecQuoteSearch {
 
     final limit = maxQuotes + (needsProbe ? 1 : 0);
     for (var attempt = 0; attempt < limit; attempt++) {
-      final quote = await _quote(units);
+      final quote = await _quote(units, recipient);
       _latest = quote;
       final leastFee = _leastFeeZat();
       final estimate = _unitsFor(totalZat, quote, leastFee);

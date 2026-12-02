@@ -536,6 +536,9 @@ class PrivateUsdConvertState
 
   /// The line under the amount, or on the review.
   String? message(AppLocalizations l10n) {
+    if (!destinationReady && addressText.isNotEmpty) {
+      return l10n.privateUsdBridgeInvalidRecipient;
+    }
     if (step != PrivateUsdConvertStep.amount) return reviewMessage(l10n);
     if (isShort) {
       return l10n.privateUsdConvertInsufficient(
@@ -613,6 +616,8 @@ class PrivateUsdConvertNotifier
   // An expired fee quote was replaced on the amount step: the next waits for
   // the user, since each spends a swap index and shows a payout address.
   bool _feeQuoteReplaced = false;
+  // A destination edit can restart Use it all before its quote fills the field.
+  bool _maxPending = false;
 
   @override
   PrivateUsdConvertState build() {
@@ -620,7 +625,8 @@ class PrivateUsdConvertNotifier
     _asksFee = false;
     _afterSync = null;
     _feeQuoteReplaced = false;
-    _search = _searchFor(null);
+    _maxPending = false;
+    _search = _createSearch();
     final account = this.account;
     var holdings = const PrivateUsdZecHoldings();
     if (account != null) {
@@ -637,14 +643,11 @@ class PrivateUsdConvertNotifier
     return PrivateUsdConvertState(now: clock(), holdings: holdings);
   }
 
-  PrivateUsdZecQuoteSearch _searchFor(
-    String? recipient, {
-    rust.ApiForwardQuote? latestPrice,
-  }) {
+  PrivateUsdZecQuoteSearch _createSearch() {
     final deployment = ref.read(privateUsdCurrentDeploymentProvider);
     final owner = account;
     return PrivateUsdZecQuoteSearch(
-      (units) {
+      (units, recipient) {
         if (!ref.mounted ||
             state.recipient != recipient ||
             !state.destinationReady) {
@@ -657,7 +660,6 @@ class PrivateUsdConvertNotifier
             .read(privateUsdEngineProvider)
             .quote(owner!, units: units, recipient: recipient);
       },
-      latestPrice: latestPrice,
       minUnits: deployment?.minSwapUnits ?? 0,
       maxUnits: deployment?.maxSwapUnits ?? 0,
       nowSeconds: () => clock().millisecondsSinceEpoch ~/ 1000,
@@ -690,7 +692,6 @@ class PrivateUsdConvertNotifier
     cancelQuote();
     _afterSync = null;
     _feeQuoteReplaced = false;
-    _search = _searchFor(to, latestPrice: _search.latestPrice);
     state = state.copyWith(
       payoutMode: mode,
       addressText: input,
@@ -704,10 +705,10 @@ class PrivateUsdConvertNotifier
     void ask() {
       final total = state.totalZat;
       if (total == null || state.isShort || !state.destinationReady) return;
-      // Capture this search. A later edit starts another one.
-      final search = _search;
       _requestQuote(
-        () => search.quote(total, requestedUnits: requested),
+        total,
+        requestedUnits: requested,
+        most: _maxPending,
         forReview: state.step == PrivateUsdConvertStep.review,
         debounce: PrivateUsdConvertTiming.typingDebounce,
       );
@@ -732,6 +733,7 @@ class PrivateUsdConvertNotifier
   /// The amount field changed: an amount to quote, after typing stops.
   void onAmountChanged(String text) {
     if (state.step != PrivateUsdConvertStep.amount) return;
+    _maxPending = false;
     cancelQuote();
     state = state.copyWith(
       amountText: text,
@@ -744,10 +746,7 @@ class PrivateUsdConvertNotifier
     final total = state.totalZat;
     if (total == null || state.isShort || !state.destinationReady) return;
     if (!_mayQuote(() => onAmountChanged(state.amountText))) return;
-    _requestQuote(
-      () => _search.quote(total),
-      debounce: PrivateUsdConvertTiming.typingDebounce,
-    );
+    _requestQuote(total, debounce: PrivateUsdConvertTiming.typingDebounce);
   }
 
   /// "Use it all": the whole balance shows at once; its quote then brings
@@ -755,6 +754,7 @@ class PrivateUsdConvertNotifier
   void onMax() {
     if (!state.canMax) return;
     final spendable = state.holdings.spendable!;
+    _maxPending = true;
     cancelQuote();
     _afterSync = null;
     _feeQuoteReplaced = false;
@@ -764,10 +764,7 @@ class PrivateUsdConvertNotifier
       clearQuoteError: true,
     );
     if (!state.destinationReady || !_mayQuote(onMax)) return;
-    _requestQuote(
-      () => _search.quote(spendable, most: true),
-      fillsAmount: true,
-    );
+    _requestQuote(spendable, most: true);
   }
 
   /// Retry a missing or expired review quote, asking for the same size first.
@@ -779,10 +776,7 @@ class PrivateUsdConvertNotifier
     _feeQuoteReplaced = false;
     state = state.copyWith(clearStartError: true);
     if (!_mayQuote(refreshQuote)) return;
-    _requestQuote(
-      () => _search.quote(total, requestedUnits: requested),
-      forReview: true,
-    );
+    _requestQuote(total, requestedUnits: requested, forReview: true);
   }
 
   /// Accepts the reviewed quote. Returns the conversion to show (accepted,
@@ -956,9 +950,7 @@ class PrivateUsdConvertNotifier
     }
     if (!_mayQuote(replaceExpiredQuote)) return;
     if (expired.asksOpenFee) _feeQuoteReplaced = true;
-    _requestQuote(
-      () => _search.quote(total, requestedUnits: expired.requestedUnits),
-    );
+    _requestQuote(total, requestedUnits: expired.requestedUnits);
   }
 
   Future<bool> _isUnderWay(
@@ -991,17 +983,27 @@ class PrivateUsdConvertNotifier
   }
 
   void _requestQuote(
-    Future<PrivateUsdZecQuote> Function() run, {
+    BigInt total, {
+    int? requestedUnits,
     Duration debounce = Duration.zero,
-    bool fillsAmount = false,
+    bool most = false,
     bool forReview = false,
-  }) => requestQuote<PrivateUsdZecQuote>(
-    (_) => run(),
-    debounce: debounce,
-    onQuote: (quote) =>
-        _withQuote(quote, fillsAmount: fillsAmount, forReview: forReview),
-    onFailure: _quoteFailed,
-  );
+  }) {
+    final recipient = state.recipient;
+    final search = _search;
+    requestQuote<PrivateUsdZecQuote>(
+      (_) => search.quote(
+        total,
+        recipient: recipient,
+        requestedUnits: requestedUnits,
+        most: most,
+      ),
+      debounce: debounce,
+      onQuote: (quote) =>
+          _withQuote(quote, fillsAmount: most, forReview: forReview),
+      onFailure: _quoteFailed,
+    );
+  }
 
   // One that arrives already expired says the clock is off.
   void _withQuote(
@@ -1015,7 +1017,6 @@ class PrivateUsdConvertNotifier
         state.recipient != null &&
         quote.quote.recipient == null &&
         quote.quote.walletAddress == state.recipient) {
-      _search = _searchFor(null, latestPrice: quote.quote);
       state = state.copyWith(
         payoutMode: PrivateUsdPayoutMode.wallet,
         addressText: '',
@@ -1055,6 +1056,7 @@ class PrivateUsdConvertNotifier
       );
       return;
     }
+    if (fillsAmount) _maxPending = false;
     state = state.copyWith(
       quote: quote,
       publicPayoutAvailable: quote.quote.publicPayoutAvailable,

@@ -2429,10 +2429,6 @@
   "@privateUsdBridgeInvalidRecipient": {
     "description": "A bridge recipient failed address or network validation."
   },
-  "privateUsdBridgeOwnBalance": "내 비공개 USD 잔액",
-  "@privateUsdBridgeOwnBalance": {
-    "description": "Destination shown when bridging to the active account."
-  },
   "privateUsdBridgePayingRecipient": "수취인에게 지급 중",
   "@privateUsdBridgePayingRecipient": {
     "description": "Progress step for a payout to a different wallet."
@@ -2441,9 +2437,9 @@
   "@privateUsdBridgePublic": {
     "description": "Bridge payout option for a public Ethereum address."
   },
-  "privateUsdBridgePublicFailed": "현재 릴레이어가 이 공개 주소로 보낼 수 없어요.",
+  "privateUsdBridgePublicFailed": "이 공개 주소 지급은 차단됐어요. 토큰 전송이 일시 중지됐거나 이 지급에 쓰이는 주소가 제한됐을 수 있어요.",
   "@privateUsdBridgePublicFailed": {
-    "description": "The selected Ethereum payout is unavailable."
+    "description": "A public payout is blocked by a token or address restriction. Shown before acceptance and on bridge progress."
   },
   "privateUsdBridgePublicInfo": "수취인은 릴레이어 수수료를 뺀 {symbol}을 받아요. 주소와 금액은 공개돼요.",
   "@privateUsdBridgePublicInfo": {

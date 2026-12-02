@@ -11324,10 +11324,6 @@
   "@privateUsdBridgeInvalidRecipient": {
     "description": "A bridge recipient failed address or network validation."
   },
-  "privateUsdBridgeOwnBalance": "Your Shielded USD balance",
-  "@privateUsdBridgeOwnBalance": {
-    "description": "Destination shown when bridging to the active account."
-  },
   "privateUsdBridgePayingRecipient": "Paying the recipient",
   "@privateUsdBridgePayingRecipient": {
     "description": "Progress step for a payout to a different wallet."
@@ -11336,9 +11332,9 @@
   "@privateUsdBridgePublic": {
     "description": "Bridge payout option for a public Ethereum address."
   },
-  "privateUsdBridgePublicFailed": "The relayer cannot pay this public address right now.",
+  "privateUsdBridgePublicFailed": "This public payout is blocked. Token transfers may be paused, or an address in this payment may be restricted.",
   "@privateUsdBridgePublicFailed": {
-    "description": "The selected Ethereum payout is unavailable."
+    "description": "A public payout is blocked by a token or address restriction. Shown before acceptance and on bridge progress."
   },
   "privateUsdBridgePublicInfo": "The recipient gets {symbol} after the relayer fee. The address and amount are public.",
   "@privateUsdBridgePublicInfo": {
@@ -12445,11 +12441,11 @@
   "@privateUsdDiagnosticsEmpty": {
     "description": "Toast in desktop Settings after Copy failure codes when nothing has failed in Shielded USD on this computer, so there is nothing to copy."
   },
-  "privateUsdEmptyBody": "Bridge ZEC to Shielded USD. Your balance and the people you pay stay private.",
+  "privateUsdEmptyBody": "Bridge ZEC to shielded USD. Your balance and the people you pay stay private.",
   "@privateUsdEmptyBody": {
     "description": "Body of the empty-state card on the Shielded USD screen, inviting the user to bridge ZEC into shielded dollars and saying what stays private."
   },
-  "privateUsdEmptyBodyReceive": "Receive Shielded USD privately. Your balance and the people you pay stay private.",
+  "privateUsdEmptyBodyReceive": "Receive shielded USD privately. Your balance and the people you pay stay private.",
   "@privateUsdEmptyBodyReceive": {
     "description": "Body of the empty-state card on the Shielded USD screen where bridging is unavailable, so receiving is the way to get shielded dollars."
   },

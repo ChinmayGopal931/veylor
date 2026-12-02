@@ -418,7 +418,10 @@ pub(crate) struct RelayerTerms {
     pub late_window: Option<u64>,
     pub contract_kind: Option<String>,
     pub fee: Amount,
-    pub payout_to: Option<PublicPayoutTerms>,
+    /// Optional public payout capability. Its wire format is independent of
+    /// the terms used for shielded swaps, sends and deposits.
+    #[serde(default)]
+    payout_to: Option<serde_json::Value>,
     pub reverse_funding: Option<ReverseFundingTerms>,
     pub railgun_sends: Option<RailgunSendsTerms>,
     pub fee_expires_at: Option<u64>,
@@ -427,6 +430,12 @@ pub(crate) struct RelayerTerms {
     /// and sends need; `deposits::pinned_terms` reads and checks it.
     #[serde(default)]
     pub deposits: Option<serde_json::Value>,
+}
+
+impl RelayerTerms {
+    pub(crate) fn public_payout(&self) -> Option<PublicPayoutTerms> {
+        PublicPayoutTerms::deserialize(self.payout_to.as_ref()?).ok()
+    }
 }
 
 #[derive(Clone, Debug, Deserialize)]

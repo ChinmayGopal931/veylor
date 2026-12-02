@@ -787,11 +787,13 @@ mod tests {
             "maxCalldataBytes": 131_072u32,
         });
         let terms = |chain_id: u64, sends: Option<Value>| {
+            // Sends still use their own terms if public payouts change format.
             let mut terms = json!({
                 "relayer": hex0x(&pins.relayer),
                 "chainId": chain_id,
                 "contract": hex0x(&pins.swap_contract().unwrap().address),
                 "fee": "20000",
+                "payoutTo": {"fee": {"units": "12000"}},
             });
             if let Some(sends) = sends {
                 terms["railgunSends"] = sends;

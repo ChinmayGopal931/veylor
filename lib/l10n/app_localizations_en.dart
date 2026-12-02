@@ -8832,9 +8832,6 @@ class AppLocalizationsEn extends AppLocalizations {
       'Check the destination address and its network.';
 
   @override
-  String get privateUsdBridgeOwnBalance => 'Your Shielded USD balance';
-
-  @override
   String get privateUsdBridgePayingRecipient => 'Paying the recipient';
 
   @override
@@ -8842,7 +8839,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get privateUsdBridgePublicFailed =>
-      'The relayer cannot pay this public address right now.';
+      'This public payout is blocked. Token transfers may be paused, or an address in this payment may be restricted.';
 
   @override
   String privateUsdBridgePublicInfo(String symbol) {
@@ -9665,11 +9662,11 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get privateUsdEmptyBody =>
-      'Bridge ZEC to Shielded USD. Your balance and the people you pay stay private.';
+      'Bridge ZEC to shielded USD. Your balance and the people you pay stay private.';
 
   @override
   String get privateUsdEmptyBodyReceive =>
-      'Receive Shielded USD privately. Your balance and the people you pay stay private.';
+      'Receive shielded USD privately. Your balance and the people you pay stay private.';
 
   @override
   String get privateUsdEmptyTitle => 'No shielded balance yet';

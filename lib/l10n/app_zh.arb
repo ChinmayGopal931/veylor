@@ -2429,10 +2429,6 @@
   "@privateUsdBridgeInvalidRecipient": {
     "description": "A bridge recipient failed address or network validation."
   },
-  "privateUsdBridgeOwnBalance": "你的隐私 USD 余额",
-  "@privateUsdBridgeOwnBalance": {
-    "description": "Destination shown when bridging to the active account."
-  },
   "privateUsdBridgePayingRecipient": "正在向收款人付款",
   "@privateUsdBridgePayingRecipient": {
     "description": "Progress step for a payout to a different wallet."
@@ -2441,9 +2437,9 @@
   "@privateUsdBridgePublic": {
     "description": "Bridge payout option for a public Ethereum address."
   },
-  "privateUsdBridgePublicFailed": "中继方暂时无法向此公开地址付款。",
+  "privateUsdBridgePublicFailed": "这笔公开付款受限。代币转账可能已暂停，或此次付款涉及的某个地址受限。",
   "@privateUsdBridgePublicFailed": {
-    "description": "The selected Ethereum payout is unavailable."
+    "description": "A public payout is blocked by a token or address restriction. Shown before acceptance and on bridge progress."
   },
   "privateUsdBridgePublicInfo": "收款人将收到扣除中继费后的 {symbol}。地址和金额均公开可见。",
   "@privateUsdBridgePublicInfo": {

@@ -2,7 +2,7 @@ use serde::{Deserialize, Serialize};
 use zecswap_railgun::{Receiver, ShieldNote};
 
 use super::abi::{address_word, keccak, uint_word};
-use super::deployment::Deployment;
+use super::deployment::{deployment, Deployment, MULTICALL3};
 use super::deposits::eip55;
 use super::keys::SwapKeyContext;
 use super::models::{Address, Amount, PayoutTarget, RelayerTerms, SwapNote};
@@ -40,17 +40,10 @@ impl ForwardDestination {
         let address = Address::parse(input).ok_or_else(invalid)?;
         let mixed = input[2..].bytes().any(|b| b.is_ascii_uppercase())
             && input[2..].bytes().any(|b| b.is_ascii_lowercase());
-        if (mixed && input != eip55(&address.0))
-            || [
-                [0; 20],
-                pins.token,
-                pins.swap_contract()?.address,
-                pins.railgun_proxy,
-            ]
-            .contains(&address.0)
-        {
+        if mixed && input != eip55(&address.0) {
             return Err(invalid());
         }
+        require_public_recipient(pins, &address.0)?;
         Ok(Self::Public(address))
     }
 
@@ -77,7 +70,7 @@ impl ForwardDestination {
         match self {
             Self::Own => keys.note(index).map(Some),
             Self::Shielded(to) => {
-                let chain = super::deployment::deployment(keys.network()).chain_id;
+                let chain = deployment(keys.network()).chain_id;
                 let receiver = Receiver::from_address(to, chain).map_err(|_| {
                     PrivateUsdError::new(ErrorCode::InvalidDestination, "invalid Railgun recipient")
                 })?;
@@ -101,6 +94,8 @@ impl ForwardDestination {
 
     pub(crate) fn target(&self, keys: &SwapKeyContext, index: u32) -> Result<PayoutTarget> {
         if let Self::Public(to) = self {
+            // An older build may have saved this recipient before it was reserved.
+            require_public_recipient(deployment(keys.network()), &to.0)?;
             return Ok(PayoutTarget::To(*to));
         }
         self.note(keys, index)?
@@ -111,7 +106,7 @@ impl ForwardDestination {
 
     pub(crate) fn fee(&self, terms: &RelayerTerms) -> Result<(Amount, Option<u64>)> {
         if let Self::Public(_) = self {
-            let Some(offered) = &terms.payout_to else {
+            let Some(offered) = terms.public_payout() else {
                 return fail(
                     ErrorCode::PublicPayoutUnavailable,
                     "relayer does not offer public payouts",
@@ -128,6 +123,28 @@ impl ForwardDestination {
             _ => super::swap::payout_after_fees(amount, fee),
         }
     }
+}
+
+/// These pinned contracts cannot receive a bridge on the recipient's behalf.
+pub(super) fn require_public_recipient(pins: &Deployment, to: &[u8; 20]) -> Result<()> {
+    if [
+        [0; 20],
+        pins.token,
+        pins.railgun_proxy,
+        pins.relay_adapt,
+        MULTICALL3,
+    ]
+    .contains(to)
+        || pins.settles_on(to)
+        || pins.retired_contracts.contains(to)
+        || pins.usd_tokens.iter().any(|token| token.address == *to)
+        || pins
+            .deposits
+            .is_some_and(|pin| pin.contract == *to || pin.multicall == *to)
+    {
+        return fail(ErrorCode::InvalidDestination, "reserved payout address");
+    }
+    Ok(())
 }
 
 impl PayoutTarget {

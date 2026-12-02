@@ -31,8 +31,8 @@ use super::super::forward::{
 use super::super::joint::SwapTxStatus;
 use super::super::keys::SwapKeyContext;
 use super::super::models::{
-    Direction, ForwardRecord, JointAccountId, ReverseReceiveEstimate, ReverseReceiveTransaction,
-    ReverseRecord, StoredRecord, ZcashTransaction, ZcashTxId,
+    Address, Direction, ForwardRecord, JointAccountId, ReverseReceiveEstimate,
+    ReverseReceiveTransaction, ReverseRecord, StoredRecord, ZcashTransaction, ZcashTxId,
 };
 use super::super::reverse::{self, ProvedFunding, Reverse, ReverseQuoted, ReverseZcash};
 use super::super::store::{self, SwapStore};
@@ -261,8 +261,8 @@ pub(super) struct State {
     pub held: Option<Value>,
     /// Runs as each claim handed over arrives, before it is answered.
     pub on_hold: Option<Hook>,
-    /// What `/v1/terms` adds: the contract's windows and kind.
-    pub terms_windows: Option<Value>,
+    /// Additional fields returned by the relayer's terms endpoint.
+    pub extra_relayer_terms: Option<Value>,
     /// Holds the answer to `/v1/terms` until notified.
     pub hold_terms: Option<Arc<Notify>>,
     /// A relayer path that never answers.
@@ -433,7 +433,7 @@ impl State {
             holds: Vec::new(),
             held: None,
             on_hold: None,
-            terms_windows: None,
+            extra_relayer_terms: None,
             hold_terms: None,
             unreachable: None,
             funding_fee: Some(FUNDING_FEE),
@@ -505,6 +505,16 @@ impl State {
     pub(super) fn pass(&mut self, seconds: u64) {
         self.clock += seconds;
         self.chain_now += seconds;
+    }
+
+    /// A public payout emits PaidTo with its recipient; a shielded one emits PaidOut.
+    fn record_payout(&mut self, payout: &Value, transaction: [u8; 32]) {
+        let to = payout.get("to");
+        assert_ne!(to.is_some(), payout.get("note").is_some());
+        self.payout_recipient = to.map(|value| Address::parse(value.as_str().unwrap()).unwrap().0);
+        self.payout_fee = payout["fee"].as_str().unwrap().parse().unwrap();
+        self.payout_hash = transaction;
+        self.paid_out = true;
     }
 
     /// A reverse escrow as the contract keeps it: its terms only as the hash
@@ -772,11 +782,20 @@ impl ChainReader for FakeChain {
         recipient: Option<[u8; 20]>,
     ) -> Result<Option<PaidOut>> {
         let state = self.0.get();
-        let visible = state.paid_out
-            && state.payout_visible
-            && state.swap_id.as_ref() == Some(id)
-            && state.payout_recipient == recipient;
-        Ok(visible.then(|| PaidOut {
+        if !state.paid_out
+            || !state.payout_visible
+            || state.swap_id.as_ref() != Some(id)
+            || state.payout_recipient.is_some() != recipient.is_some()
+        {
+            return Ok(None);
+        }
+        if state.payout_recipient != recipient {
+            return fail(
+                ErrorCode::Mismatch,
+                "the payout event names another recipient",
+            );
+        }
+        Ok(Some(PaidOut {
             transaction: state.payout_hash,
             relayer: pins().relayer,
             fee: state.payout_fee,
@@ -1113,8 +1132,8 @@ impl FakeServices {
                 if let Some(expires_at) = state.fee_expires_at {
                     terms["feeExpiresAt"] = json!(expires_at);
                 }
-                if let Some(Value::Object(windows)) = &state.terms_windows {
-                    for (name, value) in windows {
+                if let Some(Value::Object(fields)) = &state.extra_relayer_terms {
+                    for (name, value) in fields {
                         terms[name] = value.clone();
                     }
                 }
@@ -1163,12 +1182,7 @@ impl FakeServices {
                 }
                 state.stage = SwapStage::Claimed;
                 if state.claim_pays_out {
-                    state.paid_out = true;
-                    state.payout_hash = word(1);
-                    state.payout_fee = fee;
-                    state.payout_recipient = body["payout"]["to"]
-                        .as_str()
-                        .map(|to| super::super::models::Address::parse(to).unwrap().0);
+                    state.record_payout(&body["payout"], word(1));
                 }
                 if let Some(fee) = state.fee_after_claim {
                     state.relayer_fee = fee;
@@ -1209,9 +1223,7 @@ impl FakeServices {
                 if fee < state.least_fee {
                     return rejected();
                 }
-                state.paid_out = true;
-                state.payout_hash = word(0);
-                state.payout_fee = fee;
+                state.record_payout(body, word(0));
                 answer(200, json!({ "transactions": [hex0x(&word(0))] }))
             }
             _ => answer(404, json!({ "code": "notFound", "error": "no such path" })),
@@ -1671,12 +1683,7 @@ impl Harness {
         let mut state = self.world.set();
         let held = state.held.clone().expect("the relayer holds a claim");
         state.stage = SwapStage::Claimed;
-        state.paid_out = true;
-        state.payout_hash = word(2);
-        state.payout_recipient = held["payout"]["to"]
-            .as_str()
-            .map(|to| super::super::models::Address::parse(to).unwrap().0);
-        state.payout_fee = held["payout"]["fee"].as_str().unwrap().parse().unwrap();
+        state.record_payout(&held["payout"], word(2));
     }
 
     pub(super) async fn advance(&self) -> Result<ForwardStep> {

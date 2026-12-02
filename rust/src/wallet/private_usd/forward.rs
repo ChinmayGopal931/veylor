@@ -549,8 +549,7 @@ where
         let offer = Offer {
             destination,
             public_payout_available: relayer
-                .payout_to
-                .as_ref()
+                .public_payout()
                 .is_some_and(|p| p.fee.0 <= deployment::MAX_RELAYER_FEE),
             network: self.keys.network(),
             quote,
@@ -2131,6 +2130,8 @@ where
     }
 
     async fn require_public_payout(&self, id: &[u8; 32], to: &[u8; 20]) -> Result<()> {
+        // A saved bridge may have been started by a build with older pins.
+        super::destination::require_public_recipient(self.pins, to)?;
         if !self.chain.public_payout_allowed(id, to).await? {
             return fail(
                 ErrorCode::PublicPayoutBlocked,

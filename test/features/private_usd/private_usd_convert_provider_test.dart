@@ -179,6 +179,52 @@ void main() {
   const firstRecipient = '0x1111111111111111111111111111111111111111';
   const secondRecipient = '0x2222222222222222222222222222222222222222';
 
+  for (final rejectOnAccept in [false, true]) {
+    convertTest(
+      'a recipient rejected at ${rejectOnAccept ? "accept" : "quote"} stays explained when the amount changes',
+      (tester) async {
+        const invalid = ApiPrivateUsdError(
+          code: ApiPrivateUsdErrorCode.invalidDestination,
+          message: 'invalid recipient',
+        );
+        await start(tester, holdings: spendable(oneZec));
+        final original = backend.onQuote!;
+        if (!rejectOnAccept) {
+          backend.onQuote = (units) =>
+              backend.quotedRecipients.last == firstRecipient
+              ? throw invalid
+              : original(units);
+        }
+        notifier().setDestination(PrivateUsdPayoutMode.public, firstRecipient);
+        await type(tester, '0.5');
+        if (rejectOnAccept) {
+          expect(notifier().openReview(), isTrue);
+          backend.acceptError = invalid;
+          expect(await notifier().confirm(), isNull);
+          expect(notifier().leaveReview(), isTrue);
+        }
+        final quotes = backend.quotedRecipients.length;
+        await type(tester, '0.4');
+        expect(
+          state().message(testL10n),
+          testL10n.privateUsdBridgeInvalidRecipient,
+        );
+        notifier().onMax();
+        await settle(tester);
+        expect(
+          state().message(testL10n),
+          testL10n.privateUsdBridgeInvalidRecipient,
+        );
+        expect(state().canReview, isFalse);
+        expect(backend.quotedRecipients, hasLength(quotes));
+        notifier().setDestination(PrivateUsdPayoutMode.public, secondRecipient);
+        await settle(tester);
+        expect(state().message(testL10n), isNull);
+        expect(state().canReview, isTrue);
+      },
+    );
+  }
+
   convertTest(
     'editing on review invalidates the old quote and only confirms the last recipient',
     (tester) async {
@@ -715,6 +761,58 @@ void main() {
     expect(state().canReview, isTrue);
     expect(asked, [_sepolia.minSwapUnits, _sepolia.maxSwapUnits]);
   });
+
+  convertTest(
+    'changing the recipient while Use it all loads still quotes and fills the largest swap',
+    (tester) async {
+      await start(tester, holdings: spendable(10 * oneZec));
+      await type(tester, '0.5');
+      final pending = Completer<void>();
+      quoteGate = pending;
+      notifier().onMax();
+      await tester.pump(Duration.zero);
+      notifier().setDestination(PrivateUsdPayoutMode.public, firstRecipient);
+      quoteGate = null;
+      await settle(tester);
+      expect(state().quote, isNull);
+      expect(state().canReview, isFalse);
+      // The engine runs one quote at a time for each account.
+      pending.complete();
+      await settle(tester);
+      final replacement = state().quote!;
+      expect(replacement.requestedUnits, _sepolia.maxSwapUnits);
+      expect(replacement.quote.recipient, firstRecipient);
+      expect(state().amountText, formatZecAmount(replacement.totalZat));
+      expect(state().canReview, isTrue);
+      expect(
+        backend.quotedRecipients.where((to) => to == firstRecipient),
+        hasLength(1),
+      );
+    },
+  );
+
+  convertTest(
+    'a first price arriving during a destination edit sizes the new maximum without a second probe',
+    (tester) async {
+      await start(tester, holdings: spendable(10 * oneZec));
+      final pending = Completer<void>();
+      quoteGate = pending;
+      notifier().onMax();
+      await tester.pump(Duration.zero);
+      notifier().setDestination(PrivateUsdPayoutMode.public, firstRecipient);
+      quoteGate = null;
+      pending.complete();
+      await tester.pump(Duration.zero);
+      expect(asked, [_sepolia.minSwapUnits]);
+      expect(state().quote, isNull);
+      await settle(tester);
+      expect(asked, [_sepolia.minSwapUnits, _sepolia.maxSwapUnits]);
+      expect(backend.quotedRecipients, [null, firstRecipient]);
+      expect(state().quote!.quote.recipient, firstRecipient);
+      expect(state().amountText, '1.5001');
+      expect(state().canReview, isTrue);
+    },
+  );
 
   convertTest(
     "while the wallet syncs, the balance it hasn't caught up on is said, and "
