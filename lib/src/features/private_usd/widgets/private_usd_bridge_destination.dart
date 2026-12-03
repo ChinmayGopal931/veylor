@@ -317,11 +317,13 @@ class _DestinationEditorState extends State<_DestinationEditor> {
           trailingFitsSlot: true,
           trailingSlotWidth: kDesktopFormFactor && scan != null ? 80 : 48,
         ),
-        if (!kDesktopFormFactor && scan != null)
+        if (!kDesktopFormFactor && scan != null) ...[
+          const SizedBox(height: AppSpacing.s),
           MobileScanAddressRow(
             key: const ValueKey('private_usd_bridge_scan'),
             onTap: scan,
           ),
+        ],
         if (addressToVerify != null) ...[
           Align(
             alignment: Alignment.centerLeft,
