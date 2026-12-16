@@ -235,19 +235,11 @@ void main() {
         '32%',
       ),
     ]) {
-      // A fresh scope for each state. The sidebar account header overflows
-      // by 10px at this scale, which is outside this test: that one error
-      // is expected, and nothing else may be thrown.
+      // A fresh scope for each state. The sidebar's account header grows
+      // with the text at this scale, so nothing may be thrown.
       await tester.pumpWidget(const SizedBox());
       await tester.pumpWidget(_appHarness('/home', syncState: state));
-      expect(
-        tester.takeException(),
-        isA<FlutterError>().having(
-          (error) => error.message,
-          'message',
-          'A RenderFlex overflowed by 10.0 pixels on the bottom.',
-        ),
-      );
+      expect(tester.takeException(), isNull);
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 100));
       expect(tester.takeException(), isNull);

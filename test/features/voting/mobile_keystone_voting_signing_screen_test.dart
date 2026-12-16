@@ -63,7 +63,12 @@ void main() {
       urParts: votingQrFrames,
       textScale: 2,
     );
-    final qr = find.byKey(const ValueKey('mobile_voting_keystone_qr_stage'));
+    // Veylor's taller request text starts the QR below the fold: it is laid
+    // out there, and scrolls into view whole.
+    final qr = find.byKey(
+      const ValueKey('mobile_voting_keystone_qr_stage'),
+      skipOffstage: false,
+    );
     expect(tester.getSize(qr).width, greaterThanOrEqualTo(120));
     await checkVotingQrFrames(tester, key, profile.ratio, qr: qr);
     expect(tester.takeException(), isNull);

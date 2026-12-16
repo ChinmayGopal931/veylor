@@ -39,6 +39,7 @@ import 'package:zcash_wallet/src/features/voting/voting_routes.dart';
 import 'package:zcash_wallet/src/features/voting/widgets/voting_metadata_widgets.dart';
 import 'package:zcash_wallet/src/features/voting/widgets/voting_pane_scroll_area.dart';
 import 'package:zcash_wallet/src/providers/account_provider.dart';
+import 'package:zcash_wallet/src/providers/post_quantum_activation_provider.dart';
 import 'package:zcash_wallet/src/providers/privacy_mode_provider.dart';
 import 'package:zcash_wallet/src/providers/sync_provider.dart';
 import 'package:zcash_wallet/src/providers/voting/voting_config_provider.dart';
@@ -5212,6 +5213,9 @@ ProviderContainer _statusContainer({
       ),
       appBootstrapProvider.overrideWithValue(_bootstrap),
       syncProvider.overrideWith(_NoopSyncNotifier.new),
+      // Without a schedule from the fake Rust API the sidebar's vault total
+      // asks the server, behind a timer that outlives the test.
+      postQuantumActiveProvider.overrideWithValue(false),
       if (accountOverride != null)
         accountProvider.overrideWith(accountOverride),
       votingConfigSourceStoreProvider.overrideWithValue(

@@ -856,6 +856,10 @@ Widget buildMobileSettingsMainUseCase(
       ),
       // Settings builds its whole list, the swap history check included.
       swapRecoveryUsesServerProvider.overrideWith((_) async => false),
+      // The Post-quantum row reads the sync tip, as Home does.
+      syncProvider.overrideWith(
+        () => _PreviewSyncNotifier(_accountsDesignState.activeAccountUuid),
+      ),
     ],
     child: _MobilePreviewFrame(
       constrainToDesignSize: false,
@@ -964,6 +968,9 @@ Widget _buildMobileSettingsFooterUseCase({bool recoveryChanging = false}) {
       ),
       // Previews read no wallet, so swap recovery watches nothing.
       swapRecoveryUsesServerProvider.overrideWith((_) async => false),
+      syncProvider.overrideWith(
+        () => _PreviewSyncNotifier(_accountsDesignState.activeAccountUuid),
+      ),
     ],
     child: const _MobilePreviewFrame(
       constrainToDesignSize: false,
@@ -1273,6 +1280,9 @@ Widget _buildMobileSettingsTargetUseCase({
         () => _PreviewBiometricUnlockNotifier(BiometricUnlockState.initial),
       ),
       swapRecoveryUsesServerProvider.overrideWith((_) async => false),
+      syncProvider.overrideWith(
+        () => _PreviewSyncNotifier(_accountsDesignState.activeAccountUuid),
+      ),
     ],
     child: _MobilePreviewFrame(
       constrainToDesignSize: false,

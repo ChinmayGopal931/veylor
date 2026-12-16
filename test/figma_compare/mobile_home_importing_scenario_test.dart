@@ -17,6 +17,14 @@ void main() {
       const viewport = Size(430, 932);
       await tester.binding.setSurfaceSize(viewport);
       addTearDown(() => tester.binding.setSurfaceSize(null));
+      // A capture keeps the device's safe insets (the capture runner sets
+      // them), so give this one the design frame's.
+      final ratio = tester.view.devicePixelRatio;
+      final insets = FakeViewPadding(top: 55 * ratio, bottom: 24 * ratio);
+      tester.view.padding = insets;
+      tester.view.viewPadding = insets;
+      addTearDown(tester.view.resetPadding);
+      addTearDown(tester.view.resetViewPadding);
 
       final scenario = figmaCompareScenarios.singleWhere(
         (scenario) => scenario.id == 'mobile-home-importing',

@@ -1069,7 +1069,8 @@ void main() {
             initialDetail: _detail(txKind: kind),
           ),
         );
-        expect(find.text(title), findsOneWidget);
+        // The receipt's title is drawn upper-cased.
+        expect(find.text(title.toUpperCase()), findsOneWidget);
         expect(find.text(from), findsOneWidget);
         expect(find.text(to), findsOneWidget);
         expect(find.text('From transparent balance'), findsNothing);

@@ -643,12 +643,11 @@ void main() {
       await _settle(tester);
       expect(share.hitTestable(), findsOneWidget);
       final button = find.ancestor(of: share, matching: find.byType(AppButton));
-      // The key request spans the actions column, centred in it.
-      expect(tester.getSize(button), const Size(300, 44));
-      expect(
-        tester.getCenter(button).dx,
-        tester.getCenter(byKey('mobile_receive_actions')).dx,
-      );
+      final actions = tester.getRect(byKey('mobile_receive_actions'));
+      // The key request spans the actions column, which a 320pt phone's
+      // margins narrow from 300, centred in it.
+      expect(tester.getSize(button), Size(actions.width, 44));
+      expect(tester.getCenter(button).dx, actions.center.dx);
       expect(text(testL10n.keystoneBonsaiAddressTitle), findsOneWidget);
       expect(byKey('mobile_receive_share'), findsNothing);
       expect(copy, findsNothing);

@@ -2,6 +2,7 @@
 library;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart' show RenderParagraph;
 import 'package:flutter/services.dart' show MethodChannel, SystemChannels;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -878,6 +879,8 @@ void main() {
       testWidgets('$kind shows source and destination, privacy $hidden', (
         tester,
       ) async {
+        await tester.binding.setSurfaceSize(const Size(393, 852));
+        addTearDown(() => tester.binding.setSurfaceSize(null));
         await tester.pumpWidget(
           _app(
             _tx(
@@ -889,7 +892,13 @@ void main() {
           ),
         );
         await tester.pumpAndSettle();
-        expect(find.text(title), findsOneWidget);
+        // The page title is drawn upper-cased, and stays whole on a phone.
+        final titleText = find.text(title.toUpperCase());
+        expect(titleText, findsOneWidget);
+        expect(
+          tester.renderObject<RenderParagraph>(titleText).didExceedMaxLines,
+          isFalse,
+        );
         expect(find.text(from), findsOneWidget);
         expect(find.text(to), findsOneWidget);
         expect(_poolIcon('Post-quantum'), findsOneWidget);

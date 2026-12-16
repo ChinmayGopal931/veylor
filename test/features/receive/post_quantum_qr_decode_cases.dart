@@ -121,8 +121,12 @@ void postQuantumQrDecodeTests() {
               image.dispose();
             }
           }))!;
-          // The dark design is a light-on-dark QR; use inverted-polarity reading.
-          final readable = theme == ThemeMode.dark ? source.invert() : source;
+          // The dark desktop design is a light-on-dark QR; use
+          // inverted-polarity reading. Veylor's phones draw dark modules on a
+          // light plate in both themes.
+          final readable = theme == ThemeMode.dark && !mobile
+              ? source.invert()
+              : source;
           final result = zxing.QRCodeReader().decode(
             zxing.BinaryBitmap(zxing.HybridBinarizer(readable)),
           );

@@ -27,9 +27,11 @@ void main() {
             expect(find.textContaining('Swapping'), findsOneWidget);
             expect(find.text('Post-quantum'), findsOneWidget);
           }
+          // Veylor's Home keeps its neon floor once NU8 is live, without the
+          // Bonsai art.
           expect(
             find.byKey(const ValueKey('home_nu8_background')),
-            id.contains('-nu7-') ? findsNothing : findsOneWidget,
+            findsNothing,
           );
           expect(
             find.byKey(const ValueKey('post_quantum_home_banner')),
@@ -39,7 +41,11 @@ void main() {
         overrideConfiguration: FigmaCompareConfiguration(
           scenarioId: id,
           themeMode: theme,
-          outputPath: 'build/home-design-captures/$id-${theme.name}.png',
+          // Without --update-goldens (the mobile lane) the screen is still
+          // rendered and checked, but nothing is compared or written.
+          outputPath: autoUpdateGoldenFiles
+              ? 'build/home-design-captures/$id-${theme.name}.png'
+              : '',
           logicalSize: const Size(393, 852),
           pixelRatio: 2,
         ),

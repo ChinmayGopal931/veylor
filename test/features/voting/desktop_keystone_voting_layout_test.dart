@@ -205,7 +205,7 @@ void main() {
       );
       await tester.pump();
       expect(find.byKey(const ValueKey('voting_qr_overlay')), findsNothing);
-      expect(find.text('Submitting votes'), findsOneWidget);
+      expect(find.text('SUBMITTING VOTES'), findsOneWidget);
       await tester.pumpWidget(const SizedBox());
     },
   );

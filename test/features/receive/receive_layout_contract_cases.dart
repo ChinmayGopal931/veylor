@@ -6,7 +6,9 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:zcash_wallet/figma_compare/figma_compare_app.dart';
 import 'package:zcash_wallet/figma_compare/figma_compare_scenarios.dart';
 import 'package:zcash_wallet/src/core/layout/app_form_factor.dart';
+import 'package:zcash_wallet/src/core/theme/app_theme.dart';
 import 'package:zcash_wallet/src/core/widgets/app_segmented_control.dart';
+import 'package:zcash_wallet/src/core/widgets/mobile/neon_switch_tabs.dart';
 import 'package:zcash_wallet/src/features/receive/widgets/receive_address_widgets.dart';
 import 'package:zcash_wallet/src/features/receive/widgets/transparent_receive_selector.dart';
 import '../../support/app_test_fonts.dart';
@@ -65,10 +67,41 @@ void receiveLayoutContractTests() {
           ),
         );
         await settle(tester);
-        final tabs = tester.getRect(find.byType(ReceiveTabs));
-        final details = tester.getRect(
-          find.byKey(const ValueKey('receive_details_slot')),
+        final colors =
+            (theme == ThemeMode.dark ? AppThemeData.dark : AppThemeData.light)
+                .colors;
+        // Veylor's phones keep the address summary and the actions in fixed
+        // places of their own rather than one details slot.
+        Rect detailsRect() => mobile
+            ? tester
+                  .getRect(
+                    find.byKey(
+                      const ValueKey('mobile_receive_address_summary'),
+                    ),
+                  )
+                  .expandToInclude(
+                    tester.getRect(
+                      find.byKey(const ValueKey('mobile_receive_actions')),
+                    ),
+                  )
+            : tester.getRect(
+                find.byKey(const ValueKey('receive_details_slot')),
+              );
+        // ...and draw Transparent's choice as a neon switch on the code's
+        // frame, and the account as an upper-case caption.
+        final kinds = find.byKey(
+          const ValueKey('receive_transparent_kind_tabs'),
         );
+        void chooseKind(TransparentReceiveKind kind) => mobile
+            ? tester.widget<NeonSwitchTabs>(kinds).onChanged(kind.index)
+            : tester
+                  .widget<TransparentReceiveSelector>(
+                    find.byType(TransparentReceiveSelector),
+                  )
+                  .onChanged(kind);
+        final accountName = find.text(mobile ? 'ACCOUNT NAME' : 'Account Name');
+        final tabs = tester.getRect(find.byType(ReceiveTabs));
+        final details = detailsRect();
         Rect qr(ReceiveAddressType pool) => tester.getRect(
           find.byWidgetPredicate(
             (w) => w is ReceiveQrSurface && w.type == pool,
@@ -98,8 +131,10 @@ void receiveLayoutContractTests() {
           final boundary =
               captureKey.currentContext!.findRenderObject()!
                   as RenderRepaintBoundary;
+          // Inside the code's plate on the phones, whose surface includes
+          // its padding; inside the card around the surface on desktop.
           final point = boundary.globalToLocal(
-            Offset(pqQr.left - 8, pqQr.center.dy),
+            Offset(pqQr.left + (mobile ? 8 : -8), pqQr.center.dy),
           );
           return (await tester.runAsync(() async {
             final image = await boundary.toImage(pixelRatio: 1);
@@ -136,39 +171,43 @@ void receiveLayoutContractTests() {
         );
         expect(boxes.map((box) => box.top).toSet(), hasLength(1));
         final paddingBefore = await paddingPixel();
-        final initialNameTop = tester
-            .getTopLeft(find.text('Account Name').last)
-            .dy;
-        final control = tester.widget<AppSegmentedControl<ReceiveAddressType>>(
-          find.byKey(const ValueKey('receive_address_type_tabs')),
-        );
-        expect(
-          control.selectedBackground,
-          theme == ThemeMode.dark
-              ? const Color(0xFFF7F7F7)
-              : const Color(0xFF2E3232),
-        );
-        expect(
-          control.backgroundColor,
-          theme == ThemeMode.dark
-              ? const Color(0xFF1B1F1F)
-              : const Color(0xFFFFFFFF),
-        );
-        tester
-            .widget<TransparentReceiveSelector>(
-              find.byType(TransparentReceiveSelector),
-            )
-            .onChanged(TransparentReceiveKind.legacy);
+        final initialNameTop = tester.getTopLeft(accountName.last).dy;
+        // One theme colour selects either pool: Veylor's palette, not the
+        // Figma hex values. The phones draw the pools as the neon switch.
+        if (!mobile) {
+          final control = tester
+              .widget<AppSegmentedControl<ReceiveAddressType>>(
+                find.byKey(const ValueKey('receive_address_type_tabs')),
+              );
+          expect(control.selectedBackground, colors.background.inverse);
+          expect(control.backgroundColor, colors.background.ground);
+        }
+        chooseKind(TransparentReceiveKind.legacy);
         await tester.pump();
-        expect(
-          tester.getTopLeft(find.text('Account Name').last).dy,
-          initialNameTop,
-        );
+        expect(tester.getTopLeft(accountName.last).dy, initialNameTop);
         expect(landing, findsOneWidget);
-        final landingOpacity = find
-            .ancestor(of: landing, matching: find.byType(Opacity))
-            .first;
-        expect(tester.widget<Opacity>(landingOpacity).opacity, 0);
+        // The phones fade the note in with AnimatedOpacity; desktop collapses
+        // it inside an Opacity. Either way a Legacy address never shows it.
+        final landingOpacity = mobile
+            ? tester
+                  .widget<FadeTransition>(
+                    find
+                        .ancestor(
+                          of: landing,
+                          matching: find.byType(FadeTransition),
+                        )
+                        .first,
+                  )
+                  .opacity
+                  .value
+            : tester
+                  .widget<Opacity>(
+                    find
+                        .ancestor(of: landing, matching: find.byType(Opacity))
+                        .first,
+                  )
+                  .opacity;
+        expect(landingOpacity, 0);
         // A warmed public receiver changes without a blank QR/spinner frame.
         final visibleBitmap = find.descendant(
           of: find.byType(ReceiveQrSurface),
@@ -191,11 +230,13 @@ void receiveLayoutContractTests() {
         await tester.pump();
         expect(copied, currentSurface.address);
         await tester.pump(Duration(milliseconds: mobile ? 45 : 210));
-        final selector = tester
-            .widget<AppSegmentedControl<TransparentReceiveKind>>(
-              find.byKey(const ValueKey('receive_transparent_kind_tabs')),
-            );
-        expect(selector.position, 0);
+        if (mobile) {
+          expect(tester.widget<NeonSwitchTabs>(kinds).selected, 0);
+        } else {
+          final selector = tester
+              .widget<AppSegmentedControl<TransparentReceiveKind>>(kinds);
+          expect(selector.position, 0);
+        }
         final paddingDuring = await paddingPixel();
         for (var channel = 0; channel < 4; channel++) {
           expect(
@@ -206,15 +247,14 @@ void receiveLayoutContractTests() {
           );
         }
         await settle(tester);
+        // Desktop's identity recentres once the note collapses; the phones
+        // keep the note's room, so their caption holds still.
         expect(
-          tester.getTopLeft(find.text('Account Name').last).dy,
-          greaterThan(initialNameTop),
+          tester.getTopLeft(accountName.last).dy,
+          mobile ? initialNameTop : greaterThan(initialNameTop),
         );
         expect(tester.getRect(find.byType(ReceiveTabs)), tabs);
-        expect(
-          tester.getRect(find.byKey(const ValueKey('receive_details_slot'))),
-          details,
-        );
+        expect(detailsRect(), details);
         expect(qr(ReceiveAddressType.transparent), pqQr);
         for (final kind in [
           TransparentReceiveKind.quantumSafe,
@@ -222,11 +262,7 @@ void receiveLayoutContractTests() {
           TransparentReceiveKind.quantumSafe,
           TransparentReceiveKind.legacy,
         ]) {
-          tester
-              .widget<TransparentReceiveSelector>(
-                find.byType(TransparentReceiveSelector),
-              )
-              .onChanged(kind);
+          chooseKind(kind);
           await tester.pump(const Duration(milliseconds: 16));
           final surface = tester.widget<ReceiveQrSurface>(
             find.byType(ReceiveQrSurface),
@@ -257,10 +293,7 @@ void receiveLayoutContractTests() {
             .onChanged(ReceiveAddressType.shielded);
         await settle(tester);
         expect(tester.getRect(find.byType(ReceiveTabs)), tabs);
-        expect(
-          tester.getRect(find.byKey(const ValueKey('receive_details_slot'))),
-          details,
-        );
+        expect(detailsRect(), details);
         // Neither pager edge may paint beyond its fading/clipping envelope.
         final pager = tester.widget<PageView>(find.byType(PageView));
         final pagerRect = tester.getRect(find.byType(PageView));
@@ -313,18 +346,26 @@ void receiveLayoutContractTests() {
         pager.controller!.jumpTo(0);
         await settle(tester);
         final shieldedQr = qr(ReceiveAddressType.shielded);
-        expect(shieldedQr.top, pqQr.top - (mobile ? 25 : 22.5));
-        expect(shieldedQr.size, Size.square(mobile ? 248 : 200));
         final surface = tester.widget<ReceiveQrSurface>(
           find.byType(ReceiveQrSurface),
         );
-        expect(surface.showFrame, isFalse);
-        expect(
-          surface.backgroundColor,
-          theme == ThemeMode.dark
-              ? const Color(0xFF232828)
-              : const Color(0xFF2E3232),
-        );
+        if (mobile) {
+          // Every pool's code sits on the same plate in the same lit frame;
+          // the plate is the surface's own.
+          expect(shieldedQr.top, pqQr.top);
+          expect(shieldedQr.size, const Size(292, 308));
+          expect(surface.showFrame, isTrue);
+        } else {
+          expect(shieldedQr.top, pqQr.top - 22.5);
+          expect(shieldedQr.size, const Size.square(200));
+          expect(surface.showFrame, isFalse);
+          expect(
+            surface.backgroundColor,
+            theme == ThemeMode.dark
+                ? colors.surface.card
+                : colors.background.inverse,
+          );
+        }
         await tester.pumpWidget(const SizedBox());
         for (final image in warmedImages.values) {
           expect(image.debugDisposed, isTrue);

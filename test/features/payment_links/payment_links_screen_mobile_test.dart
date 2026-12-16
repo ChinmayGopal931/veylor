@@ -594,7 +594,7 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      expect(find.text('Redeem the Card'), findsOneWidget);
+      expect(find.text('REDEEM THE CARD'), findsOneWidget);
       expect(find.text('This gift card is ready to claim.'), findsNothing);
       expect(
         find.descendant(

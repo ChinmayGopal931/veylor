@@ -31,6 +31,8 @@ import 'package:zcash_wallet/src/core/widgets/app_icon.dart';
 import 'package:zcash_wallet/src/core/widgets/app_profile_picture.dart';
 import 'package:zcash_wallet/src/core/widgets/comma_to_dot_input_formatter.dart';
 import 'package:zcash_wallet/src/core/widgets/decimal_amount_input_formatter.dart';
+import 'package:zcash_wallet/src/core/widgets/mobile/mobile_surface_card.dart'
+    show NeonGlassPanelPainter;
 import 'package:zcash_wallet/src/features/address_book/models/address_book_contact.dart';
 import 'package:zcash_wallet/src/features/address_book/providers/address_book_provider.dart';
 import 'package:zcash_wallet/src/features/address_scan/widgets/mobile_address_scan_view.dart'
@@ -3373,7 +3375,7 @@ void main() {
       expect(_proposeCalls, 1);
       await tester.tap(find.byKey(const ValueKey('mobile_send_status_pop')));
       await tester.pumpAndSettle();
-      expect(find.text('Review Send'), findsOneWidget);
+      expect(find.text('REVIEW SEND'), findsOneWidget);
       expect(_discardCalls, 0);
       expect(_proposeCalls, 1);
       expect(_confirmButton(tester).onPressed, isNotNull);
@@ -4413,7 +4415,25 @@ void main() {
             groupBefore.right - 2,
             fieldBefore.bottom + 2,
           );
-          final cardColor = theme.colors.background.ground.toARGB32();
+          // The option card is Veylor's glass panel: its translucent fill lies
+          // over the dimmed window, so the card itself is not dimmed.
+          var cardColor = 0;
+          if (hasOption) {
+            final panel = tester.widget<CustomPaint>(
+              find.descendant(
+                of: card,
+                matching: find.byWidgetPredicate(
+                  (widget) =>
+                      widget is CustomPaint &&
+                      widget.painter is NeonGlassPanelPainter,
+                ),
+              ),
+            );
+            cardColor = Color.alphaBlend(
+              (panel.painter! as NeonGlassPanelPainter).fill,
+              Color(dimmedWindow),
+            ).toARGB32();
+          }
           final positions = [
             outside,
             supportingGap,
@@ -6113,9 +6133,7 @@ void main() {
   });
 
   testWidgets('review rows grow with the system text size', (tester) async {
-    tester.platformDispatcher.textScaleFactorTestValue = 1.4;
-    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
-    await tester.pumpWidget(_app());
+    await tester.pumpWidget(_app(textScale: 1.4));
     await tester.pumpAndSettle();
     await _toReviewStep(tester);
 

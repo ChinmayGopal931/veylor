@@ -37,7 +37,7 @@ void main() {
     expect(find.byType(HomeScreen), findsOneWidget);
     final remaining = tester.widget<AppCarousel>(find.byType(AppCarousel));
     expect(remaining.items, hasLength(1));
-    expect(remaining.items.single.message, contains('Learn how Zcash'));
+    expect(remaining.items.single.title, 'Get to know Zcash');
     await tester.tap(find.byKey(const ValueKey('app_carousel_card_0')));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('desktop_education_skip')));

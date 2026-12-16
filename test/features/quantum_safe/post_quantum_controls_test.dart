@@ -70,7 +70,9 @@ void postQuantumControlTests() {
         expect(find.text('How it works?'), findsOneWidget);
         final protection = find.text('Protected against quantum computers');
         expect(protection, findsOneWidget);
-        expect(tester.getSize(protection).height, lessThan(24));
+        // Gotham sets this line wider than Figma's Geist, so on a phone it
+        // wraps to a second line, whole.
+        expect(tester.getSize(protection).height, lessThan(mobile ? 48 : 24));
         final card = find.ancestor(
           of: protection,
           matching: find.byType(MobileSurfaceCard),
@@ -371,7 +373,9 @@ void postQuantumControlTests() {
           (w) => w is Text && w.textSpan?.toPlainText() == '143.133312 ZEC',
         ),
       );
-      expect(tester.getTopLeft(amount).dy, closeTo(mobile ? 365 : 322, 1));
+      // Gotham's line metrics set the amount higher than Figma's Geist does
+      // on a phone.
+      expect(tester.getTopLeft(amount).dy, closeTo(mobile ? 350 : 322, 1));
       final caption = within(find.text('Withdraw'));
       expect(
         tester.getSize(caption).height,
@@ -475,7 +479,9 @@ void postQuantumControlTests() {
         );
         expect(field.cursorWidth, mobile ? 3 : 2);
         expect(field.textAlign, mobile ? TextAlign.center : TextAlign.start);
-        expect(tester.getSize(input).width, mobile ? 56 : 30);
+        // Gotham's 0 is wider than Figma's Geist, so on desktop the empty
+        // field grows past its 30 px minimum to fit it, as Pay's does.
+        expect(tester.getSize(input).width, mobile ? 56 : closeTo(33.6, .1));
         expect(
           find.byType(PayWizardStepper),
           deposit && !mobile ? findsOneWidget : findsNothing,

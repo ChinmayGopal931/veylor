@@ -876,7 +876,7 @@ void main() {
       ),
     );
 
-    expect(find.text('Swap failed'), findsOneWidget);
+    expect(find.text('SWAP FAILED'), findsOneWidget);
     expect(
       find.text(
         'Your deposit wasn’t detected in time.\nIf it arrives late, NEAR may '

@@ -162,7 +162,7 @@ void main() {
     );
     unawaited(payment.close());
     await _flushBroadcast(tester);
-    expect(find.text('Sent successfully'), findsOneWidget);
+    expect(find.text('SENT SUCCESSFULLY'), findsOneWidget);
     expect(rustApi.discardCalls, isEmpty);
   });
 
@@ -216,7 +216,7 @@ void main() {
     );
     unawaited(payment.close());
     await _flushBroadcast(tester);
-    expect(find.text('Sent successfully'), findsOneWidget);
+    expect(find.text('SENT SUCCESSFULLY'), findsOneWidget);
     expect(rustApi.discardCalls, isEmpty);
     expect(rustApi.ledgerExecutions, 1);
   });
@@ -240,7 +240,7 @@ void main() {
     );
     await first;
     await _flushBroadcast(tester);
-    expect(find.text('Send failed'), findsOneWidget);
+    expect(find.text('SEND FAILED'), findsOneWidget);
     expect(
       find.text('Request cancelled. Try again when ready.'),
       findsOneWidget,
@@ -284,7 +284,7 @@ void main() {
       await _flushBroadcast(tester);
       await tester.pumpAndSettle();
       expect(find.text('send-route'), findsOneWidget);
-      expect(find.text('Send failed'), findsNothing);
+      expect(find.text('SEND FAILED'), findsNothing);
       expect(await result, LedgerReviewReturn.notAccepted);
       expect(rustApi.discardCalls, [(BigInt.one, 'test-send-flow')]);
     },
@@ -308,7 +308,7 @@ void main() {
     await _flushBroadcast(tester);
     await tester.pumpAndSettle();
 
-    expect(find.text('Send failed'), findsOneWidget);
+    expect(find.text('SEND FAILED'), findsOneWidget);
     expect(find.textContaining("couldn't be sent"), findsOneWidget);
   });
 
@@ -370,7 +370,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('DONATION FAILED'), findsOneWidget);
-    expect(find.text('Send failed'), findsNothing);
+    expect(find.text('SEND FAILED'), findsNothing);
     expect(find.text('Donating to'), findsOneWidget);
     expect(find.text('Veylor Wallet'), findsOneWidget);
     expect(find.byType(DonationVizorBadge), findsOneWidget);
@@ -463,7 +463,7 @@ void main() {
           evidence.observe(accountUuid: 'test-account', txids: [reversed]);
         }
         await _flushBroadcast(tester);
-        expect(find.text('Sent successfully'), findsOneWidget);
+        expect(find.text('SENT SUCCESSFULLY'), findsOneWidget);
         expect(_sendStatusTerminal(tester), isTrue);
         expect(rustApi.discardCalls, isEmpty);
       },
@@ -746,11 +746,12 @@ void main() {
           await tester.pumpAndSettle();
           expect(
             find.text(
-              success
-                  ? (deposit
-                        ? 'Deposited to\npost-quantum vault'
-                        : 'Withdrawn from\npost-quantum vault')
-                  : (deposit ? 'Deposit failed' : 'Withdrawal failed'),
+              (success
+                      ? (deposit
+                            ? 'Deposited to\npost-quantum vault'
+                            : 'Withdrawn from\npost-quantum vault')
+                      : (deposit ? 'Deposit failed' : 'Withdrawal failed'))
+                  .toUpperCase(),
             ),
             findsOneWidget,
           );
@@ -796,14 +797,14 @@ void main() {
       await _setDesktopViewport(tester);
       await tester.pumpWidget(_harness(_reviewArgs(flowKind: kind)));
       await tester.pump();
-      expect(find.text(pending), findsOneWidget);
+      expect(find.text(pending.toUpperCase()), findsOneWidget);
       expect(find.text(destination), findsOneWidget);
       expect(find.text('Your account'), findsOneWidget);
       expect(find.text(truncatedAddress(_address)), findsNothing);
       await _flushBroadcast(tester);
-      expect(find.text(done), findsOneWidget);
+      expect(find.text(done.toUpperCase()), findsOneWidget);
       expect(find.text(destination), findsOneWidget);
-      expect(find.text('Sent successfully'), findsNothing);
+      expect(find.text('SENT SUCCESSFULLY'), findsNothing);
       expect(find.text(truncatedTxid(_txid)), findsOneWidget);
     });
   }
@@ -822,7 +823,7 @@ void main() {
       );
       await tester.pump();
       await _flushBroadcast(tester);
-      expect(find.text('Withdrawing from vault...'), findsOneWidget);
+      expect(find.text('WITHDRAWING FROM VAULT...'), findsOneWidget);
       expect(find.text('Shielded balance'), findsOneWidget);
       expect(find.textContaining("didn't reach the network"), findsOneWidget);
       expect(_sendStatusTerminal(tester), isFalse);
