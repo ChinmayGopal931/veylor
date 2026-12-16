@@ -7,6 +7,147 @@ and this library adheres to Rust's notion of
 
 ## [Unreleased]
 
+## [0.2.0-rc.3] - 2026-12-14
+
+### Changed
+
+- Use the matching PQ transparent key and wallet dependencies for fixed single-address discovery.
+
+## [0.2.0-rc.2] - 2026-12-14
+
+### Changed
+
+- Use Common 7.0.0 and PCZT 0.2.0-rc.2 for wallet transaction construction.
+
+## [0.2.0-rc.1] - 2026-12-14
+
+- Ironwood size estimates include the v7 sighash information for each spend.
+
+- Payment quotes enforce the default signed relay budget for legacy and Ironwood funding. Fixed recipients below the dust floor are rejected before size estimation.
+
+- `pq_transparent::threshold` spends post-quantum k-of-n threshold coins (ZIP 273 bodies
+  over ZIP 48 Revision 1 cosigner keys) for callers that track coins themselves:
+  `ThresholdAddress::derive` gives the address of a policy at an index;
+  `pq_transparent::payment::propose` builds a spend of `SelectedCoin::PqThreshold` coins
+  with each cosigner's key origin and change back to the spent address with the lowest
+  index; `sign_threshold_inputs` signs a cosigner's keys after its review
+  (`ThresholdSpendReview`), and refuses a transaction with shielded activity, whose
+  recipients a cosigner could not review; `combine` and `finalize_and_extract` finish the transaction and
+  check its spends. Testnet and Regtest only.
+
+- Export a Revision 2 PQ transparent incoming viewing key from a signer, account and receiver count.
+
+- `pq_transparent::export_pq_receivers` exports, for a range of key indices, each external
+  PQ transparent public key with its receiver and single-receiver address, under a policy
+  the caller picks: the regular or the high-volume profile. It asks the signer for at most
+  1,000 keys per call, refuses Mainnet while the key derivation is provisional, and returns
+  `PqReceiverExportError` on failure. The wallet's own accounts still accept only the
+  regular profile, and the PQ transparent viewing key export is unchanged.
+
+- From the configured NU8 activation height, transactions with Sapling outputs spend only
+  Sapling funds. Checks include change and padded outputs and apply again before signing.
+
+- Receiver history takes a `PqTransparentReceiver` and reads it with `GetTaddressTransactions` on its single-receiver address, as legacy transparent discovery does. Servers need `pqTransparentSupport`.
+- Legacy payment destinations retain the network on which they were decoded.
+- Mixed Orchard and PQ transparent addresses select a receiver supported by the wallet backend build.
+- PQ transparent signing requests carry the derivation origins of wallet inputs and change.
+  An origin names the scope of its key, which is 0, the only scope defined.
+- `pq_transparent::payment::propose` pays the change of a payment that spends PQ
+  transparent coins back to the receiver of the spent key with the lowest key index, with
+  that key's origin, and refuses a caller-supplied change for such a payment with
+  `PaymentError::PqTransparentChangeRequired`. `pq_transparent::payment::spent_key_change`
+  names that receiver. A payment that spends no PQ transparent coin takes no PQ
+  transparent change.
+  For legacy inputs paying a PQ transparent receiver, the builder checks that the
+  payment can afford the change output before reporting missing change information.
+
+### Added
+- `pq_transparent::history::index_response` fails an index request with
+  `DEADLINE_EXCEEDED` when the server takes more than 20 seconds to answer it, and
+  `index_message` does the same when a stream goes 30 seconds without its next message.
+  `check_index`, `receiver_history_at`, `indexed_block_matches` and `index_chain_links`
+  use them for every request, so a connection that stops answering fails the read
+  instead of holding it open. They need a Tokio runtime with time enabled, and
+  `lightwalletd-tonic-transport` now enables `tokio/time`.
+- `pq_transparent::history::receiver_history_at` reads a receiver's history at a tip the
+  caller passes, after `check_index`, so every receiver of one scan shares a tip. The tip
+  may be below the server's latest block. It takes a `&PqTransparentReceiver` and a check that runs just
+  before the receiver is sent. It reads from a start height the caller picks, so a caller
+  can resume after its last read, and its spent map lists every coin a returned
+  transaction spends, including coins received before the start. Its transactions map
+  holds each of those spending transactions with its height.
+- `pq_transparent::history::index_chain_links` checks that the index links a block to a
+  later tip, so a caller can resume a read after that block.
+- `pq_transparent::history::indexed_block_matches` checks that a block is the index's
+  block at its height.
+- `pq_transparent`: single-key PQ transparent receivers, whose coins are spent with
+  signatures from the Bonsai scheme, on any network where NU8 is active at the target
+  height. No public network schedules NU8 yet, so in practice this means Regtest chains
+  configured with an NU8 activation height. It turns a signer's public keys into
+  receivers, builds and checks payments to and from them as ZIP 374 version 3 PCZTs, and reads their
+  history from a light wallet server.
+- The light wallet protocol carries post-quantum outputs: `LightdInfo` says
+  whether the server supports them, and `GetAddressUtxosReply.pq` describes such
+  an output. A reply to a legacy-only request that holds one is rejected.
+- At NU8 activation, the greedy input selector refuses to pay a PQ transparent
+  receiver on the configured network with `GreedyInputSelectorError::PqTransparentPaymentRequired`;
+  such payments go through `pq_transparent` instead.
+- `data_api::read_transaction` checks recognized v7 bundle encodings before
+  reporting unsupported bundle types or variants. It reads a ZIP 233 NSM delta.
+  `TransactionReadError::UnsupportedBundles { bundles, txid }` includes the ID
+  when it can be derived from the original reply.
+- Serialized proposals accept a requested transaction version of 7.
+- `pq_transparent::payment::Destination::Ironwood`: a PQ transparent payment can pay an
+  Ironwood address, so a wallet can shield its post-quantum coins.
+- `pq_transparent::payment::SelectedCoin::Ironwood` and `Change::Ironwood`: a payment can
+  spend Ironwood notes, with its change going back to the wallet's internal Ironwood
+  address. `propose` refuses a payment that spends notes and transparent coins together
+  (`PaymentError::MixedInputs`), and one that spends notes without Ironwood change
+  (`PaymentError::IronwoodChangeRequired`).
+
+### Changed
+- The documentation of `data_api::OutputLockStore::clear_locked_outputs` allows a backend
+  that holds outputs for requests it saved itself to cancel the account's requests that are
+  not yet signed, and to count the outputs they held in the returned number.
+
+### Removed
+- `pq_transparent::PqTransparentReceiver::resolve_coin` and
+  `pq_transparent::PqTransparentError::InvalidCoin`, which only it returned. Wallets read
+  a receiver's coins from its history instead.
+- `pq_transparent::history::receiver_history`. Call `check_index`, read the tip, then call
+  `receiver_history_at` with a check that returns `Ok(())`.
+- `pq_transparent::history::PqReceiver` and its conversion from `PqTransparentReceiver`.
+  Pass the `PqTransparentReceiver` itself.
+
+## [0.2.0-alpha.1] - 2026-12-05
+
+### Fixed
+- Payment proposals now reject unified addresses with an expiry height or time.
+  Senders can request an address without expiry until the wallet supports these constraints.
+- Restoring a proposal that selects a post-quantum receiver for a legacy transparent
+  output now returns a payment-pool mismatch instead of panicking during construction.
+
+### Changed
+- Use the published Common 7.0.0-alpha.2 dependency family. Common 7 renames NU7.1 to NU8 and moves unified
+  addresses and viewing keys to ZIP 316 Revision 2.
+- `data_api::chain::BlockSource::with_blocks` now passes `&CompactBlock` by
+  reference (`FnMut(&CompactBlock)`) instead of moving `CompactBlock` by value.
+  - **Implementers:** update the callback bound to `FnMut(&CompactBlock)` and
+    pass `&block`.
+  - **Callers:** closures that retain or move the block (for example into a
+    `Vec<CompactBlock>` or `scanning::scan_block`) must now call `block.clone()`.
+    A closure bound to a local variable before being passed to `with_blocks` may
+    need an explicit `|block: &CompactBlock|` annotation to satisfy the
+    higher-ranked trait bound.
+- The `shardtree` dependency is now the `zcashlabs-shardtree` package, at
+  `0.7.2`. `shardtree::error::ShardTreeError` appears in this crate's public
+  API, so a consumer must take its `shardtree` dependency from the same
+  package:
+
+      shardtree = { package = "zcashlabs-shardtree", version = "0.7.2" }
+
+  No `use` path changes: the library target is still named `shardtree`.
+
 ## [0.1.0-rc9.8] - 2026-11-11
 
 ### Fixed

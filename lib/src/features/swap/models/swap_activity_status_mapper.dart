@@ -1,13 +1,13 @@
 import 'package:intl/intl.dart' show DateFormat;
 
+import '../../../core/formatting/address_line.dart';
 import '../../../core/formatting/date_format.dart';
 import '../../../core/formatting/zec_amount.dart';
 import '../../../core/layout/app_form_factor.dart';
 import '../../address_book/models/address_book_contact.dart';
-import '../../address_book/widgets/contact_name_inline.dart';
 import '../domain/near_intents_explorer.dart';
 import 'swap_address_book_helpers.dart';
-import 'swap_address_formatting.dart';
+import '../../../core/formatting/address_display.dart';
 import 'swap_deposit_broadcast_result.dart';
 import 'swap_detail_tooltips.dart';
 import 'swap_fiat_value_formatting.dart';
@@ -99,8 +99,10 @@ class SwapActivityStatusPresentation {
     this.receiveLabel =
         "You're receiving", // l10n-ignore: fixture default; the presenter always passes localized labels
     this.payDetailText = '',
+    this.payDetailAddress,
     this.payDetailCopyText,
     this.receiveDetailText = '',
+    this.receiveDetailAddress,
     this.receiveDetailCopyText,
     this.statusLabel = '',
     required this.badgeKind,
@@ -112,9 +114,11 @@ class SwapActivityStatusPresentation {
     this.paymentMode = false,
     this.payStatus,
     this.explorerUri,
+    this.confidential = false,
     required this.showTabs,
     this.allDetailsInProgress = false,
     this.oneTimeAddress,
+    this.unusedZec,
   });
 
   final String title;
@@ -131,6 +135,10 @@ class SwapActivityStatusPresentation {
   /// external→ZEC swaps the "Refund to: …" address line.
   final String payDetailText;
 
+  /// [payDetailText] when it names the refund address, for rendering that
+  /// keeps the address whole (see `AddressLineText`).
+  final AddressLine? payDetailAddress;
+
   /// Full address copied by the pay row's copy affordance, when the pay
   /// line shows the refund address.
   final String? payDetailCopyText;
@@ -138,6 +146,10 @@ class SwapActivityStatusPresentation {
   /// Bottom line of the receive summary row: the fiat value, or for
   /// ZEC→external swaps the "To: … on [SwapAsset.chainLabel]" address line.
   final String receiveDetailText;
+
+  /// [receiveDetailText] when it names the recipient address, for rendering
+  /// that keeps the address whole (see `AddressLineText`).
+  final AddressLine? receiveDetailAddress;
 
   /// Full address copied by the receive row's copy affordance, when the
   /// receive line shows the recipient address.
@@ -153,6 +165,10 @@ class SwapActivityStatusPresentation {
   final bool paymentMode;
   final PayActivityStatusPresentation? payStatus;
   final Uri? explorerUri;
+
+  /// The swap took the confidential route, so its progress card explains the
+  /// missing explorer link instead of offering one.
+  final bool confidential;
   final bool showTabs;
 
   /// Whether the mobile progress screen's "Transaction details" tab lists
@@ -164,6 +180,24 @@ class SwapActivityStatusPresentation {
   /// Set when the swap's ZEC side uses a one-time address: the payout when
   /// receiving ZEC, the refund when sending it.
   final OneTimeAddressRole? oneTimeAddress;
+
+  /// The ZEC a completed swap or payment did not use, once the wallet holds
+  /// the transaction that returned it. Shown under the record's details.
+  final SwapUnusedZecPresentation? unusedZec;
+}
+
+/// The unused ZEC under a completed record: its amount (masked in privacy
+/// mode) and the wallet transaction that brought it back.
+class SwapUnusedZecPresentation {
+  const SwapUnusedZecPresentation({
+    required this.amountText,
+    required this.walletTxidHex,
+  });
+
+  final String amountText;
+
+  /// The receipt the record opens, in wallet byte order.
+  final String walletTxidHex;
 }
 
 SwapActivityStatusPresentation swapActivityStatusPresentationForIntent(
@@ -175,7 +209,12 @@ SwapActivityStatusPresentation swapActivityStatusPresentationForIntent(
   BigInt? confirmedDepositFeeZatoshi,
   bool findingPayout = false,
   bool privacyModeEnabled = false,
+  String? refundReturnTxHash,
 }) {
+  final excessRefund = swapExcessRefundOf(
+    intent,
+    returnTxHash: refundReturnTxHash,
+  );
   final sellAsset = swapActivitySellAsset(intent) ?? SwapAsset.zec;
   final receiveAsset = swapActivityReceiveAsset(intent) ?? SwapAsset.usdc;
   final sendsZec = intent.direction != SwapDirection.externalToZec;
@@ -211,35 +250,39 @@ SwapActivityStatusPresentation swapActivityStatusPresentationForIntent(
   // address on the external side (recipient when sending ZEC, refund
   // address when depositing an external asset).
   var payDetailText = payFiatText;
+  AddressLine? payDetailAddress;
   String? payDetailCopyText;
   var receiveDetailText = receiveFiatText;
+  AddressLine? receiveDetailAddress;
   String? receiveDetailCopyText;
   if (sendsZec) {
     if (payMode) {
       payDetailText = l10n.commonPrivatelyFromShieldedBalance;
     }
     if (recipientAddress != null && recipientAddress.isNotEmpty) {
-      receiveDetailText = l10n.commonToAddressOnChain(
-        _headerAddressText(
-          recipientAddress,
-          asset: receiveAsset,
-          contacts: addressBookContacts,
-          contactId: intent.userExternalContactId,
-        ),
-        receiveAsset.chainLabel,
+      receiveDetailAddress = _headerAddressLine(
+        (address) =>
+            l10n.commonToAddressOnChain(address, receiveAsset.chainLabel),
+        recipientAddress,
+        asset: receiveAsset,
+        contacts: addressBookContacts,
+        contactId: intent.userExternalContactId,
       );
+      receiveDetailText = receiveDetailAddress.text;
       receiveDetailCopyText = recipientAddress;
     }
   } else {
     if (refundAddress != null && refundAddress.isNotEmpty) {
-      payDetailText = l10n.commonRefundToAddress(
-        _headerAddressText(
-          refundAddress,
-          asset: sellAsset,
-          contacts: addressBookContacts,
-          contactId: intent.userExternalContactId,
-        ),
+      // Under the amount paid, a bare address would read as the payee.
+      payDetailAddress = _headerAddressLine(
+        l10n.commonRefundToAddress,
+        refundAddress,
+        asset: sellAsset,
+        contacts: addressBookContacts,
+        contactId: intent.userExternalContactId,
+        keepBefore: true,
       );
+      payDetailText = payDetailAddress.text;
       payDetailCopyText = refundAddress;
     }
   }
@@ -261,13 +304,15 @@ SwapActivityStatusPresentation swapActivityStatusPresentationForIntent(
     receiveAsset: receiveAsset,
     payFiatText: payFiatText,
     receiveFiatText: receiveFiatText,
-    payAmountText: swapAmountTextForPrivacy(
+    payAmountText: _activityAmountText(
       intent.sellAmount,
       privacyModeEnabled: privacyModeEnabled,
+      group: !payMode,
     ),
-    receiveAmountText: swapAmountTextForPrivacy(
+    receiveAmountText: _activityAmountText(
       intent.receiveEstimate,
       privacyModeEnabled: privacyModeEnabled,
+      group: !payMode,
     ),
     payLabel: payMode
         ? _payIntentShowsPaidCopy(intent)
@@ -293,8 +338,10 @@ SwapActivityStatusPresentation swapActivityStatusPresentationForIntent(
         ? l10n.swapActivityYouReceived
         : l10n.commonYoureReceiving,
     payDetailText: payDetailText,
+    payDetailAddress: payDetailAddress,
     payDetailCopyText: payDetailCopyText,
     receiveDetailText: receiveDetailText,
+    receiveDetailAddress: receiveDetailAddress,
     receiveDetailCopyText: receiveDetailCopyText,
     statusLabel: findingPayout
         ? l10n.swapFindingPayout
@@ -320,10 +367,21 @@ SwapActivityStatusPresentation swapActivityStatusPresentationForIntent(
     paymentMode: payMode,
     payStatus: payStatus,
     explorerUri: swapActivityExplorerUri(intent),
+    confidential: intent.confidential,
     // Mobile keeps the shared progress tabs while reading its detail values
     // from [payStatus]; desktop renders its dedicated Pay status content.
     // A payout still being found keeps its steps, like any swap in progress.
     showTabs: findingPayout || !intent.status.isTerminal,
+    unusedZec: switch (excessRefund) {
+      final refund? => SwapUnusedZecPresentation(
+        amountText: _activityAmountText(
+          refund.amountText,
+          privacyModeEnabled: privacyModeEnabled,
+        ),
+        walletTxidHex: swapChainTxidToWalletTxidHex(refund.returnTxHash)!,
+      ),
+      null => null,
+    },
   );
 }
 
@@ -373,13 +431,7 @@ PayActivityStatusPresentation? _payActivityStatusPresentation(
         : formatDayMonthTime(timestamp, l10n.localeName),
     txIdText: explorerId == null
         ? l10n.swapActivityNotReported
-        : compactSwapAddress(
-            explorerId,
-            maxLength: 19,
-            prefixLength: 8,
-            suffixLength: 8,
-            separator: '...',
-          ),
+        : truncatedTxid(explorerId),
     txIdUri: swapActivityExplorerUri(intent),
     txIdCopyText: explorerId,
     convertedFromText: amount(intent.sellAmount),
@@ -471,8 +523,9 @@ SwapStatusBadgeKind _swapActivityStatusBadgeKind(SwapIntentStatus status) {
 }
 
 int _swapActivityStatusProgressIndex(SwapIntent intent) {
-  final hasDepositTx = intent.depositTxHash?.trim().isNotEmpty ?? false;
-  final depositSent = hasDepositTx || intent.depositClaimedAt != null;
+  // The user's "I've sent it" tap alone is not a deposit: the first step stays
+  // active until the provider sees one.
+  final depositSent = intent.depositTxHash?.trim().isNotEmpty ?? false;
   return switch (intent.status) {
     SwapIntentStatus.awaitingDeposit ||
     SwapIntentStatus.awaitingExternalDeposit => depositSent ? 1 : 0,
@@ -533,8 +586,13 @@ List<SwapStatusStepData> _swapActivityProgressSteps(
     ];
   }
   final sendsZecToExternal = intent.direction == SwapDirection.zecToExternal;
+  final awaitingDetection =
+      intent.status == SwapIntentStatus.awaitingExternalDeposit &&
+      intent.depositClaimedAt != null;
   final sourceActive = sendsZecToExternal
       ? l10n.swapActivityStepSending(sourceSymbol)
+      : awaitingDetection
+      ? l10n.swapActivityStepSent(sourceSymbol)
       : l10n.swapActivityStepDepositing(sourceSymbol);
   final sourceDone = sendsZecToExternal
       ? l10n.swapActivityStepSent(sourceSymbol)
@@ -561,11 +619,14 @@ List<SwapStatusStepData> _swapActivityProgressSteps(
           ? l10n.swapActivityStepSend(sourceSymbol)
           : l10n.swapActivityStepDeposit(sourceSymbol),
       lastCheckedLabel: lastCheckedLabel,
-      description: l10n.swapActivityStepSourceDescription,
+      description: awaitingDetection
+          ? l10n.swapActivityStepSentAwaitingDetection
+          : l10n.swapActivityStepSourceDescription,
     ),
     SwapStatusStepData(
       title: l10n.swapActivityStepDepositConfirmation,
       state: SwapStatusStepState.pending,
+      kind: SwapStatusStepKind.depositConfirmation,
       activeTitle: l10n.swapActivityStepDepositConfirmationActive,
       lastCheckedLabel: lastCheckedLabel,
       description: l10n.swapActivityStepDepositConfirmationDescription,
@@ -607,7 +668,7 @@ List<SwapStatusDetailRowData> _swapActivityStatusDetails(
   required bool privacyModeEnabled,
 }) {
   String amount(String text) =>
-      swapAmountTextForPrivacy(text, privacyModeEnabled: privacyModeEnabled);
+      _activityAmountText(text, privacyModeEnabled: privacyModeEnabled);
   final sourceSymbol = swapActivityPairSymbol(l10n, intent.pair, 0);
   final receiveSymbol = swapActivityPairSymbol(l10n, intent.pair, 1);
   final sourceAsset = swapActivitySellAsset(intent);
@@ -667,7 +728,10 @@ List<SwapStatusDetailRowData> _swapActivityStatusDetails(
       if (!failed && !payMode)
         SwapStatusDetailRowData(
           label: l10n.swapActivityDetailRealizedSlippage,
-          value: intent.realisedSlippageText ?? l10n.swapActivityNotReported,
+          value: _activitySlippageText(
+            intent.realisedSlippageText ?? l10n.swapActivityNotReported,
+            privacyModeEnabled: privacyModeEnabled,
+          ),
         ),
       if (timestamp != null)
         SwapStatusDetailRowData(
@@ -681,7 +745,7 @@ List<SwapStatusDetailRowData> _swapActivityStatusDetails(
         SwapStatusDetailRowData(
           label: sourceTxLabel,
           kind: SwapStatusDetailKind.sourceTx,
-          value: compactSwapAddress(depositTxHash),
+          value: truncatedTxid(depositTxHash),
           copyable: true,
           copyText: depositTxHash,
         ),
@@ -693,7 +757,7 @@ List<SwapStatusDetailRowData> _swapActivityStatusDetails(
         SwapStatusDetailRowData(
           label: l10n.swapActivityDetailDeliveryTx(receiveSymbol),
           kind: SwapStatusDetailKind.deliveryTx,
-          value: compactSwapAddress(destinationChainTxHash),
+          value: truncatedTxid(destinationChainTxHash),
           copyable: true,
           copyText: destinationChainTxHash,
         ),
@@ -819,8 +883,11 @@ List<SwapStatusDetailRowData> _swapActivityStatusDetails(
         kind: SwapStatusDetailKind.slippageTolerance,
         value: swapDetailValueText(
           l10n,
-          intent.slippageToleranceText ??
-              l10n.swapActivityDetailConfiguredQuote,
+          _activitySlippageText(
+            intent.slippageToleranceText ??
+                l10n.swapActivityDetailConfiguredQuote,
+            privacyModeEnabled: privacyModeEnabled,
+          ),
         ),
       ),
     if (!payMode)
@@ -863,7 +930,7 @@ List<SwapStatusDetailRowData> _swapActivityStatusDetails(
       SwapStatusDetailRowData(
         label: sourceTxLabel,
         kind: SwapStatusDetailKind.sourceTx,
-        value: compactSwapAddress(depositTxHash),
+        value: truncatedTxid(depositTxHash),
         copyable: true,
         copyText: depositTxHash,
       ),
@@ -871,7 +938,7 @@ List<SwapStatusDetailRowData> _swapActivityStatusDetails(
       SwapStatusDetailRowData(
         label: l10n.swapActivityDetailDeliveryTx(receiveSymbol),
         kind: SwapStatusDetailKind.deliveryTx,
-        value: compactSwapAddress(destinationChainTxHash),
+        value: truncatedTxid(destinationChainTxHash),
         copyable: true,
         copyText: destinationChainTxHash,
       ),
@@ -948,7 +1015,7 @@ List<SwapStatusDetailRowData> _swapActivityPayDetails(
       SwapStatusDetailRowData(
         label: l10n.swapActivityDetailSourceTxShielded(sourceSymbol),
         kind: SwapStatusDetailKind.sourceTx,
-        value: compactSwapAddress(depositTxHash),
+        value: truncatedTxid(depositTxHash),
         copyable: true,
         copyText: depositTxHash,
       ),
@@ -956,7 +1023,7 @@ List<SwapStatusDetailRowData> _swapActivityPayDetails(
       SwapStatusDetailRowData(
         label: l10n.swapActivityDetailDeliveryTx(receiveSymbol),
         kind: SwapStatusDetailKind.deliveryTx,
-        value: compactSwapAddress(destinationChainTxHash),
+        value: truncatedTxid(destinationChainTxHash),
         copyable: true,
         copyText: destinationChainTxHash,
       ),
@@ -1007,7 +1074,7 @@ SwapStatusDetailRowData? _swapActivityTxIdRow(
   return SwapStatusDetailRowData(
     label: l10n.commonTxId,
     kind: SwapStatusDetailKind.txId,
-    value: compactSwapAddress(txId),
+    value: truncatedTxid(txId),
     linkUri: linkUri,
     copyable: linkUri == null,
     copyText: txId,
@@ -1030,7 +1097,7 @@ List<SwapStatusDetailRowData> _swapActivityIncompleteDepositDetails(
   required bool privacyModeEnabled,
 }) {
   String amount(String text) =>
-      swapAmountTextForPrivacy(text, privacyModeEnabled: privacyModeEnabled);
+      _activityAmountText(text, privacyModeEnabled: privacyModeEnabled);
   final sourceAsset = swapActivitySellAsset(intent);
   final receiveAsset = swapActivityReceiveAsset(intent);
   final providerInfo = intent.providerRefundInfo;
@@ -1116,7 +1183,7 @@ List<SwapStatusDetailRowData> _swapActivityIncompleteDepositDetails(
       SwapStatusDetailRowData(
         label: l10n.swapActivityDetailDepositTx(sourceSymbol),
         kind: SwapStatusDetailKind.sourceTx,
-        value: compactSwapAddress(depositTxHash),
+        value: truncatedTxid(depositTxHash),
         copyable: true,
         copyText: depositTxHash,
       ),
@@ -1124,23 +1191,28 @@ List<SwapStatusDetailRowData> _swapActivityIncompleteDepositDetails(
   ];
 }
 
-/// Header address text: `"Rowan (0x0cd7ad0 ... 0727181)"` when the address
-/// matches a saved contact, plain compact address otherwise.
-String _headerAddressText(
+/// Header address line: [template] around `"Rowan (0x0cd7ad0 ... 0727181)"`
+/// when the address matches a saved contact, the plain compact address
+/// otherwise.
+AddressLine _headerAddressLine(
+  String Function(String address) template,
   String address, {
   required SwapAsset? asset,
   required Iterable<AddressBookContact> contacts,
   String? contactId,
+  bool keepBefore = false,
 }) {
-  final label = addressBookContactForSwapAsset(
-    contacts: contacts,
-    asset: asset,
-    address: address,
-    contactId: contactId,
-  )?.label.trim();
-  final compact = compactSwapAddress(address);
-  if (label == null || label.isEmpty) return compact;
-  return contactAddressDisplayText(label: label, compactAddress: compact);
+  return AddressLine.inTemplate(
+    template,
+    address: truncatedAddress(address),
+    keepBefore: keepBefore,
+    label: addressBookContactForSwapAsset(
+      contacts: contacts,
+      asset: asset,
+      address: address,
+      contactId: contactId,
+    )?.label,
+  );
 }
 
 List<SwapStatusDetailRowData> _addressDetailRows({
@@ -1160,21 +1232,11 @@ List<SwapStatusDetailRowData> _addressDetailRows({
   final addressNetwork = addressBookLabel == null || asset == null
       ? null
       : AddressBookNetwork.tryFromChainTicker(asset.chainTicker);
-  // Matched rows share the address line with the network chip, so use a tighter
-  // compaction (keeps the 0x prefix and the last 5 chars, no spaced ellipsis).
-  final value = addressBookLabel == null
-      ? compactSwapAddress(address)
-      : compactSwapAddress(
-          address,
-          prefixLength: 7,
-          suffixLength: 5,
-          separator: '…',
-        );
   return [
     SwapStatusDetailRowData(
       label: label,
       kind: kind,
-      value: value,
+      value: truncatedAddress(address),
       copyable: true,
       copyText: address,
       addressBookLabel: addressBookLabel,
@@ -1418,8 +1480,7 @@ String? _swapActivityPayRateText(SwapIntent intent, SwapAsset? receiveAsset) {
   }
   final rate = receiveAmount / sellAmount;
   if (!rate.isFinite || rate <= 0) return null;
-  return '1 ZEC = ${swapPreciseAmountText(receiveAsset, rate)} ' // l10n-ignore: amount format
-      '${receiveAsset.symbol}';
+  return swapZecRateText(receiveAsset, rate);
 }
 
 String? _firstNonEmpty(Iterable<String?> values) {
@@ -1428,6 +1489,31 @@ String? _firstNonEmpty(Iterable<String?> values) {
     if (trimmed != null && trimmed.isNotEmpty) return trimmed;
   }
   return null;
+}
+
+String _activityAmountText(
+  String text, {
+  required bool privacyModeEnabled,
+  bool group = true,
+}) {
+  final visible = swapAmountTextForPrivacy(
+    text,
+    privacyModeEnabled: privacyModeEnabled,
+  );
+  return group ? groupSwapAmountText(visible) : visible;
+}
+
+final _slippageWithAmount = RegExp(r'^(.+) (\([^()]+%\))$');
+
+String _activitySlippageText(String text, {required bool privacyModeEnabled}) {
+  if (!privacyModeEnabled) return groupSwapAmountText(text);
+  final match = _slippageWithAmount.firstMatch(text);
+  if (match == null) return text;
+  final maskedAmount = swapAmountTextForPrivacy(
+    match[1]!,
+    privacyModeEnabled: true,
+  );
+  return '$maskedAmount ${match[2]}';
 }
 
 double? _numericAmount(String amountText) {

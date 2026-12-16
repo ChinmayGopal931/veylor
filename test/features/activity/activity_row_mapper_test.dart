@@ -28,6 +28,7 @@ void main() {
     int? giftCardBatchCount,
     bool giftCardClaimInFlight = false,
     bool privateQueriesEnabled = false,
+    bool privateCheckNoticeShown = false,
     String? giftCardDisplayPool,
     String? pendingLabel,
     bool showPendingEstimate = true,
@@ -43,6 +44,7 @@ void main() {
                 context: context,
                 transaction: transaction,
                 privateQueriesEnabled: privateQueriesEnabled,
+                privateCheckNoticeShown: privateCheckNoticeShown,
                 pendingEta: _etaFor(pendingLabel),
                 pendingFallbackLabel: _etaFor(pendingLabel) == null
                     ? pendingLabel
@@ -493,6 +495,83 @@ void main() {
     );
   });
 
+  for (final (kind, pool, title, direction) in [
+    (
+      'vault_deposit',
+      'ironwood',
+      'Deposited to vault',
+      'Shielded → Post-quantum',
+    ),
+    (
+      'vault_deposit',
+      'transparent',
+      'Deposited to vault',
+      'Transparent → Post-quantum',
+    ),
+    (
+      'vault_withdrawal',
+      'ironwood',
+      'Withdrawn from vault',
+      'Post-quantum → Shielded',
+    ),
+    (
+      'vault_withdrawal',
+      'transparent',
+      'Withdrawn from vault',
+      'Post-quantum → Transparent',
+    ),
+  ]) {
+    testWidgets('vault activity: $direction', (tester) async {
+      final deposit = kind == 'vault_deposit';
+      rust_sync.TransactionInfo transfer({
+        bool pending = false,
+        bool expired = false,
+      }) => _transaction(
+        txKind: kind,
+        activityPool: pool,
+        displayPool: deposit ? 'quantum_safe' : pool,
+        minedHeight: pending || expired ? BigInt.zero : null,
+        expiredUnmined: expired,
+        fee: BigInt.from(10000),
+        accountBalanceDelta: -10000,
+      );
+      final row = await mapRow(tester, transfer());
+      expect(row.title, title);
+      expect(row.subtitle, direction);
+      expect(row.labelMaxLines, 2);
+      expect(row.leadingIconName, AppIcons.postQuantum);
+      expect(row.amountText, '120 ZEC');
+      final pending = await mapRow(
+        tester,
+        transfer(pending: true),
+        pendingLabel: 'Checking',
+      );
+      expect(
+        pending.title,
+        deposit ? 'Depositing to vault...' : 'Withdrawing from vault...',
+      );
+      expect(pending.leadingIconName, AppIcons.loader);
+      expect(pending.subtitle, 'Checking');
+      final failed = await mapRow(tester, transfer(expired: true));
+      expect(failed.title, deposit ? 'Deposit failed' : 'Withdrawal failed');
+      expect(failed.statusText, 'Failed');
+      expect(failed.subtitle, direction);
+    });
+  }
+
+  testWidgets('a PQ payment stays a payment regardless of its pool', (
+    tester,
+  ) async {
+    for (final kind in ['sent', 'received']) {
+      final row = await mapRow(
+        tester,
+        _transaction(txKind: kind, displayPool: 'quantum_safe'),
+      );
+      expect(row.title, kind == 'sent' ? 'Sent' : 'Received');
+      expect(row.subtitle, 'Post-quantum');
+    }
+  });
+
   testWidgets('confirmed migration renders as an Ironwood activity row', (
     tester,
   ) async {
@@ -628,6 +707,84 @@ void main() {
       _transaction(txKind: 'sent', detailsComplete: false, provisional: true),
     );
     expect(publicIncomplete.amountSubtitle, isNull);
+  });
+
+  testWidgets('a row awaiting the private check says so', (tester) async {
+    final waiting = _transaction(
+      txKind: 'received',
+      provisional: true,
+      awaitsPrivateCheck: true,
+    );
+    final checking = await mapRow(tester, waiting, privateQueriesEnabled: true);
+    expect(checking.amountSubtitle, testL10n.activityRowCheckingPrivately);
+
+    // An expired entry is never mined into coverage.
+    final expired = await mapRow(
+      tester,
+      _transaction(
+        txKind: 'received',
+        provisional: true,
+        awaitsPrivateCheck: true,
+        expiredUnmined: true,
+      ),
+      privateQueriesEnabled: true,
+    );
+    expect(
+      expired.amountSubtitle,
+      isNot(testL10n.activityRowCheckingPrivately),
+    );
+
+    // A send the wallet just built waits on scanning, not the check, and the
+    // wallet does not report it as waiting on the check.
+    final justSent = await mapRow(
+      tester,
+      _transaction(txKind: 'sent', provisional: true, minedHeight: BigInt.zero),
+      privateQueriesEnabled: true,
+    );
+    expect(justSent.amountSubtitle, testL10n.activityReceiptDetailsIncomplete);
+  });
+
+  testWidgets('a list notice replaces the label on provisional rows only', (
+    tester,
+  ) async {
+    final waiting = await mapRow(
+      tester,
+      _transaction(
+        txKind: 'received',
+        provisional: true,
+        awaitsPrivateCheck: true,
+      ),
+      privateQueriesEnabled: true,
+      privateCheckNoticeShown: true,
+    );
+    expect(waiting.amountSubtitle, isNull);
+
+    // The list covers the summary; missing payment details stay with the
+    // receipt, which still says Incomplete.
+    final waitingWithoutMemo = await mapRow(
+      tester,
+      _transaction(
+        txKind: 'received',
+        provisional: true,
+        awaitsPrivateCheck: true,
+        detailsComplete: false,
+      ),
+      privateQueriesEnabled: true,
+      privateCheckNoticeShown: true,
+    );
+    expect(waitingWithoutMemo.amountSubtitle, isNull);
+
+    // An unknown role or pool is not the private check's to resolve.
+    final unknownPool = await mapRow(
+      tester,
+      _transaction(txKind: 'sent', displayPool: 'unknown'),
+      privateQueriesEnabled: true,
+      privateCheckNoticeShown: true,
+    );
+    expect(
+      unknownPool.amountSubtitle,
+      testL10n.activityReceiptDetailsIncomplete,
+    );
   });
 
   testWidgets('a recovered exact send keeps the public activity summary', (
@@ -838,6 +995,7 @@ rust_sync.TransactionInfo _transaction({
   String displayPool = 'shielded',
   bool detailsComplete = true,
   bool provisional = false,
+  bool awaitsPrivateCheck = false,
   String? activityPool,
   BigInt? fee,
   bool amountIncludesFee = false,
@@ -854,6 +1012,7 @@ rust_sync.TransactionInfo _transaction({
         : rust_sync.TransactionFeeState.known,
     detailsComplete: detailsComplete,
     provisional: provisional,
+    awaitsPrivateCheck: awaitsPrivateCheck,
     amountIncludesFee: amountIncludesFee,
     blockTime: BigInt.from(1750000000),
     isTransparent: displayPool == 'transparent',

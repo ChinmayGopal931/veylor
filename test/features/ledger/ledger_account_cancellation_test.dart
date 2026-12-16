@@ -101,6 +101,7 @@ class _Api extends RustLibApi {
   late Completer<void> started;
   @override
   Future<LedgerUfvkApduPlan> crateApiLedgerLedgerBuildUfvkApduPlan({
+    required String network,
     required int accountIndex,
   }) {
     started.complete();
@@ -116,7 +117,7 @@ class _Ready implements LedgerAppReadinessDevice {
   Future<LedgerDeviceAppSnapshot> queryZcashApp() async =>
       const LedgerDeviceAppSnapshot(
         status: LedgerDeviceAppStatus.open,
-        version: '3.9.4',
+        version: '3.12.0',
       );
   @override
   Future<LedgerDeviceAppSnapshot> requestOpenZcashApp() =>

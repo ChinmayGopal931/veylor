@@ -140,6 +140,7 @@ fn gift_card_claims_at_two_confirmations_and_discards_the_card_ovk() {
         recipient.address.clone(),
         GIFT_ZATOSHI,
         None,
+        None,
     )
     .expect("propose ordinary control send");
     let control_result = execute(
@@ -271,6 +272,7 @@ fn fund_card(funder: &Wallet, funder_mnemonic: &str, card: &Wallet, flow: &str) 
         card.address.clone(),
         GIFT_ZATOSHI + CLAIM_FEE_RESERVE_ZATOSHI,
         None,
+        None,
     )
     .expect("propose card funding");
     let result = execute(funder, funder_mnemonic, proposal.proposal_id, flow);
@@ -305,13 +307,17 @@ fn claimable(card: &Wallet, recipient: &Wallet) -> u64 {
 }
 
 fn ordinary_claimable(card: &Wallet, recipient: &Wallet) -> u64 {
-    zero_when_insufficient(sync_api::estimate_send_max(
-        card.db.clone(),
-        NETWORK.into(),
-        card.account.clone(),
-        recipient.address.clone(),
-        None,
-    ))
+    zero_when_insufficient(
+        sync_api::estimate_send_max(
+            card.db.clone(),
+            NETWORK.into(),
+            card.account.clone(),
+            recipient.address.clone(),
+            None,
+            None,
+        )
+        .map_err(|error| error.message),
+    )
 }
 
 fn zero_when_insufficient(result: Result<sync_api::SendMaxEstimateResult, String>) -> u64 {

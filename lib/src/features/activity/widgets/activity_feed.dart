@@ -13,6 +13,8 @@ import '../../../core/widgets/app_button.dart';
 import '../../../core/widgets/neon_glass_panel.dart';
 import '../../../core/widgets/receipt_loading_skeleton.dart';
 import 'activity_skeleton_row.dart';
+import '../transaction_completeness.dart';
+import 'private_check_notice.dart';
 import '../models/activity_row_data.dart';
 import '../activity_scroll_anchor.dart';
 import '../../../core/widgets/neon_page_title.dart';
@@ -72,6 +74,21 @@ const _activityRowHorizontalPadding = kAppFormFactor == AppFormFactor.mobile
 
 /// Main row height. Mobile gives the circle room to breathe; desktop keeps 44px.
 const _activityRowHeight = kAppFormFactor == AppFormFactor.mobile ? 56.0 : 44.0;
+
+/// About how tall [notice] stands with its spacing; the scroll anchor only
+/// needs the change. It takes two lines on mobile; on desktop checking and a
+/// stop the user clears take one, a stop Vizor retries two. A stop the user
+/// clears adds its button.
+double _privateCheckNoticeHeight(PrivateCheckNoticeState? notice) {
+  if (notice == null) return 0;
+  const mobile = kAppFormFactor == AppFormFactor.mobile;
+  final stop = notice.stop;
+  final needsSettings = stop != null && transparentStopNeedsSettings(stop);
+  final lines = mobile || (stop != null && !needsSettings) ? 2 : 1;
+  return lines * (mobile ? 24.0 : 20.0) +
+      (mobile ? AppSpacing.md : AppSpacing.sm) +
+      (needsSettings ? PrivateCheckNotice.settingsHeight : 0);
+}
 
 /// Mobile lists months and rows straight on the page, as Home's recent
 /// activity does; desktop keeps each month on a card.
@@ -180,6 +197,7 @@ class ActivityFeedSliver extends StatelessWidget {
     this.rowKeyPrefix,
     this.cardWidth = 396,
     this.showHeader = true,
+    this.privateCheckNotice,
     super.key,
   });
 
@@ -195,6 +213,10 @@ class ActivityFeedSliver extends StatelessWidget {
   final double? cardWidth;
   final bool showHeader;
 
+  /// The [PrivateCheckNotice] above the rows, or null for none; see
+  /// `privateCheckNotice`.
+  final PrivateCheckNoticeState? privateCheckNotice;
+
   @override
   Widget build(BuildContext context) {
     final items = _activityFeedSliverItems(
@@ -205,6 +227,13 @@ class ActivityFeedSliver extends StatelessWidget {
       rowKeyPrefix: rowKeyPrefix,
     );
     if (!showHeader) items.removeRange(0, 2);
+    if (sections.isNotEmpty) {
+      // Kept in place so the notice eases in and out.
+      items.insert(
+        showHeader ? 1 : 0,
+        _ActivityFeedSliverItem.privateCheckNotice(privateCheckNotice),
+      );
+    }
     if (isLoadingMore && sections.isNotEmpty) {
       items.addAll(_skeletonItems(3, header: false));
     }
@@ -223,6 +252,8 @@ class ActivityFeedSliver extends StatelessWidget {
       }
       offset += switch (item.type) {
         _ActivityFeedSliverItemType.title => 33,
+        _ActivityFeedSliverItemType.privateCheckNotice =>
+          _privateCheckNoticeHeight(item.notice),
         _ActivityFeedSliverItemType.gap => item.height!,
         _ActivityFeedSliverItemType.message => 160,
         _ActivityFeedSliverItemType.sectionHeader ||
@@ -374,6 +405,7 @@ ValueKey<String>? _fallbackRowKey(String? rowKeyPrefix, int rowIndex) {
 
 enum _ActivityFeedSliverItemType {
   title,
+  privateCheckNotice,
   gap,
   message,
   sectionHeader,
@@ -391,6 +423,7 @@ class _ActivityFeedSliverItem {
     this.height,
     this.text,
     this.isError = false,
+    this.notice,
     this.row,
     this.rowKey,
     this.segmentPosition,
@@ -408,6 +441,15 @@ class _ActivityFeedSliverItem {
     return _ActivityFeedSliverItem._(
       type: _ActivityFeedSliverItemType.gap,
       height: height,
+    );
+  }
+
+  factory _ActivityFeedSliverItem.privateCheckNotice(
+    PrivateCheckNoticeState? notice,
+  ) {
+    return _ActivityFeedSliverItem._(
+      type: _ActivityFeedSliverItemType.privateCheckNotice,
+      notice: notice,
     );
   }
 
@@ -451,6 +493,7 @@ class _ActivityFeedSliverItem {
   final double? height;
   final String? text;
   final bool isError;
+  final PrivateCheckNoticeState? notice;
   final ActivityRowData? row;
   final ValueKey<String>? rowKey;
   final _ActivityFeedCardSegmentPosition? segmentPosition;
@@ -478,6 +521,19 @@ class _ActivityFeedSliverItemView extends StatelessWidget {
         child: Padding(
           padding: EdgeInsets.symmetric(horizontal: AppSpacing.s),
           child: _ActivityFeedTitleRow(),
+        ),
+      ),
+      // Above the first month, from the cards' leading edge on desktop.
+      _ActivityFeedSliverItemType.privateCheckNotice => _ActivityFeedCentered(
+        width: cardWidth,
+        child: PrivateCheckNoticeSlot(
+          notice: item.notice,
+          snapWhenScrolled: true,
+          padding: cardWidth == null
+              // A section apart from the first month.
+              ? const EdgeInsets.only(bottom: AppSpacing.md)
+              // Clear of the page title.
+              : const EdgeInsets.only(top: AppSpacing.sm),
         ),
       ),
       _ActivityFeedSliverItemType.gap => SizedBox(height: item.height),
@@ -977,9 +1033,16 @@ class _ActivityFeedCardShell extends StatelessWidget {
 }
 
 class ActivityFeedRowGroup extends StatelessWidget {
-  const ActivityFeedRowGroup({required this.row, super.key});
+  const ActivityFeedRowGroup({
+    required this.row,
+    this.homeStyle = false,
+    super.key,
+  });
 
   final ActivityRowData row;
+
+  /// Home has a separate visual spec; Activity screens retain the default.
+  final bool homeStyle;
 
   @override
   Widget build(BuildContext context) {
@@ -987,7 +1050,7 @@ class ActivityFeedRowGroup extends StatelessWidget {
     // absorbed swap payout) eases in instead of popping.
     return Column(
       children: [
-        ActivityFeedRow(row: row),
+        ActivityFeedRow(row: row, homeStyle: homeStyle),
         AnimatedSize(
           duration: const Duration(milliseconds: 240),
           curve: Curves.easeOutCubic,
@@ -1013,6 +1076,7 @@ class ActivityFeedRowGroup extends StatelessWidget {
                     row: childRow,
                     compact: true,
                     childRow: true,
+                    homeStyle: homeStyle,
                   ),
                 ),
             ],
@@ -1029,12 +1093,14 @@ class ActivityFeedRow extends StatefulWidget {
     required this.row,
     this.compact = false,
     this.childRow = false,
+    this.homeStyle = false,
     super.key,
   });
 
   final ActivityRowData row;
   final bool compact;
   final bool childRow;
+  final bool homeStyle;
 
   @override
   State<ActivityFeedRow> createState() => _ActivityFeedRowState();
@@ -1080,7 +1146,11 @@ class _ActivityFeedRowState extends State<ActivityFeedRow> {
     final colors = context.colors;
     final row = widget.row;
     final isInteractive = row.onTap != null;
-    final rowHeight = widget.compact ? 40.0 : _activityRowHeight;
+    final rowHeight = widget.compact
+        ? 40.0
+        : widget.homeStyle
+        ? 44.0
+        : _activityRowHeight;
     final showSelectedBorder = row.selected && !widget.childRow;
     final content = Stack(
       clipBehavior: Clip.none,
@@ -1104,12 +1174,16 @@ class _ActivityFeedRowState extends State<ActivityFeedRow> {
                   children: [
                     widget.childRow
                         ? const _ActivityChildConnector()
-                        : _ActivityRowIcon(row: row),
+                        : _ActivityRowIcon(
+                            row: row,
+                            homeStyle: widget.homeStyle,
+                          ),
                     const SizedBox(width: AppSpacing.xs),
                     Flexible(
                       child: _ActivityRowTitle(
                         row: row,
                         compact: widget.compact,
+                        homeStyle: widget.homeStyle,
                       ),
                     ),
                   ],
@@ -1117,7 +1191,11 @@ class _ActivityFeedRowState extends State<ActivityFeedRow> {
               ),
               // Content Line separates its left and right blocks by 10px.
               const SizedBox(width: 10),
-              _ActivityRowAmount(row: row, childRow: widget.childRow),
+              _ActivityRowAmount(
+                row: row,
+                childRow: widget.childRow,
+                homeStyle: widget.homeStyle,
+              ),
             ],
           ),
         ),
@@ -1170,10 +1248,15 @@ class _ActivityFeedRowState extends State<ActivityFeedRow> {
 }
 
 class _ActivityRowTitle extends StatelessWidget {
-  const _ActivityRowTitle({required this.row, this.compact = false});
+  const _ActivityRowTitle({
+    required this.row,
+    this.compact = false,
+    this.homeStyle = false,
+  });
 
   final ActivityRowData row;
   final bool compact;
+  final bool homeStyle;
 
   @override
   Widget build(BuildContext context) {
@@ -1184,7 +1267,7 @@ class _ActivityRowTitle extends StatelessWidget {
       children: [
         Text(
           row.title,
-          maxLines: 1,
+          maxLines: row.labelMaxLines,
           overflow: TextOverflow.ellipsis,
           style: _activityRowLabelStyle.copyWith(color: colors.text.accent),
         ),
@@ -1194,8 +1277,10 @@ class _ActivityRowTitle extends StatelessWidget {
             const SizedBox(height: _activityRowInnerLineGap),
           _ActivityRowSubtitle(
             text: row.subtitle!,
+            maxLines: row.labelMaxLines,
             iconName: row.subtitleIconName,
             iconSemanticLabel: row.subtitleIconSemanticLabel,
+            homeStyle: homeStyle,
           ),
         ],
       ],
@@ -1206,13 +1291,17 @@ class _ActivityRowTitle extends StatelessWidget {
 class _ActivityRowSubtitle extends StatelessWidget {
   const _ActivityRowSubtitle({
     required this.text,
+    required this.maxLines,
     this.iconName,
     this.iconSemanticLabel,
+    this.homeStyle = false,
   });
 
   final String text;
+  final int maxLines;
   final String? iconName;
   final String? iconSemanticLabel;
+  final bool homeStyle;
 
   @override
   Widget build(BuildContext context) {
@@ -1225,8 +1314,11 @@ class _ActivityRowSubtitle extends StatelessWidget {
           AppIcon(
             iconName!,
             semanticLabel: iconSemanticLabel,
-            size: _activityRowSubtitleIconSize,
-            color: (shielded || iconName == AppIcons.incognito)
+            size: homeStyle ? 16 : _activityRowSubtitleIconSize,
+            color:
+                (shielded ||
+                    iconName == AppIcons.incognito ||
+                    (homeStyle && iconName == AppIcons.postQuantum))
                 ? colors.icon.brandCrimson
                 : colors.icon.muted,
           ),
@@ -1235,7 +1327,7 @@ class _ActivityRowSubtitle extends StatelessWidget {
         Flexible(
           child: Text(
             text,
-            maxLines: 1,
+            maxLines: maxLines,
             overflow: TextOverflow.ellipsis,
             style: _activityRowSubtitleStyle.copyWith(
               color: colors.text.secondary,
@@ -1249,10 +1341,15 @@ class _ActivityRowSubtitle extends StatelessWidget {
 }
 
 class _ActivityRowAmount extends StatelessWidget {
-  const _ActivityRowAmount({required this.row, required this.childRow});
+  const _ActivityRowAmount({
+    required this.row,
+    required this.childRow,
+    this.homeStyle = false,
+  });
 
   final ActivityRowData row;
   final bool childRow;
+  final bool homeStyle;
 
   @override
   Widget build(BuildContext context) {
@@ -1270,6 +1367,7 @@ class _ActivityRowAmount extends StatelessWidget {
             row: row,
             color: amountColor,
             primary: !childRow,
+            homeStyle: homeStyle,
           ),
           if (supporting != null) ...[
             const SizedBox(height: _activityRowInnerLineGap),
@@ -1277,6 +1375,7 @@ class _ActivityRowAmount extends StatelessWidget {
               row: row,
               text: supporting,
               color: supportingColor,
+              homeStyle: homeStyle,
             ),
           ],
         ],
@@ -1309,6 +1408,7 @@ class _ActivityAmountValue extends StatelessWidget {
     required this.row,
     required this.color,
     this.primary = true,
+    this.homeStyle = false,
   });
 
   final ActivityRowData row;
@@ -1317,6 +1417,7 @@ class _ActivityAmountValue extends StatelessWidget {
   /// Whether this is a top-level row's amount, set on the primary line style;
   /// a child row's amount stays on the label.
   final bool primary;
+  final bool homeStyle;
 
   @override
   Widget build(BuildContext context) {
@@ -1351,8 +1452,10 @@ class _ActivitySupportingAmountText extends StatelessWidget {
     required this.row,
     required this.text,
     required this.color,
+    this.homeStyle = false,
   });
 
+  final bool homeStyle;
   final ActivityRowData row;
   final String text;
   final Color color;
@@ -1375,7 +1478,14 @@ class _ActivitySupportingAmountText extends StatelessWidget {
       overflow: TextOverflow.ellipsis,
       textAlign: TextAlign.end,
       style: withTabularFigures(
-        kAppFormFactor == AppFormFactor.mobile
+        homeStyle
+            ? AppTypography.labelSmall.copyWith(
+                fontSize: 13,
+                height: 14 / 13,
+                color: color,
+                fontWeight: AppFontWeight.regular,
+              )
+            : kAppFormFactor == AppFormFactor.mobile
             // The subtitle's style beside it: the 16px label at regular
             // weight, so the row's second line reads as one.
             ? _activitySupportingStyle.copyWith(
@@ -1398,36 +1508,39 @@ class _ActivitySupportingAmountText extends StatelessWidget {
 }
 
 class _ActivityRowIcon extends StatelessWidget {
-  const _ActivityRowIcon({required this.row});
+  const _ActivityRowIcon({required this.row, this.homeStyle = false});
 
   static const _avatarSize = _activityRowAvatarSize;
-  static const _progressRingSize = _activityRowAvatarSize * (37.0 / 32.0);
 
   final ActivityRowData row;
+  final bool homeStyle;
 
   @override
   Widget build(BuildContext context) {
+    final avatarSize = homeStyle ? 40.0 : _avatarSize;
+    final iconSize = homeStyle ? 18.0 : _activityRowAvatarIconSize;
+    final progressRingSize = avatarSize * (37.0 / 32.0);
     if (row.leading case final leading?) {
       return SizedBox.square(
-        dimension: _avatarSize,
+        dimension: avatarSize,
         child: Center(child: leading),
       );
     }
     final progress = row.leadingProgressValue;
     if (progress != null) {
       return SizedBox.square(
-        dimension: _avatarSize,
+        dimension: avatarSize,
         child: OverflowBox(
-          maxWidth: _progressRingSize,
-          maxHeight: _progressRingSize,
+          maxWidth: progressRingSize,
+          maxHeight: progressRingSize,
           child: SizedBox.square(
-            dimension: _progressRingSize,
+            dimension: progressRingSize,
             child: CustomPaint(
               painter: _ActivityProgressRingPainter(progress: progress),
               child: Center(
                 child: AppIcon(
                   row.leadingIconName,
-                  size: _activityRowAvatarIconSize,
+                  size: iconSize,
                   color: row.leadingIconColor,
                   animated: row.leadingIconName == AppIcons.loader,
                 ),
@@ -1439,16 +1552,20 @@ class _ActivityRowIcon extends StatelessWidget {
     }
 
     return SizedBox.square(
-      dimension: _avatarSize,
-      child: _ActivityIconFallback(row: row),
+      dimension: avatarSize,
+      child: _ActivityIconFallback(row: row, iconSize: iconSize),
     );
   }
 }
 
 class _ActivityIconFallback extends StatelessWidget {
-  const _ActivityIconFallback({required this.row});
+  const _ActivityIconFallback({
+    required this.row,
+    this.iconSize = _activityRowAvatarIconSize,
+  });
 
   final ActivityRowData row;
+  final double iconSize;
 
   @override
   Widget build(BuildContext context) {
@@ -1466,7 +1583,7 @@ class _ActivityIconFallback extends StatelessWidget {
       child: Center(
         child: AppIcon(
           row.leadingIconName,
-          size: _activityRowAvatarIconSize,
+          size: iconSize,
           color: row.leadingIconColor,
           animated: row.leadingIconName == AppIcons.loader,
         ),

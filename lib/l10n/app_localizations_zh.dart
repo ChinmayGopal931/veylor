@@ -235,7 +235,13 @@ class AppLocalizationsZh extends AppLocalizations {
   String get activityBalanceFromOrchard => '来自 Orchard 余额';
 
   @override
+  String get activityBalanceFromShielded => '来自隐私余额';
+
+  @override
   String get activityBalanceFromTransparent => '来自公开余额';
+
+  @override
+  String get activityBalanceFromVault => '来自后量子金库';
 
   @override
   String get activityBalanceIronwood => 'Ironwood 余额';
@@ -245,6 +251,9 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get activityBalanceTransparent => '公开余额';
+
+  @override
+  String get activityDetailsGaveUp => '隐私查询未能查到';
 
   @override
   String get activityDetailsLoadFailed => '失败，请重试';
@@ -373,19 +382,7 @@ class AppLocalizationsZh extends AppLocalizations {
   }
 
   @override
-  String get activityOmissionOtherSenders => '其他发送地址';
-
-  @override
   String get activityOmissionOutputAddress => '输出地址';
-
-  @override
-  String get activityOmissionSender => '发送地址';
-
-  @override
-  String get activityOmissionSharedFunding => '来自其他钱包的输入';
-
-  @override
-  String get activityOmissionShieldedFunding => '资金中的隐私部分';
 
   @override
   String get activityPayFromShielded => '来自隐私 ZEC';
@@ -408,6 +405,18 @@ class AppLocalizationsZh extends AppLocalizations {
   String get activityPoolMixed => '混合';
 
   @override
+  String get activityPrivateCheckNotice => '正在以隐私方式核对详情，金额可能仍会变化。';
+
+  @override
+  String get activityPrivateCheckStopLegacyDiscrepancy => '之前的公开记录与私密恢复结果不一致。';
+
+  @override
+  String get activityPrivateCheckStopOptOutUnfinished => '关闭隐私查询未完成。';
+
+  @override
+  String get activityPrivateCheckStopQuarantined => '私密恢复发现此账户的记录相互冲突。';
+
+  @override
   String get activityPublicLookupBody => 'Veylor 会向服务器请求这一笔交易，以显示隐私查询未包含的信息。';
 
   @override
@@ -422,6 +431,17 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get activityReceiptCardFee => '卡片手续费';
+
+  @override
+  String get activityReceiptCheckStoppedHelp =>
+      'Veylor 以隐私方式核对此交易时中途停止。显示的金额可能会变化。';
+
+  @override
+  String get activityReceiptCheckingPrivately => '正在以隐私方式核对';
+
+  @override
+  String get activityReceiptCheckingPrivatelyHelp =>
+      '一笔交易也可能涉及你的公开资金。Veylor 正在以隐私方式核对这笔交易，核对会自动完成。显示的金额可能会变化。';
 
   @override
   String get activityReceiptConfirmations => '确认数';
@@ -440,6 +460,10 @@ class AppLocalizationsZh extends AppLocalizations {
   @override
   String get activityReceiptDetailsIncompleteHelp =>
       '此交易的部分详情（如收款方、备注或手续费）尚不明确，显示的金额可能会变化。';
+
+  @override
+  String get activityReceiptDetailsSettledHelp =>
+      '隐私查询无法得知此交易的全部详情，部分信息将保持未知。显示的金额是此账户余额的变化。';
 
   @override
   String get activityReceiptEstimatedNetworkFee => '预估网络手续费';
@@ -473,6 +497,9 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get activityReceiptUnattributedFeeHelp => '此交易的总手续费。你的账户承担的部分未知。';
+
+  @override
+  String get activityRowCheckingPrivately => '正在以隐私方式核对';
 
   @override
   String activityRowToday(String time) {
@@ -511,8 +538,8 @@ class AppLocalizationsZh extends AppLocalizations {
   }
 
   @override
-  String activitySwapDepositedAsset(String symbol) {
-    return '已存入 $symbol';
+  String activitySwapDeliveredAsset(String symbol) {
+    return '已到账 $symbol';
   }
 
   @override
@@ -610,6 +637,30 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get activityToastHashCopiedMobile => '交易哈希已复制';
+
+  @override
+  String get activityVaultDepositFailed => '存入失败';
+
+  @override
+  String get activityVaultDepositReceipt => '已存入后量子金库';
+
+  @override
+  String get activityVaultDeposited => '已存入金库';
+
+  @override
+  String get activityVaultDepositing => '正在存入金库...';
+
+  @override
+  String get activityVaultWithdrawalFailed => '提取失败';
+
+  @override
+  String get activityVaultWithdrawalReceipt => '已从后量子金库提取';
+
+  @override
+  String get activityVaultWithdrawing => '正在从金库提取...';
+
+  @override
+  String get activityVaultWithdrawn => '已从金库提取';
 
   @override
   String get addressBookAddContact => '添加联系人';
@@ -1531,7 +1582,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get commonPausedForNetworkUpgrade => '因网络升级已暂停';
 
   @override
-  String get commonPayInsufficientZec => '你的 ZEC 不足以完成此支付。请尝试较小的金额。';
+  String get commonPayInsufficientZec => 'ZEC 不足以完成此支付。请尝试较小的金额。';
 
   @override
   String get commonPayingButton => '支付中';
@@ -2131,28 +2182,15 @@ class AppLocalizationsZh extends AppLocalizations {
   }
 
   @override
-  String get homeNu7FasterBody => '首次确认的平均等待时间从约 75 秒缩短到约 25 秒。';
-
-  @override
-  String get homeNu7FasterTitle => '出块速度提升至约 3 倍';
-
-  @override
-  String get homeNu7GotIt => '知道了';
-
-  @override
-  String get homeNu7ThroughputBody => '网络每个区块可处理的隐私交易数量提升至 2.3 倍。';
-
-  @override
-  String get homeNu7ThroughputTitle => '隐私交易吞吐量提高';
-
-  @override
-  String get homeNu7Title => 'NU7 升级已上线。\n这意味着什么？';
-
-  @override
   String get homePasswordChangeUnverified => '无法确认之前的密码更改。请重试或重新启动 Veylor。';
 
   @override
   String get homePayInUsdc => '使用 USDC 支付';
+
+  @override
+  String homeQuantumSafeAvailable(String amount) {
+    return '可用：$amount';
+  }
 
   @override
   String get homeReceive => '接收';
@@ -2179,7 +2217,13 @@ class AppLocalizationsZh extends AppLocalizations {
   String get homeSend => '发送';
 
   @override
+  String get homeSetupBackupCaption => '恢复此钱包时需要它';
+
+  @override
   String get homeSetupBackupMessage => '请备份你的钱包，并妥善保管助记词。';
+
+  @override
+  String get homeSetupBackupTitle => '备份你的助记词';
 
   @override
   String get homeSetupCarouselLabel => '钱包初始设置';
@@ -2188,7 +2232,13 @@ class AppLocalizationsZh extends AppLocalizations {
   String get homeSetupCarouselName => '钱包初始设置横幅';
 
   @override
+  String get homeSetupEducationCaption => '它如何让你的付款保持私密';
+
+  @override
   String get homeSetupEducationMessage => '了解 Zcash 如何保护你的隐私，以及该使用哪种地址。';
+
+  @override
+  String get homeSetupEducationTitle => '了解 Zcash';
 
   @override
   String get homeShield => '转为隐私余额';
@@ -2442,6 +2492,42 @@ class AppLocalizationsZh extends AppLocalizations {
   String get keystoneBirthdaySubtitle => '这有助于我们更快地导入你的钱包。';
 
   @override
+  String get keystoneBonsaiAddressBody => 'Veylor 需要 Keystone 的公钥才能显示你的金库地址。';
+
+  @override
+  String get keystoneBonsaiAddressTitle => '设置地址';
+
+  @override
+  String get keystoneBonsaiKeysBody => '使用你的 Keystone 扫描此二维码，然后扫描它显示的密钥。';
+
+  @override
+  String get keystoneBonsaiKeysFailed => '无法保存 Keystone 的密钥。请重新扫描二维码。';
+
+  @override
+  String get keystoneBonsaiKeysScan => '扫描密钥';
+
+  @override
+  String get keystoneBonsaiKeysTitle => '共享 Post-quantum 密钥';
+
+  @override
+  String get keystoneBonsaiOpenCamera => '打开相机';
+
+  @override
+  String get keystoneBonsaiRequestTitle => '共享公钥';
+
+  @override
+  String get keystoneBonsaiScanRequest => '用 Keystone 的摄像头扫描此二维码。';
+
+  @override
+  String get keystoneBonsaiScanResponse => '打开电脑摄像头，扫描 Keystone 上显示的二维码。';
+
+  @override
+  String get keystoneBonsaiScanWithVizor => '使用 Veylor 扫描';
+
+  @override
+  String get keystoneBonsaiShare => '共享公钥';
+
+  @override
   String get keystoneCameraDeniedTitle => '请允许使用摄像头';
 
   @override
@@ -2482,6 +2568,9 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get keystoneConfirmSelection => '确认选择';
+
+  @override
+  String get keystoneEnlargeQr => '放大二维码';
 
   @override
   String get keystoneFirmwareBody => '请确认你的 Keystone 已升级到最新的 Cypherpunk 固件。 ';
@@ -2621,6 +2710,14 @@ class AppLocalizationsZh extends AppLocalizations {
   String get ledgerAppUpdateRequiredTitle => '需要更新 Ledger 应用';
 
   @override
+  String get ledgerApproveShareAccountKeys => '请批准与 Veylor 共享查看密钥和 Bonsai 公钥。';
+
+  @override
+  String ledgerApproveShareAccountKeysForAccount(String number) {
+    return '请批准共享账户 #$number 的查看密钥和 Bonsai 公钥。';
+  }
+
+  @override
   String get ledgerApproveShareViewingKey => '请批准与 Veylor 共享你的查看密钥。';
 
   @override
@@ -2654,6 +2751,10 @@ class AppLocalizationsZh extends AppLocalizations {
   @override
   String get ledgerBluetoothPermissionRequired =>
       '查找 Ledger 需要蓝牙权限。请在设置中允许，然后重试。';
+
+  @override
+  String get ledgerBonsaiUpdateRequired =>
+      '请更新 Ledger 上的 Zcash 应用以使用 Post-quantum 地址，然后重新连接并重试。';
 
   @override
   String get ledgerBtAccessAllowed => '权限已允许。准备好后请重试。';
@@ -2989,6 +3090,10 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get ledgerFailureMsgReopenZcash => '请关闭并重新打开 Zcash 应用。';
+
+  @override
+  String get ledgerFailureMsgReviewRefused =>
+      '交易被拒绝，或 Ledger 无法验证该交易。重试前请查看 Ledger 上显示的消息。';
 
   @override
   String get ledgerFailureMsgSaplingRecipient =>
@@ -3552,6 +3657,9 @@ class AppLocalizationsZh extends AppLocalizations {
   String get ledgerStatusStillSearching => '仍在搜索附近的设备…';
 
   @override
+  String get ledgerStepApproveAccountKeys => '批准共享密钥';
+
+  @override
   String get ledgerStepApproveViewingKey => '批准共享查看密钥';
 
   @override
@@ -3733,16 +3841,6 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get migrationAnalyzingSemanticsLabel => '正在准备私密迁移计划';
-
-  @override
-  String get migrationAnnouncementBody =>
-      'Ironwood 是 Zcash 最新的隐私资金池。\n它是首个经过形式化验证的资金池，\n采用前沿密码学技术。';
-
-  @override
-  String get migrationAnnouncementReleaseNote => '官方发布说明';
-
-  @override
-  String get migrationAnnouncementStart => '开始迁移';
 
   @override
   String get migrationBackAbout => '关于迁移';
@@ -4408,16 +4506,6 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get migrationMobileActionSubmittingScheduled => '正在提交已安排的交易...';
-
-  @override
-  String get migrationMobileAnnouncementBody =>
-      'Zcash 最新的隐私资金池，采用前沿密码学和形式化验证。\n\n你的隐私余额需要迁移到 Ironwood（只需迁移一次）。';
-
-  @override
-  String get migrationMobileAnnouncementOfficial => '官方公告';
-
-  @override
-  String get migrationMobileAnnouncementUpgrade => '升级到 Ironwood';
 
   @override
   String get migrationMobileAttentionContinueTitle => '继续你的迁移';
@@ -6602,7 +6690,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get payNewAddressDetected => '检测到新地址。';
 
   @override
-  String get payNewAddressWarning => '你之前未向此地址转账。';
+  String get payNewAddressWarning => '之前未向此地址转账。';
 
   @override
   String payRecentDaysAgo(int days) {
@@ -6695,7 +6783,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get paySubmittedStatusUncertainNotice => '支付状态不确定。重试之前请先查看活动记录。';
 
   @override
-  String get paySubmittedSubmittingBody => '正在将你的支付提交到网络...';
+  String get paySubmittedSubmittingBody => '正在将支付提交到网络…';
 
   @override
   String get paySubmittedSubmittingTitle => '正在提交支付...';
@@ -6738,6 +6826,11 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get paymentLinkAlmostReadyReceivedHeading => '你的礼品卡\n即将准备好！';
+
+  @override
+  String paymentLinkAlreadyClaimedToAccount(String accountName) {
+    return '此礼品卡已领取到“$accountName”。';
+  }
 
   @override
   String paymentLinkAmountCurrencyDisabledSemantic(
@@ -7939,6 +8032,9 @@ class AppLocalizationsZh extends AppLocalizations {
   String get paymentUriUnsupported => '此收款链接使用了 Veylor 尚不支持的功能。';
 
   @override
+  String get poolQuantumSafe => 'Post-quantum';
+
+  @override
   String get poolShielded => '隐私';
 
   @override
@@ -8035,6 +8131,101 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get portfolioChartTotalShielded => '隐私余额合计';
+
+  @override
+  String get postQuantumAvailable => '可用';
+
+  @override
+  String get postQuantumCheckingFee => '正在检查手续费…';
+
+  @override
+  String get postQuantumConfirm => '确认';
+
+  @override
+  String get postQuantumDepositFailed => '存入失败';
+
+  @override
+  String get postQuantumDepositFrom => '存入来源';
+
+  @override
+  String get postQuantumDeposited => '已存入后量子金库';
+
+  @override
+  String get postQuantumEntireBalance => '全部余额';
+
+  @override
+  String get postQuantumFeeShortfall => 'ZEC 不足以支付该金额和手续费。';
+
+  @override
+  String get postQuantumFeeUnavailable => '无法估算手续费。请检查网络连接并重试。';
+
+  @override
+  String get postQuantumFinishingSync => '正在完成同步…';
+
+  @override
+  String postQuantumFromPool(String pool) {
+    return '来自$pool';
+  }
+
+  @override
+  String get postQuantumGetStarted => '开始使用';
+
+  @override
+  String get postQuantumLive => '后量子金库已上线';
+
+  @override
+  String get postQuantumLiveBody => '让 Zcash 抵御量子威胁';
+
+  @override
+  String get postQuantumNav => '后量子';
+
+  @override
+  String get postQuantumOpen => '打开金库';
+
+  @override
+  String get postQuantumOpenShort => '打开';
+
+  @override
+  String get postQuantumProtected => '由 Bonsai 密钥保护';
+
+  @override
+  String get postQuantumProtectedTitle => '抵御量子计算机';
+
+  @override
+  String postQuantumSignerLimit(String device, String amount) {
+    return '$device 无法一次签署全部金额。请先转移最多 $amount，然后另行转移剩余部分。';
+  }
+
+  @override
+  String postQuantumToPool(String pool) {
+    return '转至$pool';
+  }
+
+  @override
+  String get postQuantumTransactionTooLarge => '交易过大，请减小金额。';
+
+  @override
+  String get postQuantumUpgrade => 'Zcash Bonsai 更新';
+
+  @override
+  String postQuantumUseAmount(String amount) {
+    return '使用 $amount';
+  }
+
+  @override
+  String get postQuantumVisible => '后量子金库中的资产并非隐私资产，在链上公开可见';
+
+  @override
+  String get postQuantumWithdrawFailed => '提取失败';
+
+  @override
+  String get postQuantumWithdrawMobileTitle => '从后量子金库提取';
+
+  @override
+  String get postQuantumWithdrawTitle => '从后量子金库提取';
+
+  @override
+  String get postQuantumWithdrawn => '已从后量子金库提取';
 
   @override
   String get privacyBalanceHiddenSaveFailed => '余额已隐藏，但无法保存设置。';
@@ -9849,13 +10040,138 @@ class AppLocalizationsZh extends AppLocalizations {
   String get profilePictureUpdateFailed => '无法更改头像。';
 
   @override
+  String get quantumSafeBeforeFeeBody => '之后从后量子金库发送时，手续费更高，尤其是合并多笔存款发送时。';
+
+  @override
+  String get quantumSafeBeforeFeeTitle => '交易体积更大，手续费更高';
+
+  @override
+  String get quantumSafeBeforePublicBody => '后量子地址上的金额和付款对任何人永久可见。';
+
+  @override
+  String get quantumSafeBeforePublicTitle => '你的资金将公开';
+
+  @override
+  String get quantumSafeBeforeTitle => '存入前须知';
+
+  @override
+  String get quantumSafeBeforeUnderstand => '我了解我的资金将对所有人公开，且从后量子金库提取资产的费用更高。';
+
+  @override
+  String get quantumSafeMoveInFailed => '无法准备移动。请稍后再试。';
+
+  @override
+  String get quantumSafeMoveInSyncing => '正在完成同步… 完成后即可移动资金。';
+
+  @override
+  String get quantumSafeMoveInTitle => '存入后量子金库';
+
+  @override
+  String get quantumSafeStorageHowItWorks => '如何运作？';
+
+  @override
+  String get quantumSafeStorageMoveIn => '存入';
+
+  @override
+  String get quantumSafeStorageMoveOut => '提取';
+
+  @override
+  String get quantumSafeStorageTitle => '后量子金库';
+
+  @override
+  String get quantumSafeStorageUnavailable => '此账户无法使用后量子金库。';
+
+  @override
+  String get quantumVaultBeforeWalletsBody => '部分钱包和交易所可能不支持后量子地址。';
+
+  @override
+  String get quantumVaultBeforeWalletsTitle => '部分钱包可能暂不支持';
+
+  @override
+  String get quantumVaultCoins => '币数';
+
+  @override
+  String get quantumVaultConfirmMove => '确认并存入';
+
+  @override
+  String get quantumVaultConfirmMoveOut => '确认并提取';
+
+  @override
+  String get quantumVaultDoneNotice => '约 1 次确认后即可使用。';
+
+  @override
+  String get quantumVaultDoneTitle => '已移入你的后量子金库';
+
+  @override
+  String get quantumVaultEmptyBody => '使用基于哈希的密钥持有 ZEC，可抵御未来的量子攻击。';
+
+  @override
+  String get quantumVaultEmptyProtected =>
+      '作为安全的临时存储而设计，以便在完整的后量子资金池上线后将 ZEC 移入其中。';
+
+  @override
+  String get quantumVaultEmptyPublic => '这里的资金是公开的。';
+
+  @override
+  String get quantumVaultEmptyTitle => '什么是后量子金库？';
+
+  @override
+  String get quantumVaultFromShielded => '来自隐私余额';
+
+  @override
+  String get quantumVaultFromTransparent => '来自公开余额';
+
+  @override
+  String quantumVaultInThisAccount(String address) {
+    return '此账户 · $address';
+  }
+
+  @override
+  String get quantumVaultMoveFrom => '移出余额';
+
+  @override
+  String get quantumVaultMoveOutTitle => '检查提取';
+
+  @override
+  String get quantumVaultProgressTitle => '正在移动资金';
+
+  @override
+  String get quantumVaultReceiveNote => '发送到此地址的 ZEC 会进入你的后量子金库，而不是隐私余额。';
+
+  @override
+  String get quantumVaultReviewNote => '此操作无法撤销。之后移回隐私余额需要更高的手续费。';
+
+  @override
+  String get quantumVaultReviewTitle => '检查存入';
+
+  @override
+  String get quantumVaultTransactions => '交易数';
+
+  @override
+  String get quantumVaultYouReceive => '你将收到';
+
+  @override
   String get receiveAboutAddressType => '关于此地址类型';
+
+  @override
+  String receiveAboutPoolAddresses(String pool) {
+    return '关于$pool地址';
+  }
+
+  @override
+  String get receiveAboutPostQuantumVault => '关于后量子金库';
 
   @override
   String get receiveAddressCouldNotLoad => '无法加载地址。请重试。';
 
   @override
   String get receiveAddressLoadFailed => '无法加载你的地址。请稍后重试。';
+
+  @override
+  String get receiveBonsaiTransparent => 'Post-quantum';
+
+  @override
+  String get receiveCopyPostQuantumAddress => '复制后量子地址';
 
   @override
   String get receiveCopyTransparentAddress => '复制公开地址';
@@ -9909,6 +10225,16 @@ class AppLocalizationsZh extends AppLocalizations {
   String get receiveInfoTransparentSubtitle => '公开可见';
 
   @override
+  String get receiveLegacy => '传统';
+
+  @override
+  String get receivePrepareAddress => '准备地址';
+
+  @override
+  String get receivePrepareLedgerBody =>
+      '如有需要，请先更新 Zcash 应用，然后连接 Ledger 并批准共享公钥。';
+
+  @override
   String get receiveQrSaveFailed => '无法保存二维码图片。请尝试其他文件夹，或改为复制收款链接。';
 
   @override
@@ -9918,6 +10244,9 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get receiveQrUnavailable => '二维码不可用';
+
+  @override
+  String get receiveQuantumSafeLanding => '发送至此地址的 ZEC 将存入后量子金库。';
 
   @override
   String get receiveRenewAddressError => '无法刷新你的隐私地址。请重试，或继续使用当前地址。';
@@ -9961,6 +10290,11 @@ class AppLocalizationsZh extends AppLocalizations {
   String get receiveRequestMessageHint => '任何收到链接的人都能读取此内容';
 
   @override
+  String receiveRequestPoolZec(String pool, String ticker) {
+    return '请求$pool $ticker';
+  }
+
+  @override
   String get receiveRequestSaveQr => '保存二维码图片';
 
   @override
@@ -9979,6 +10313,9 @@ class AppLocalizationsZh extends AppLocalizations {
   String get receiveShareFailed => '无法分享此地址。请改为复制。';
 
   @override
+  String get receiveSharePostQuantumAddress => '分享后量子地址';
+
+  @override
   String get receiveShareShieldedAddress => '分享隐私地址';
 
   @override
@@ -9986,6 +10323,14 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get receiveShieldedAddressLoadFailed => '无法加载你的隐私地址。请稍后重试。';
+
+  @override
+  String receiveShowPoolAddress(String pool) {
+    return '显示$pool地址';
+  }
+
+  @override
+  String get receiveSyncingAddress => '正在同步地址…';
 
   @override
   String receiveTitle(String ticker) {
@@ -10079,6 +10424,9 @@ class AppLocalizationsZh extends AppLocalizations {
   String get sendCalculatingMax => '正在计算最大金额';
 
   @override
+  String get sendChangeRecipient => '更改收款方';
+
+  @override
   String get sendContactPickerEmpty => '没有 Zcash 联系人';
 
   @override
@@ -10115,10 +10463,24 @@ class AppLocalizationsZh extends AppLocalizations {
   String get sendErrorPartiallySent => '此交易的部分内容已发送。重试前，请在“活动记录”中查看已完成的部分。';
 
   @override
+  String sendErrorQuantumSafeSignerLimit(
+    String device,
+    String coins,
+    String needed,
+    String amount,
+  ) {
+    return '你的 $device 每笔付款最多可签署 $coins 个币，这笔付款需要 $needed 个。现在最多可以发送 $amount。';
+  }
+
+  @override
   String get sendErrorRejectedTryAgain => '网络拒绝了此交易。请重试。';
 
   @override
   String get sendErrorRejectedTryLater => '网络拒绝了此交易。请稍后重试。';
+
+  @override
+  String get sendErrorSaplingRecipientClosed =>
+      '网络升级后，Sapling 地址无法再接收新资金。请向收款方索取统一地址。';
 
   @override
   String get sendErrorSendFailed => '发送失败。请重试。';
@@ -10137,6 +10499,9 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get sendFinishingSync => '正在完成钱包同步。';
+
+  @override
+  String get sendFundingSource => '支出余额';
 
   @override
   String get sendInsufficientBalanceIncludingFeeShielded => '含手续费后隐私余额不足';
@@ -10196,6 +10561,11 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get sendKeystoneScanHoldSteady => '请将二维码稳定地对准摄像头';
+
+  @override
+  String sendKeystoneScanLongReply(int minutes, String coins) {
+    return '花费 $coins 个币的付款大约需要扫描 $minutes 分钟。请将 Keystone 稳定地对准摄像头。';
+  }
 
   @override
   String get sendKeystoneScanNow => '请立即扫描。证明准备好后即可导入签名。';
@@ -10465,7 +10835,27 @@ class AppLocalizationsZh extends AppLocalizations {
   String get sendPaymentRequestYourAccount => '你的账户';
 
   @override
+  String get sendPostQuantumUnavailable => '暂时无法进行后量子转账。';
+
+  @override
   String get sendQrScannerOpenFailed => '无法打开二维码扫描器，请重试。';
+
+  @override
+  String get sendQuantumSafeInsufficient => '后量子余额不足';
+
+  @override
+  String get sendQuantumSafeIronwoodRequired =>
+      '请使用包含 Ironwood 接收器的统一地址发送 Quantum-Safe 资金。';
+
+  @override
+  String get sendQuantumSafeLedgerInsufficient => '可用的 Quantum-Safe 余额不足。';
+
+  @override
+  String get sendQuantumSafeLedgerUpdate =>
+      '请将 Ledger 上的 Zcash Test 应用更新到支持 Ironwood 隐私转入的版本。';
+
+  @override
+  String get sendQuantumSafeMemoUnsupported => '此后量子转账不支持消息。';
 
   @override
   String get sendRecentsSection => '最近';
@@ -10548,6 +10938,19 @@ class AppLocalizationsZh extends AppLocalizations {
   String get sendReviewRequestedBy => '请求方';
 
   @override
+  String get sendReviewSigningTime => '签名时间';
+
+  @override
+  String sendReviewSigningTimeMinutes(int minutes) {
+    return '约 $minutes 分钟';
+  }
+
+  @override
+  String sendReviewSigningTimeSeconds(String seconds) {
+    return '约 $seconds 秒';
+  }
+
+  @override
   String get sendReviewTitle => '核对转账信息';
 
   @override
@@ -10563,21 +10966,16 @@ class AppLocalizationsZh extends AppLocalizations {
   String get sendScanDowngradePastedMalformedRequest => '仅粘贴了地址——无法读取此收款请求';
 
   @override
-  String get sendScanDowngradePastedMultipleRecipients =>
-      '仅粘贴了第一个收款方——此请求包含多个收款方';
-
-  @override
   String get sendScanDowngradePastedUnsupportedMemo => '仅粘贴了地址——无法读取此请求中的留言';
 
   @override
   String get sendScanDowngradeScannedMalformedRequest => '仅扫描了地址——无法读取此收款请求';
 
   @override
-  String get sendScanDowngradeScannedMultipleRecipients =>
-      '仅扫描了第一个收款方——此请求包含多个收款方';
+  String get sendScanDowngradeScannedUnsupportedMemo => '仅扫描了地址——无法读取此请求中的留言';
 
   @override
-  String get sendScanDowngradeScannedUnsupportedMemo => '仅扫描了地址——无法读取此请求中的留言';
+  String get sendScanMultipleRecipientsUnsupported => 'Veylor 不支持有多个收款方的付款请求。';
 
   @override
   String get sendScanNotZcashAddress => '此二维码不是 Zcash 地址。';
@@ -10610,6 +11008,9 @@ class AppLocalizationsZh extends AppLocalizations {
   String get sendSpendableTooltipTitle => '可用余额可能低于总余额。';
 
   @override
+  String get sendSpendableVaultTooltipBody => '后量子资金需要 6 次确认后才能使用，包括自己付款时的找零。';
+
+  @override
   String get sendStatusDonationFailed => '捐赠失败';
 
   @override
@@ -10619,6 +11020,29 @@ class AppLocalizationsZh extends AppLocalizations {
   String sendStatusFailureSummary(String amount, String recipient) {
     return '$amount 发送给 $recipient';
   }
+
+  @override
+  String get sendStatusLedgerAlmostDone => '即将完成';
+
+  @override
+  String get sendStatusLedgerKeepConnected => '请保持 Ledger 连接';
+
+  @override
+  String get sendStatusLedgerReviewAndHold => '请在 Ledger 上核对付款，然后长按签名';
+
+  @override
+  String get sendStatusLedgerSigning => '正在签名';
+
+  @override
+  String get sendStatusLedgerSigningDetail => '正在生成后量子签名';
+
+  @override
+  String sendStatusLedgerTimeLeft(String seconds) {
+    return '大约还剩 $seconds 秒';
+  }
+
+  @override
+  String get sendStatusLedgerTitle => '正在发送';
 
   @override
   String get sendStatusMobileConfirmSoon => '交易即将在链上确认。可在“活动记录”中追踪。';
@@ -10686,6 +11110,12 @@ class AppLocalizationsZh extends AppLocalizations {
   }
 
   @override
+  String get sendTransparentInputsHint => '向交易所转账？如果交易所的入金说明要求资金来自公开地址，请开启此选项。';
+
+  @override
+  String get sendTransparentInputsRequired => '转为公开余额并发送';
+
+  @override
   String get sendUseMax => '最大';
 
   @override
@@ -10695,6 +11125,12 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get sendUseMaxSemanticsShort => '使用最大可用余额';
+
+  @override
+  String get sendVaultTexUnsupported => '请先提取到隐私余额，再向 TEX 地址转账。';
+
+  @override
+  String get sendVaultUnsupported => '无法从金库向此地址转账。';
 
   @override
   String sendVerifyAddressPreviousTransactions(int count) {
@@ -11651,6 +12087,18 @@ class AppLocalizationsZh extends AppLocalizations {
   String get settingsWinUpdateUnavailableTitle => '无法进行软件更新';
 
   @override
+  String get sharedPaymentImageNoCode => '分享的图片不包含二维码。';
+
+  @override
+  String get sharedPaymentImageSeveralCodes => '分享的图片包含多个二维码。';
+
+  @override
+  String get sharedPaymentImageUnreadable => 'Veylor 无法读取分享的图片。';
+
+  @override
+  String get sharedPaymentNoPayment => '分享的内容不包含 Zcash 地址或支付链接。';
+
+  @override
   String get sidebarAccountNameFallback => '用户名';
 
   @override
@@ -11988,6 +12436,10 @@ class AppLocalizationsZh extends AppLocalizations {
   }
 
   @override
+  String get swapActivityStepSentAwaitingDetection =>
+      '正在等待 NEAR Intents 检测到这笔入金。';
+
+  @override
   String get swapActivityStepSourceDescription => '等待源链和服务商确认存入';
 
   @override
@@ -12028,12 +12480,12 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String swapActivityTooltipMinimumReceive(String symbol) {
-    return '滑点后你最少会收到的 $symbol 数量。可能更多，但不会更少。';
+    return '滑点后最少会收到的 $symbol 数量。可能更多，但不会更少。';
   }
 
   @override
   String get swapActivityTooltipMinimumReceiveGeneric =>
-      '滑点后你最少会收到的数量。可能更多，但不会更少。';
+      '滑点后最少会收到的数量。可能更多，但不会更少。';
 
   @override
   String get swapActivityTooltipPriceProtection =>
@@ -12043,6 +12495,11 @@ class AppLocalizationsZh extends AppLocalizations {
   String get swapActivityTooltipStatusDetail => '详情基于最新的兑换记录和服务商状态。';
 
   @override
+  String swapActivityUnusedAsset(String symbol) {
+    return '未用完的 $symbol';
+  }
+
+  @override
   String get swapActivityYouPaid => '已支付金额';
 
   @override
@@ -12050,7 +12507,7 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String swapAddressRecipientDescription(String symbol) {
-    return '你的 $symbol 将发送到此地址。';
+    return '$symbol 将发送到此地址。';
   }
 
   @override
@@ -12105,17 +12562,26 @@ class AppLocalizationsZh extends AppLocalizations {
   String get swapConfidentialLabel => '保密';
 
   @override
+  String get swapConfidentialNoExplorerPay =>
+      '保密支付会隐藏存入与收款之间的关联，因此不提供 NEAR Intents 区块浏览器链接。';
+
+  @override
+  String get swapConfidentialNoExplorerSwap =>
+      '保密兑换会隐藏存入与收款之间的关联，因此不提供 NEAR Intents 区块浏览器链接。';
+
+  @override
   String get swapConfidentialRouteTooltip =>
-      '在 NEAR Intents 上无法将你的存入与收款对应起来，也无法在其区块浏览器中查到。两笔交易仍会显示在各自的链上。';
+      '在 NEAR Intents 上无法将存入与收款对应起来，也无法在其区块浏览器中查到。两笔交易仍会显示在各自的链上。';
 
   @override
-  String get swapConfidentialSettingDescription => '无法将你的存入与收款相互关联追踪。';
+  String get swapConfidentialSettingDescription =>
+      '在 NEAR Intents 上隐藏存入与收款之间的关联。';
 
   @override
-  String get swapContactAlreadyInAddressBook => '已在你的地址簿中';
+  String get swapContactAlreadyInAddressBook => '已在地址簿中';
 
   @override
-  String get swapContactAlreadySaved => '已在你的联系人中';
+  String get swapContactAlreadySaved => '已在联系人中';
 
   @override
   String get swapDepositAmountCopiedDesktop => '已复制金额';
@@ -12173,6 +12639,10 @@ class AppLocalizationsZh extends AppLocalizations {
   String get swapDepositTimeoutBody => '此存入地址已失效。\n请重新发起一笔兑换。';
 
   @override
+  String get swapDepositTimeoutClaimedBody =>
+      '未及时检测到入金。\n如果入金延迟到账，NEAR 可能会尝试将资金退回退款地址。';
+
+  @override
   String get swapDepositTitle => '存入代币';
 
   @override
@@ -12197,7 +12667,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get swapFailureDepositNotIndexed => '暂未查询到这笔存入交易。\n请几分钟后再查看。';
 
   @override
-  String get swapFailureDepositRejected => '存入交易被拒绝。\n请检查地址、备注和交易哈希。';
+  String get swapFailureDepositRejected => '无法提交此交易哈希。\n请检查后重试。';
 
   @override
   String get swapFailureDepositSubmitFailed => '无法提交存入状态。\n请稍后重试。';
@@ -12313,7 +12783,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get swapLedgerBroadcastFailed => '无法广播 ZEC 存入。';
 
   @override
-  String get swapLedgerDeclined => 'ZEC 存入已在你的 Ledger 上被拒绝。';
+  String get swapLedgerDeclined => 'ZEC 存入已在 Ledger 上被拒绝。';
 
   @override
   String get swapLedgerMessageBackground => 'Veylor 正在后台完成此交易。';
@@ -12445,7 +12915,7 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get swapNoticeStartNotFinished =>
-      'Veylor 无法确认此兑换已开始。开始新的兑换前，请检查你是否已发送其存款。';
+      'Veylor 无法确认此兑换已开始。开始新的兑换前，请检查是否已完成存入。';
 
   @override
   String get swapNoticeStatusPage => 'NEAR Intents 状态页面';
@@ -12507,7 +12977,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get swapPayStatusSourceAmount => '原始金额';
 
   @override
-  String get swapPayoutUpdateRequired => '请更新 Veylor 以继续检查此兑换的收款。你的资金是安全的。';
+  String get swapPayoutUpdateRequired => '请更新 Veylor 以继续检查此兑换的收款。资金是安全的。';
 
   @override
   String get swapPoweredByLabel => '由以下提供支持';
@@ -12530,7 +13000,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get swapRecoveryUpdateRequired => '请更新 Veylor 以继续使用隐私兑换。';
 
   @override
-  String get swapRefundUpdateRequired => '请更新 Veylor 以继续检查此兑换的退款。你的资金是安全的。';
+  String get swapRefundUpdateRequired => '请更新 Veylor 以继续检查此兑换的退款。资金是安全的。';
 
   @override
   String get swapReviewBackPay => '支付';
@@ -12550,7 +13020,7 @@ class AppLocalizationsZh extends AppLocalizations {
   }
 
   @override
-  String get swapReviewInsufficientZecSwap => '你的 ZEC 不足以完成此次兑换。请尝试较小的金额。';
+  String get swapReviewInsufficientZecSwap => 'ZEC 不足以完成此次兑换。请尝试较小的金额。';
 
   @override
   String swapReviewPayAmount(String amount) {
@@ -12609,7 +13079,7 @@ class AppLocalizationsZh extends AppLocalizations {
       '报价波动时最多可多付的 ZEC 数量，超出则执行失败。网络手续费另计。';
 
   @override
-  String get swapSlippageDescriptionSwap => '设置你可接受的最大汇率变动。网络手续费另计。';
+  String get swapSlippageDescriptionSwap => '设置可接受的最大汇率变动。网络手续费另计。';
 
   @override
   String get swapSlippageIncrease => '提高滑点';
@@ -12660,7 +13130,16 @@ class AppLocalizationsZh extends AppLocalizations {
   }
 
   @override
+  String get swapSupportDetailsCopied => '已复制入金详情';
+
+  @override
   String get swapSupportDirectHelp => '如仍需帮助，请复制入金详情，粘贴到发往下方地址的邮件中。';
+
+  @override
+  String get swapSupportEmailCopied => '已复制支持邮箱';
+
+  @override
+  String get swapSupportEmailCopyFailed => '无法复制邮箱地址。请重试。';
 
   @override
   String get swapSupportExpiredBody =>
@@ -12691,6 +13170,15 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get swapTimeoutBody => '请重新发起一笔兑换。';
+
+  @override
+  String get swapTimeoutClaimedBody => '如果入金延迟到账，NEAR 可能会尝试将资金退回退款地址。';
+
+  @override
+  String get swapTimeoutClaimedHeadline => '未及时检测到入金';
+
+  @override
+  String get swapTimeoutGetHelp => '获取帮助';
 
   @override
   String get swapTimeoutHeadline => '此存入地址已失效';
@@ -12832,6 +13320,9 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get txFeeInfoTitle => '交易手续费';
+
+  @override
+  String get unknownQuantumSafeAddress => '未知的后量子地址';
 
   @override
   String get updateFailedMessage => '无法完成更新。请重试。';
@@ -13073,6 +13564,9 @@ class AppLocalizationsZh extends AppLocalizations {
   }
 
   @override
+  String get votingEnlargeQr => '放大二维码';
+
+  @override
   String get votingErrorChainCancelled => '链上提交已取消。';
 
   @override
@@ -13261,6 +13755,12 @@ class AppLocalizationsZh extends AppLocalizations {
   String get votingKeepVoting => '继续投票';
 
   @override
+  String get votingKeystoneAfterApproval => '批准后，扫描 Keystone 上显示的签名二维码。';
+
+  @override
+  String get votingKeystoneApproveTitle => '使用 Keystone 批准';
+
+  @override
   String votingKeystoneMemoLabel(int number, int total) {
     return '第 $number/$total 个票据包的备注';
   }
@@ -13324,6 +13824,10 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get votingLedgerReconnect => '请重新连接你的 Ledger 并重试。';
+
+  @override
+  String get votingLedgerRequestRebuilt =>
+      '为兼容当前进行的投票，已重新生成投票请求。请在 Ledger 上再次核对。';
 
   @override
   String get votingLoadFailedRetry => '请稍后重试。';
@@ -13732,6 +14236,9 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get votingTokenHolderTitle => '代币持有者投票';
+
+  @override
+  String get votingUseSignedBundles => '跳过其余票据包，仅使用已签名票据包';
 
   @override
   String get votingViewLess => '收起';

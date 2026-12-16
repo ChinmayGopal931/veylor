@@ -30,6 +30,8 @@ pub(crate) mod hardware_authority;
 mod migration;
 mod migration_wallet_ops;
 mod pczt;
+#[cfg(test)]
+pub(crate) use pczt::record_creation_of_fallback_round;
 pub(crate) use pczt::{check_orchard_spend_auth_signatures, SpendAuthSignatureError};
 pub(crate) mod proposal_locks;
 mod send;
@@ -65,11 +67,11 @@ pub(crate) use migration::{
 };
 pub use pczt::{
     add_proofs_to_pczt, create_pczt_from_proposal, create_tex_pczts_from_proposal,
-    discard_proposal, prepare_pczt_for_keystone_batch,
-    redact_pczt_for_signer, retain_proposal_lock_until_expiry, start_orchard_proving_key_warmup,
+    discard_proposal, prepare_pczt_for_keystone_batch, redact_pczt_for_signer,
+    retain_proposal_lock_until_expiry, start_orchard_proving_key_warmup,
     store_and_broadcast_pczts_with_compact_signatures_for_proposal,
-    store_and_broadcast_signed_pczts_for_proposal, KeystoneBatchPczt,
-    StoreAndBroadcastPcztsResult, TexPcztPair,
+    store_and_broadcast_signed_pczts_for_proposal, KeystoneBatchPczt, StoreAndBroadcastPcztsResult,
+    TexPcztPair,
 };
 pub(crate) use pczt::{
     apply_sigs_and_extract, expiry_height_from_io_finalized_pczt, extract_compact_sigs_from_pczt,
@@ -95,8 +97,8 @@ pub(crate) use send::{
 };
 pub use send::{
     broadcast_due_orchard_migration_transactions, broadcast_one_due_orchard_migration_transaction,
-    estimate_fee, estimate_payment_link_batch_fee, execute_proposal,
-    execute_proposal_with_seed_loader, ExecuteProposalResult, IronwoodMigrationResult,
+    estimate_fee, estimate_payment_link_batch_fee, execute_proposal_with_seed_loader,
+    ExecuteProposalResult, IronwoodMigrationResult,
 };
 pub(crate) use send::{
     create_shield_transparent_pczt, get_ledger_shielding_progress, get_shield_transparent_status,
@@ -104,8 +106,8 @@ pub(crate) use send::{
 };
 pub(crate) use send::{estimate_fee_with_swap_refund, propose_send, propose_send_with_swap_refund};
 pub(crate) use send::{
-    estimate_send_max_for_purpose, propose_payment_link_batch, propose_send_for_purpose,
-    SendPurpose,
+    estimate_send_max_for_purpose, estimate_shielded_fee, propose_payment_link_batch,
+    propose_send_for_purpose, SendPurpose,
 };
 // Private USD: the deposit split, its fee preview and the joint sweep proposal.
 pub(crate) use send::{
@@ -514,6 +516,19 @@ pub fn rewind_to_height(db_path: &str, network: WalletNetwork, height: u64) -> R
     Ok(actual)
 }
 
+/// Whether `bytes` carry a Bonsai PCZT header. wallet-libraries wrote these
+/// as PCZT v3 and now writes v4 (scoped key origins), so hardware signing
+/// paths refuse both. Builds without the `bonsai-regtest` feature keep
+/// these guards too, so this lives outside the gated `bonsai` module.
+pub(crate) fn is_bonsai_pczt(bytes: &[u8]) -> bool {
+    [b"PCZT\x03\x00\x00\x00", b"PCZT\x04\x00\x00\x00"]
+        .iter()
+        .any(|header| bytes.starts_with(*header))
+}
+
+#[cfg(feature = "bonsai-regtest")]
+pub(crate) mod bonsai;
+
 // ======================== Address Validation ========================
 
 /// What checking a user-entered address against the wallet's network found.
@@ -523,7 +538,13 @@ pub fn rewind_to_height(db_path: &str, network: WalletNetwork, height: u64) -> R
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum AddressValidation {
     /// Parses, is a kind we can send to, and is encoded for this network.
-    Valid { address_type: String },
+    Valid {
+        address_type: String,
+        /// Equivalent TEX destination, only for a network-validated P2PKH address.
+        tex_address: Option<String>,
+        /// A valid address without a destination supported by the PQ builder.
+        vault_unsupported: bool,
+    },
     /// Parses and is a kind we can send to, but carries another network's
     /// encoding — a `utest1…` pasted into a mainnet wallet, say.
     ///
@@ -558,6 +579,11 @@ pub fn validate_address(
         .convert::<Address>()
         .map_err(|e| format!("Invalid: {e}"))?
     {
+        Address::Unified(ref a)
+            if !a.has_orchard() && !a.has_sapling() && a.has_pq_transparent() =>
+        {
+            "quantum_safe"
+        }
         Address::Unified(_) => "unified",
         Address::Sapling(_) => "sapling",
         Address::Transparent(_) => "transparent",
@@ -566,7 +592,33 @@ pub fn validate_address(
     .to_string();
 
     match parsed.convert_if_network::<Address>(network.network_type()) {
-        Ok(_) => Ok(AddressValidation::Valid { address_type }),
+        Ok(address) => {
+            use zcash_address::ToAddress;
+            // Mirror bonsai::shielded::destination. Never reinterpret TEX as
+            // P2PKH, or fall back from a shielded receiver to a public one.
+            let vault_unsupported = match &address {
+                Address::Transparent(_) => false,
+                Address::Tex(_) | Address::Sapling(_) => true,
+                Address::Unified(ua) => {
+                    ua.expiry_height().is_some()
+                        || ua.expiry_time().is_some()
+                        || (!ua.has_orchard()
+                            && (ua.has_sapling()
+                                || (!ua.has_pq_transparent() && ua.transparent().is_none())))
+                }
+            };
+            let tex_address = match address {
+                Address::Transparent(transparent::address::TransparentAddress::PublicKeyHash(
+                    hash,
+                )) => Some(ZcashAddress::from_tex(network.network_type(), hash).to_string()),
+                _ => None,
+            };
+            Ok(AddressValidation::Valid {
+                address_type,
+                tex_address,
+                vault_unsupported,
+            })
+        }
         Err(ConversionError::IncorrectNetwork { .. }) => {
             Ok(AddressValidation::WrongNetwork { address_type })
         }
@@ -1113,12 +1165,10 @@ mod tests {
                               m7lf8rs0vsev9p5mzky52rq4wkr5lhc842vuf5lhn";
 
     fn assert_valid(address: &str, network: WalletNetwork, expected_type: &str) {
-        assert_eq!(
+        assert!(matches!(
             validate_address(address, network).unwrap(),
-            AddressValidation::Valid {
-                address_type: expected_type.to_string()
-            }
-        );
+            AddressValidation::Valid { address_type, .. } if address_type == expected_type
+        ));
     }
 
     fn assert_wrong_network(address: &str, network: WalletNetwork, expected_type: &str) {
@@ -1128,6 +1178,62 @@ mod tests {
                 address_type: expected_type.to_string()
             }
         );
+    }
+
+    #[test]
+    fn validate_address_offers_tex_only_for_network_valid_p2pkh() {
+        use zcash_address::ToAddress;
+        use zcash_protocol::consensus::Parameters;
+        for network in [
+            WalletNetwork::Main,
+            WalletNetwork::Test,
+            WalletNetwork::Regtest,
+        ] {
+            let hash = [7; 20];
+            let address =
+                zcash_address::ZcashAddress::from_transparent_p2pkh(network.network_type(), hash)
+                    .to_string();
+            let AddressValidation::Valid {
+                tex_address: Some(tex),
+                vault_unsupported: false,
+                ..
+            } = validate_address(&address, network).unwrap()
+            else {
+                panic!("missing TEX destination");
+            };
+            assert_eq!(
+                tex,
+                zcash_address::ZcashAddress::from_tex(network.network_type(), hash).to_string()
+            );
+            assert!(matches!(
+                validate_address(&tex, network).unwrap(),
+                AddressValidation::Valid {
+                    tex_address: None,
+                    vault_unsupported: true,
+                    ..
+                }
+            ));
+            let p2sh =
+                zcash_address::ZcashAddress::from_transparent_p2sh(network.network_type(), hash)
+                    .to_string();
+            assert!(matches!(
+                validate_address(&p2sh, network).unwrap(),
+                AddressValidation::Valid {
+                    tex_address: None,
+                    ..
+                }
+            ));
+        }
+        let mainnet = zcash_address::ZcashAddress::from_transparent_p2pkh(
+            zcash_protocol::consensus::NetworkType::Main,
+            [7; 20],
+        )
+        .to_string();
+        assert!(matches!(
+            validate_address(&mainnet, WalletNetwork::Test).unwrap(),
+            AddressValidation::WrongNetwork { .. }
+        ));
+        assert!(validate_address("t1invalid", WalletNetwork::Main).is_err());
     }
 
     #[test]
@@ -1279,7 +1385,7 @@ mod tests {
         match result {
             Err(msg) => {
                 assert!(
-                    msg.contains("Proposal not found"),
+                    msg.message.contains("Proposal not found"),
                     "expected 'Proposal not found' error, got: {msg}"
                 );
             }

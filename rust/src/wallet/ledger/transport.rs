@@ -119,6 +119,29 @@ pub(super) struct LedgerTransport {
     device_model: Option<&'static str>,
 }
 
+// Only continuations follow approval. Give each page its own deadline
+// without extending the operation or shortening a human review.
+fn response_context(
+    mut operation: OperationContext,
+    command: &ApduCommand,
+    now: std::time::Instant,
+) -> OperationContext {
+    use super::apdu::{GET_VK, GET_VK_CONTINUE};
+    let continuation = command.ins == GET_VK && command.p1 == GET_VK_CONTINUE;
+    #[cfg(feature = "bonsai-hardware")]
+    let continuation = continuation
+        || matches!(
+            command.ins,
+            super::bonsai::INS_BONSAI_TOP_LEAVES | super::bonsai::INS_BONSAI_KEY
+        );
+    if command.cla == ZCASH_CLA && continuation {
+        operation.deadline = operation
+            .deadline
+            .min(now + std::time::Duration::from_secs(15));
+    }
+    operation
+}
+
 impl LedgerTransport {
     pub(super) fn connect(operation: OperationContext) -> Result<Self, String> {
         Self::connect_for(operation, TransportPurpose::Device)
@@ -190,6 +213,25 @@ impl LedgerTransport {
         Ok(())
     }
 
+    /// Keep the caller's USB lease until the unfinished export has been
+    /// interrupted. An unplugged device recovers on its own idle timer.
+    pub(super) fn run_export<T>(
+        mut self,
+        export: impl FnOnce(&Self) -> Result<T, String>,
+    ) -> Result<T, String> {
+        let result = export(&self);
+        if result.is_err() {
+            // Cancellation invalidated the original context. Bound the
+            // GET_VERSION cleanup independently and preserve the first error.
+            self.operation = OperationContext {
+                generation: u64::MAX,
+                deadline: std::time::Instant::now() + std::time::Duration::from_millis(500),
+            };
+            let _ = self.exchange(0xc4, 0, 0, Vec::new());
+        }
+        result
+    }
+
     pub(super) fn verify_account(
         &self,
         account_key: &super::device_account::DeviceAccountKey,
@@ -199,14 +241,20 @@ impl LedgerTransport {
         account_key.verify(&response)
     }
 
-    pub(super) fn ufvk(&self, account_index: u32) -> Result<String, String> {
-        let (first, continuation) = ufvk_commands(account_index)?;
+    pub(super) fn ufvk(&self, account_index: u32, coin_type: u32) -> Result<String, String> {
+        let (first, continuation) = ufvk_commands(account_index, coin_type)?;
         let mut chunks = vec![self.exchange(first.ins, first.p1, first.p2, first.data)?];
         let expected_len = chunks[0]
             .get(..2)
             .map(|prefix| 2 + u16::from_be_bytes([prefix[0], prefix[1]]) as usize)
             .ok_or_else(|| "Ledger UFVK response is missing its length prefix".to_string())?;
+        if expected_len > super::apdu::UFVK_RESPONSE_LIMIT {
+            return Err("Invalid Ledger viewing key length".into());
+        }
         while chunks.iter().map(Vec::len).sum::<usize>() < expected_len {
+            if chunks.last().is_some_and(Vec::is_empty) {
+                return Err("Empty Ledger viewing key continuation".into());
+            }
             chunks.push(self.exchange(
                 continuation.ins,
                 continuation.p1,
@@ -234,12 +282,19 @@ impl LedgerTransport {
                 if command.finishes_pczt && index + 1 == total {
                     progress("reviewing", self.device_model);
                 }
-                self.exchange(
+                self.exchange_response(
+                    ZCASH_CLA,
                     command.instruction,
                     packet_p1(index, total),
                     packet_p2(index, total, command.finishes_pczt),
                     packet.clone(),
                 )
+                .and_then(|response| {
+                    if command.instruction == 0x58 && response.status == 0x6a80 {
+                        progress("ironwoodDataRejected", self.device_model);
+                    }
+                    response.into_data()
+                })
                 .map_err(|error| {
                     format!(
                         "Ledger PCZT APDU {:#04x} packet {}/{} failed: {error}",
@@ -295,8 +350,19 @@ impl LedgerTransport {
         p2: u8,
         data: Vec<u8>,
     ) -> Result<Vec<u8>, String> {
+        self.exchange_response(cla, ins, p1, p2, data)?.into_data()
+    }
+
+    fn exchange_response(
+        &self,
+        cla: u8,
+        ins: u8,
+        p1: u8,
+        p2: u8,
+        data: Vec<u8>,
+    ) -> Result<ApduResponse, String> {
         let command = build_command(cla, ins, p1, p2, data)?;
-        let response = retry_review_busy(
+        retry_review_busy(
             || self.exchange_hid(&command),
             |response| response.status,
             || {
@@ -304,11 +370,7 @@ impl LedgerTransport {
                 std::thread::sleep(REVIEW_BUSY_RETRY_DELAY);
                 self.operation.check()
             },
-        )?;
-        if response.status != RESPONSE_OK {
-            return Err(map_status_word(response.status));
-        }
-        Ok(response.data)
+        )
     }
 
     /// App transitions may detach HID before the status word reaches the host.
@@ -321,7 +383,7 @@ impl LedgerTransport {
             Backend::Hid(_) => {
                 self.operation.check()?;
                 self.write_apdu(&encode_command(&command))?;
-                let answer = match self.read_apdu() {
+                let answer = match self.read_apdu(self.operation) {
                     Ok(answer) => answer,
                     Err(_) => return Ok(()),
                 };
@@ -339,14 +401,15 @@ impl LedgerTransport {
 
     fn exchange_hid(&self, command: &ApduCommand) -> Result<ApduResponse, String> {
         self.operation.check()?;
+        let response = response_context(self.operation, command, std::time::Instant::now());
         let answer = match &self.backend {
             Backend::Hid(_) => {
                 self.write_apdu(&encode_command(command))?;
-                self.read_apdu()?
+                self.read_apdu(response)?
             }
             #[cfg(debug_assertions)]
             Backend::Speculos(client) => {
-                client.exchange_apdu(&encode_command(command), self.operation)?
+                client.exchange_apdu(&encode_command(command), response)?
             }
         };
         decode_response(answer)
@@ -387,15 +450,14 @@ impl LedgerTransport {
         Ok(())
     }
 
-    fn read_apdu(&self) -> Result<Vec<u8>, String> {
+    fn read_apdu(&self, operation: OperationContext) -> Result<Vec<u8>, String> {
         let mut answer = Vec::new();
         let mut expected_len = None;
         let mut expected_sequence = 0u16;
 
         loop {
-            self.operation.check()?;
-            let poll_millis = self
-                .operation
+            operation.check()?;
+            let poll_millis = operation
                 .remaining()
                 .min(std::time::Duration::from_millis(HID_POLL_MILLIS))
                 .as_millis()
@@ -450,6 +512,18 @@ impl LedgerTransport {
                 .checked_add(1)
                 .ok_or_else(|| "Ledger HID response requires too many packets".to_string())?;
         }
+    }
+}
+
+#[cfg(feature = "bonsai-hardware")]
+impl super::bonsai::Device for LedgerTransport {
+    fn signature_received(&mut self) -> Result<(), String> {
+        self.operation
+            .refresh_after_signature(std::time::Instant::now())
+    }
+
+    fn exchange(&self, ins: u8, p1: u8, p2: u8, data: Vec<u8>) -> Result<Vec<u8>, String> {
+        LedgerTransport::exchange(self, ins, p1, p2, data)
     }
 }
 
@@ -759,6 +833,16 @@ struct ApduResponse {
     status: u16,
 }
 
+impl ApduResponse {
+    fn into_data(self) -> Result<Vec<u8>, String> {
+        if self.status == RESPONSE_OK {
+            Ok(self.data)
+        } else {
+            Err(map_status_word(self.status))
+        }
+    }
+}
+
 fn encode_command(command: &ApduCommand) -> Vec<u8> {
     let mut bytes = vec![
         command.cla,
@@ -880,6 +964,41 @@ mod tests {
     use super::*;
 
     #[test]
+    fn only_export_pages_shorten_the_response_deadline() {
+        use std::time::{Duration, Instant};
+        let now = Instant::now();
+        let operation = OperationContext {
+            generation: 42,
+            deadline: now + Duration::from_secs(300),
+        };
+        let (first, next) = ufvk_commands(0, 1).unwrap();
+        assert_eq!(
+            response_context(operation, &first, now).deadline,
+            operation.deadline
+        );
+        let page = response_context(operation, &next, now);
+        assert_eq!(page.generation, 42);
+        assert_eq!(page.deadline, now + Duration::from_secs(15));
+        assert!(page.check_at(page.deadline).is_err());
+        assert_eq!(
+            response_context(page, &next, now + Duration::from_secs(1)).deadline,
+            page.deadline
+        );
+        #[cfg(feature = "bonsai-hardware")]
+        for ins in [0x60, 0x61, 0x62] {
+            let cmd = build_command(ZCASH_CLA, ins, 0, 0, vec![]).unwrap();
+            assert_eq!(
+                response_context(operation, &cmd, now).deadline,
+                if ins == 0x60 {
+                    operation.deadline
+                } else {
+                    page.deadline
+                }
+            );
+        }
+    }
+
+    #[test]
     fn hid_failures_carry_a_stable_prefix() {
         assert_eq!(
             hid_transport_error("Read Ledger HID packet: device disconnected".into()),
@@ -921,20 +1040,26 @@ mod tests {
 
     #[cfg(debug_assertions)]
     #[test]
-    fn signing_progress_includes_connection_model_before_any_apdu() {
+    fn signing_progress_reports_model_and_only_flags_ironwood_data_rejection() {
         use std::{
             net::TcpListener,
             sync::{Arc, Mutex},
             time::{Duration, Instant},
         };
 
-        for model in [Some("flex"), None] {
+        for (model, instruction, status, expect_rejection) in [
+            (Some("flex"), 0x56, "9000", false),
+            (None, 0x56, "9000", false),
+            (Some("stax"), 0x58, "6a80", true),
+            (Some("stax"), 0x56, "6a80", false),
+            (Some("stax"), 0x58, "6985", false),
+        ] {
             let listener = TcpListener::bind("127.0.0.1:0").unwrap();
             let url = format!("http://{}", listener.local_addr().unwrap());
             let events = Arc::new(Mutex::new(Vec::new()));
             let server_events = Arc::clone(&events);
             let server = std::thread::spawn(move || {
-                for _ in 0..2 {
+                for status in ["9000", status] {
                     let (mut stream, _) = listener.accept().unwrap();
                     stream
                         .set_read_timeout(Some(Duration::from_secs(5)))
@@ -950,7 +1075,7 @@ mod tests {
                         .lock()
                         .unwrap()
                         .push(("exchange".to_owned(), None));
-                    stream.write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 15\r\nConnection: close\r\n\r\n{\"data\":\"9000\"}").unwrap();
+                    write!(stream, "HTTP/1.1 200 OK\r\nContent-Length: 15\r\nConnection: close\r\n\r\n{{\"data\":\"{status}\"}}").unwrap();
                 }
             });
             let transport = LedgerTransport {
@@ -961,31 +1086,31 @@ mod tests {
                 },
                 device_model: model,
             };
-            transport
-                .send_pczt_with_progress(
-                    &[CommandPackets {
-                        instruction: 0x56,
-                        packets: vec![vec![1], vec![2]],
-                        finishes_pczt: true,
-                    }],
-                    &|phase, device_model| {
-                        events
-                            .lock()
-                            .unwrap()
-                            .push((phase.to_owned(), device_model.map(str::to_owned)))
-                    },
-                )
-                .unwrap();
-            server.join().unwrap();
-            assert_eq!(
-                *events.lock().unwrap(),
-                vec![
-                    ("sending".to_owned(), model.map(str::to_owned)),
-                    ("exchange".to_owned(), None),
-                    ("reviewing".to_owned(), model.map(str::to_owned)),
-                    ("exchange".to_owned(), None),
-                ]
+            let result = transport.send_pczt_with_progress(
+                &[CommandPackets {
+                    instruction,
+                    packets: vec![vec![1], vec![2]],
+                    finishes_pczt: true,
+                }],
+                &|phase, device_model| {
+                    events
+                        .lock()
+                        .unwrap()
+                        .push((phase.to_owned(), device_model.map(str::to_owned)))
+                },
             );
+            server.join().unwrap();
+            assert_eq!(result.is_ok(), status == "9000");
+            let mut expected = vec![
+                ("sending".to_owned(), model.map(str::to_owned)),
+                ("exchange".to_owned(), None),
+                ("reviewing".to_owned(), model.map(str::to_owned)),
+                ("exchange".to_owned(), None),
+            ];
+            if expect_rejection {
+                expected.push(("ironwoodDataRejected".to_owned(), model.map(str::to_owned)));
+            }
+            assert_eq!(*events.lock().unwrap(), expected);
         }
     }
 

@@ -132,6 +132,27 @@ pub enum ApiWalletErrorCode {
     PaymentLinkBatchLedgerSapling,
     /// A Gift Card group too large for a Ledger to sign.
     PaymentLinkBatchLedgerTooLarge,
+    /// A payment into Sapling after NU8, which consensus refuses. Retrying
+    /// cannot help; the recipient needs another address.
+    SaplingDepositAfterNu8,
+    /// A Quantum-Safe payment needing more coins than the account's hardware
+    /// wallet signs in one payment. `ApiWalletError.signer_limit` says how
+    /// many fit and how much the account can send now.
+    QuantumSafeSignerLimit,
+}
+
+/// How far a hardware wallet's limit on coins per Quantum-Safe payment falls
+/// short. It comes with [`ApiWalletErrorCode::QuantumSafeSignerLimit`].
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ApiSignerLimit {
+    /// The device's name, such as "Keystone".
+    pub device: String,
+    /// The most coins of the account the device signs in one payment.
+    pub coins: u32,
+    /// The coins the refused payment needs.
+    pub needed: u32,
+    /// The most the account can send now, in zatoshis.
+    pub sendable_zatoshi: u64,
 }
 
 /// An error from a call whose failures the app acts on. Its Dart
@@ -144,6 +165,8 @@ pub enum ApiWalletErrorCode {
 pub struct ApiWalletError {
     pub code: ApiWalletErrorCode,
     pub message: String,
+    /// Set with [`ApiWalletErrorCode::QuantumSafeSignerLimit`].
+    pub signer_limit: Option<ApiSignerLimit>,
 }
 
 impl From<WalletFailure> for ApiWalletError {
@@ -185,8 +208,23 @@ impl From<WalletFailure> for ApiWalletError {
                 Some(FailureCode::PaymentLinkBatchLedgerTooLarge) => {
                     ApiWalletErrorCode::PaymentLinkBatchLedgerTooLarge
                 }
+                Some(FailureCode::QuantumSafeSignerLimit(_)) => {
+                    ApiWalletErrorCode::QuantumSafeSignerLimit
+                }
+                Some(FailureCode::SaplingDepositAfterNu8) => {
+                    ApiWalletErrorCode::SaplingDepositAfterNu8
+                }
             },
             message: failure.message,
+            signer_limit: match failure.code {
+                Some(FailureCode::QuantumSafeSignerLimit(limit)) => Some(ApiSignerLimit {
+                    device: limit.device.into(),
+                    coins: limit.coins,
+                    needed: limit.needed,
+                    sendable_zatoshi: limit.sendable_zatoshi,
+                }),
+                _ => None,
+            },
         }
     }
 }
@@ -639,10 +677,8 @@ pub(crate) static SYNC_RUNNING: AtomicBool = AtomicBool::new(false);
 
 // ======================== Mempool Observer ========================
 
-/// Event emitted by the mempool observer when a wallet-relevant
-/// transaction appears on lightwalletd's mempool stream. Mirrored
-/// one-to-one from `sync_engine::mempool::MempoolTxEvent` for FRB
-/// codegen.
+/// A wallet-relevant transaction, a clean stream end, or an advancing
+/// chain tip observed before the mempool observer resubscribes.
 pub struct ApiMempoolTxEvent {
     /// Lower-case hex of the tx id.
     pub txid_hex: String,
@@ -662,6 +698,8 @@ pub struct ApiMempoolTxEvent {
     /// then empty. Dart checks the tip on it instead of waiting for
     /// its next poll.
     pub new_block: bool,
+    /// An advancing tip read by this observer before resubscribing.
+    pub observed_tip_height: Option<u32>,
 }
 
 /// Shared lifecycle state for the background mempool observer.
@@ -763,19 +801,26 @@ pub fn start_mempool_observer(
                             account_uuids: event.account_uuids,
                             matched: event.matched,
                             new_block: false,
+                            observed_tip_height: None,
                         })
                         .is_err()
                     {
                         log::warn!("mempool: StreamSink closed, event not delivered");
                     }
                 },
-                move || {
+                move |event| {
+                    use crate::wallet::sync_engine::mempool::MempoolBlockEvent;
+                    let observed_tip_height = match event {
+                        MempoolBlockEvent::StreamEnded => None,
+                        MempoolBlockEvent::TipAdvanced(height) => Some(height),
+                    };
                     if block_sink
                         .add(ApiMempoolTxEvent {
                             txid_hex: String::new(),
                             account_uuids: Vec::new(),
                             matched: false,
-                            new_block: true,
+                            new_block: observed_tip_height.is_none(),
+                            observed_tip_height,
                         })
                         .is_err()
                     {
@@ -888,7 +933,18 @@ pub enum TransparentStopReason {
     OptOutUnfinished,
 }
 
+/// Display-only totals from one validated ordinary and PQ read. Empty amounts
+/// mean a known vault transfer needs a previous complete snapshot.
+pub struct VaultHomeBalance {
+    pub ironwood: Option<u64>,
+    pub transparent: Option<u64>,
+    pub quantum_safe: Option<u64>,
+    /// Incoming Vault funds awaiting indexing or confirmation, excluding locks.
+    pub quantum_safe_confirming: Option<u64>,
+}
+
 pub struct WalletBalance {
+    pub vault_home: Option<VaultHomeBalance>,
     pub availability: WalletBalanceAvailability,
     pub transparent_authority: TransparentBalanceAuthority,
     /// Informational prior transparent total, present only with
@@ -902,6 +958,9 @@ pub struct WalletBalance {
     /// current amount lasts only until the chain moves past the private
     /// ledger's coverage.
     pub transparent_private: bool,
+    /// Confirmed Quantum-Safe funds; separate from legacy transparent/shielding balances.
+    pub quantum_safe_total: Option<u64>,
+    pub quantum_safe_spendable: Option<u64>,
     pub transparent: u64,
     pub sapling: u64,
     pub orchard: u64,
@@ -926,7 +985,7 @@ pub struct WalletBalance {
     pub locked: u64,
     /// Sum of spendable + locked + pending balances across all pools.
     pub total: u64,
-    /// The shielded pending value that waits only on confirmations, by
+    /// The pending value that waits only on confirmations, by pool and
     /// transaction, read in the same snapshot as the amounts above. Empty
     /// while the wallet still has older blocks to scan; pending value it does
     /// not list has no known wait.
@@ -936,9 +995,11 @@ pub struct WalletBalance {
     pub pending_spendable_tip_height: u32,
 }
 
-/// Shielded funds one transaction gave the account that are short of
+/// Funds one transaction gave the account that are short of
 /// confirmations: its change, or what it received.
 pub struct PendingSpendableEntry {
+    /// sapling, orchard, ironwood or quantum_safe.
+    pub pool: String,
     /// As [`TransactionInfo::txid_hex`].
     pub txid_hex: String,
     /// Change from the account's own transaction, not funds received.
@@ -981,10 +1042,16 @@ pub struct BlockMetaInfo {
 /// the kind it decoded to, but its encoding belongs to a network other than
 /// the one this build talks to. For input that is not an address we can send
 /// to at all, `address_type` is `"invalid"` and `wrong_network` is false.
+#[frb]
 pub struct AddressValidationResult {
     pub is_valid: bool,
     pub address_type: String,
     pub wrong_network: bool,
+    /// Equivalent TEX address for a valid P2PKH recipient; absent for every other kind.
+    pub tex_address: Option<String>,
+    /// This recipient cannot be paid from a Post-quantum vault.
+    #[frb(default = false)]
+    pub vault_unsupported: bool,
 }
 
 // ======================== Panic Guard ========================
@@ -1167,8 +1234,28 @@ pub fn get_balance(
 ) -> Result<WalletBalance, String> {
     catch(|| {
         let network = parse_network_and_migrate(&db_path, &network)?;
-        let (b, pending_spendable) =
-            wallet_sync::get_wallet_balance_with_pending(&db_path, network, &account_uuid)?;
+        #[cfg(feature = "bonsai-regtest")]
+        let _pq_network = crate::wallet::network::enter_pq_network(network);
+        #[cfg(feature = "bonsai-regtest")]
+        let vault_read = if crate::wallet::network::bonsai_activation(network).is_some() {
+            Some(wallet_sync::bonsai::holdings::read(
+                &db_path,
+                network,
+                &account_uuid,
+            )?)
+        } else {
+            None
+        };
+        #[cfg(not(feature = "bonsai-regtest"))]
+        let vault_read: Option<(_, _, Option<(u64, u64)>, Option<VaultHomeBalance>)> = None;
+        let (b, pending_spendable, quantum, vault_home) = match vault_read {
+            Some(read) => read,
+            None => {
+                let (balance, pending) =
+                    wallet_sync::get_wallet_balance_with_pending(&db_path, network, &account_uuid)?;
+                (balance, pending, None, None)
+            }
+        };
         let availability = match b.availability {
             wallet_sync::WalletBalanceAvailability::Available => {
                 WalletBalanceAvailability::Available
@@ -1211,6 +1298,9 @@ pub fn get_balance(
         let pending =
             b.transparent_pending + b.sapling_pending + b.orchard_pending + b.ironwood_pending;
         Ok(WalletBalance {
+            vault_home,
+            quantum_safe_total: quantum.map(|v: (u64, u64)| v.0),
+            quantum_safe_spendable: quantum.map(|v: (u64, u64)| v.1),
             availability,
             transparent_authority,
             transparent_last_known: b.transparent_last_known,
@@ -1239,6 +1329,7 @@ pub fn get_balance(
                 .entries
                 .into_iter()
                 .map(|entry| PendingSpendableEntry {
+                    pool: entry.pool.into(),
                     txid_hex: hex::encode(&entry.txid),
                     is_change: entry.is_change,
                     value: entry.value,
@@ -1273,24 +1364,32 @@ pub fn validate_address(
     catch(|| {
         let network = keys::parse_network(&network)?;
         match wallet_sync::validate_address(&address, network) {
-            Ok(wallet_sync::AddressValidation::Valid { address_type }) => {
-                Ok(AddressValidationResult {
-                    is_valid: true,
-                    address_type,
-                    wrong_network: false,
-                })
-            }
+            Ok(wallet_sync::AddressValidation::Valid {
+                address_type,
+                tex_address,
+                vault_unsupported,
+            }) => Ok(AddressValidationResult {
+                is_valid: true,
+                address_type,
+                wrong_network: false,
+                tex_address,
+                vault_unsupported,
+            }),
             Ok(wallet_sync::AddressValidation::WrongNetwork { address_type }) => {
                 Ok(AddressValidationResult {
                     is_valid: false,
                     address_type,
                     wrong_network: true,
+                    tex_address: None,
+                    vault_unsupported: true,
                 })
             }
             Err(_) => Ok(AddressValidationResult {
                 is_valid: false,
                 address_type: "invalid".into(),
                 wrong_network: false,
+                tex_address: None,
+                vault_unsupported: true,
             }),
         }
     })
@@ -1723,7 +1822,116 @@ fn api_proposal_result(result: wallet_sync::ProposalResult) -> ProposalResult {
     }
 }
 
-/// Step 1: Propose a transfer. Returns proposal info including whether Sapling params are needed.
+// Service payments must use ordinary shielded notes even when a recipient or
+// a balance change would cause Send to switch to public inputs. This policy
+// works before NU8 and does not require the Bonsai feature.
+const SHIELDED_ONLY: &str = "shielded_only";
+
+fn api_send_max_result(r: wallet_sync::SendMaxEstimateResult) -> SendMaxEstimateResult {
+    SendMaxEstimateResult {
+        amount_zatoshi: r.amount_zatoshi,
+        fee_zatoshi: r.fee_zatoshi,
+        needs_sapling_params: r.needs_sapling_params,
+    }
+}
+
+fn require_bonsai_funding(
+    network: WalletNetwork,
+    pool: &str,
+    memo: Option<&str>,
+) -> Result<(), String> {
+    if !matches!(
+        pool,
+        "ironwood" | "quantum_safe" | "quantum_safe_only" | "transparent"
+    ) {
+        return Err("Unsupported Quantum-Safe funding source".into());
+    }
+    if memo.is_some_and(|m| !m.is_empty()) {
+        return Err("Cross-pool Quantum-Safe payments do not support memos".into());
+    }
+    #[cfg(feature = "bonsai-regtest")]
+    if crate::wallet::network::bonsai_activation(network).is_some() {
+        return Ok(());
+    }
+    #[cfg(not(feature = "bonsai-regtest"))]
+    let _ = network;
+    Err("Quantum-Safe payments are not activated on this network".into())
+}
+
+pub struct QuantumSafeShieldProposal {
+    pub proposal_id: u64,
+    pub amount_zatoshi: u64,
+    pub fee_zatoshi: u64,
+    pub to_address: String,
+}
+
+/// Propose the explicit Quantum-Safe->Shield action; signing uses the ordinary Send pipeline.
+pub fn propose_quantum_safe_shield(
+    db_path: String,
+    network: String,
+    account_uuid: String,
+    send_flow_id: String,
+) -> Result<QuantumSafeShieldProposal, String> {
+    catch(|| {
+        let network = parse_network_and_migrate(&db_path, &network)?;
+        #[cfg(feature = "bonsai-regtest")]
+        let _pq_network = crate::wallet::network::enter_pq_network(network);
+        require_bonsai_funding(network, "quantum_safe", None)?;
+        #[cfg(feature = "bonsai-regtest")]
+        {
+            let (proposal, amount, to) =
+                wallet_sync::bonsai::shielded::shield(&db_path, &account_uuid, &send_flow_id)?;
+            return Ok(QuantumSafeShieldProposal {
+                proposal_id: proposal.proposal_id,
+                amount_zatoshi: amount,
+                fee_zatoshi: proposal.fee_zatoshi,
+                to_address: to,
+            });
+        }
+        #[cfg(not(feature = "bonsai-regtest"))]
+        Err("This build does not include Quantum-Safe Regtest".into())
+    })
+}
+
+/// Review a same-account conversion with an exclusive funding pool.
+pub fn propose_quantum_safe_conversion(
+    db_path: String,
+    network: String,
+    account_uuid: String,
+    send_flow_id: String,
+    source_pool: String,
+) -> Result<QuantumSafeShieldProposal, String> {
+    catch(|| {
+        if !matches!(
+            source_pool.as_str(),
+            "quantum_safe" | "ironwood" | "transparent"
+        ) {
+            return Err("Unsupported conversion source".into());
+        }
+        let network = parse_network_and_migrate(&db_path, &network)?;
+        #[cfg(feature = "bonsai-regtest")]
+        let _pq_network = crate::wallet::network::enter_pq_network(network);
+        require_bonsai_funding(network, "quantum_safe", None)?;
+        #[cfg(feature = "bonsai-regtest")]
+        {
+            let (proposal, amount, to) = wallet_sync::bonsai::conversion::propose(
+                &db_path,
+                &account_uuid,
+                &send_flow_id,
+                &source_pool,
+            )?;
+            return Ok(QuantumSafeShieldProposal {
+                proposal_id: proposal.proposal_id,
+                amount_zatoshi: amount,
+                fee_zatoshi: proposal.fee_zatoshi,
+                to_address: to,
+            });
+        }
+        #[cfg(not(feature = "bonsai-regtest"))]
+        Err("This build does not include Quantum-Safe Regtest".into())
+    })
+}
+
 pub fn propose_send(
     db_path: String,
     network: String,
@@ -1732,9 +1940,68 @@ pub fn propose_send(
     to_address: String,
     amount_zatoshi: u64,
     memo: Option<String>,
-) -> Result<ProposalResult, String> {
+    funding_pool: Option<String>,
+) -> Result<ProposalResult, ApiWalletError> {
     catch(|| {
         let network = parse_network_and_migrate(&db_path, &network)?;
+        #[cfg(feature = "bonsai-regtest")]
+        let _pq_network = crate::wallet::network::enter_pq_network(network);
+        if funding_pool.as_deref() == Some(SHIELDED_ONLY) {
+            return wallet_sync::propose_send_for_purpose(
+                &db_path,
+                network,
+                &account_uuid,
+                &send_flow_id,
+                &to_address,
+                amount_zatoshi,
+                memo.as_deref(),
+                wallet_sync::SendPurpose::Ordinary,
+            )
+            .map(api_proposal_result)
+            .map_err(Into::into);
+        }
+        if let Some(pool) = funding_pool.as_deref() {
+            require_bonsai_funding(network, pool, memo.as_deref())?;
+            #[cfg(feature = "bonsai-regtest")]
+            {
+                let proposal = if pool == "ironwood" {
+                    wallet_sync::bonsai::shielded::propose(
+                        &db_path,
+                        &account_uuid,
+                        &to_address,
+                        amount_zatoshi,
+                        &send_flow_id,
+                    )?
+                } else if pool == "transparent" {
+                    wallet_sync::bonsai::propose_transparent(
+                        &db_path,
+                        &account_uuid,
+                        &to_address,
+                        amount_zatoshi,
+                        &send_flow_id,
+                    )?
+                } else {
+                    if pool == "quantum_safe_only" {
+                        wallet_sync::bonsai::propose_pq(
+                            &db_path,
+                            &account_uuid,
+                            &to_address,
+                            amount_zatoshi,
+                            &send_flow_id,
+                        )?
+                    } else {
+                        wallet_sync::bonsai::propose(
+                            &db_path,
+                            &account_uuid,
+                            &to_address,
+                            amount_zatoshi,
+                            &send_flow_id,
+                        )?
+                    }
+                };
+                return Ok(api_proposal_result(proposal));
+            }
+        }
         wallet_sync::propose_send(
             &db_path,
             network,
@@ -1745,6 +2012,7 @@ pub fn propose_send(
             memo.as_deref(),
         )
         .map(api_proposal_result)
+        .map_err(Into::into)
     })
 }
 
@@ -1772,6 +2040,36 @@ pub fn get_wallet_fee_policy(db_path: String, network: String) -> Result<WalletF
     })
 }
 
+/// Mobile Review has no proposal yet. This estimate neither reserves inputs
+/// nor asks the device for approval. Only the signed proposal is authoritative.
+pub fn estimate_ledger_pq_coins(
+    db_path: String,
+    network: String,
+    account_uuid: String,
+    to_address: String,
+    amount_zatoshi: u64,
+) -> Result<u32, ApiWalletError> {
+    catch(|| {
+        #[cfg(feature = "bonsai-hardware")]
+        {
+            let network = crate::wallet::keys::parse_network(&network)?;
+            require_bonsai_funding(network, "quantum_safe_only", None)?;
+            let _pq_network = crate::wallet::network::enter_pq_network(network);
+            Ok(wallet_sync::bonsai::quote_pq_coins(
+                &db_path,
+                &account_uuid,
+                &to_address,
+                amount_zatoshi,
+            )?)
+        }
+        #[cfg(not(feature = "bonsai-hardware"))]
+        {
+            let _ = (db_path, network, account_uuid, to_address, amount_zatoshi);
+            Ok(0)
+        }
+    })
+}
+
 /// Estimate the fee for a transfer without storing a proposal.
 pub fn estimate_fee(
     db_path: String,
@@ -1780,9 +2078,61 @@ pub fn estimate_fee(
     to_address: String,
     amount_zatoshi: u64,
     memo: Option<String>,
-) -> Result<u64, String> {
+    funding_pool: Option<String>,
+) -> Result<u64, ApiWalletError> {
     catch(|| {
         let network = parse_network_and_migrate(&db_path, &network)?;
+        #[cfg(feature = "bonsai-regtest")]
+        let _pq_network = crate::wallet::network::enter_pq_network(network);
+        if funding_pool.as_deref() == Some(SHIELDED_ONLY) {
+            return wallet_sync::estimate_shielded_fee(
+                &db_path,
+                network,
+                &account_uuid,
+                &to_address,
+                amount_zatoshi,
+                memo.as_deref(),
+            )
+            .map_err(Into::into);
+        }
+        if let Some(pool) = funding_pool.as_deref() {
+            require_bonsai_funding(network, pool, memo.as_deref())?;
+            #[cfg(feature = "bonsai-regtest")]
+            {
+                let (_, fee) = if pool == "ironwood" {
+                    wallet_sync::bonsai::shielded::quote(
+                        &db_path,
+                        &account_uuid,
+                        &to_address,
+                        Some(amount_zatoshi),
+                    )?
+                } else if pool == "transparent" {
+                    wallet_sync::bonsai::quote_transparent(
+                        &db_path,
+                        &account_uuid,
+                        &to_address,
+                        Some(amount_zatoshi),
+                    )?
+                } else {
+                    if pool == "quantum_safe_only" {
+                        wallet_sync::bonsai::quote_pq(
+                            &db_path,
+                            &account_uuid,
+                            &to_address,
+                            Some(amount_zatoshi),
+                        )?
+                    } else {
+                        wallet_sync::bonsai::quote(
+                            &db_path,
+                            &account_uuid,
+                            &to_address,
+                            Some(amount_zatoshi),
+                        )?
+                    }
+                };
+                return Ok(fee);
+            }
+        }
         wallet_sync::estimate_fee(
             &db_path,
             network,
@@ -1791,6 +2141,42 @@ pub fn estimate_fee(
             amount_zatoshi,
             memo.as_deref(),
         )
+        .map_err(Into::into)
+    })
+}
+
+/// Read-only Vault Max after fees. When hardware cannot sign the full payment,
+/// the signer limit carries the amount to fill and the device to name in the warning.
+pub fn estimate_vault_max(
+    db_path: String,
+    network: String,
+    account_uuid: String,
+    to_address: String,
+    funding_pool: String,
+) -> Result<SendMaxEstimateResult, ApiWalletError> {
+    catch(|| {
+        let network = parse_network_and_migrate(&db_path, &network)?;
+        require_bonsai_funding(network, &funding_pool, None)?;
+        #[cfg(feature = "bonsai-regtest")]
+        {
+            let _pq_network = crate::wallet::network::enter_pq_network(network);
+            let (amount, fee) = wallet_sync::bonsai::quote_vault_max(
+                &db_path,
+                &account_uuid,
+                &to_address,
+                &funding_pool,
+            )?;
+            Ok(SendMaxEstimateResult {
+                amount_zatoshi: amount,
+                fee_zatoshi: fee,
+                needs_sapling_params: false,
+            })
+        }
+        #[cfg(not(feature = "bonsai-regtest"))]
+        {
+            let _ = (account_uuid, to_address);
+            Err("This build does not include Quantum-Safe Regtest".into())
+        }
     })
 }
 
@@ -1801,9 +2187,56 @@ pub fn estimate_send_max(
     account_uuid: String,
     to_address: String,
     memo: Option<String>,
-) -> Result<SendMaxEstimateResult, String> {
+    funding_pool: Option<String>,
+) -> Result<SendMaxEstimateResult, ApiWalletError> {
     catch(|| {
         let network = parse_network_and_migrate(&db_path, &network)?;
+        #[cfg(feature = "bonsai-regtest")]
+        let _pq_network = crate::wallet::network::enter_pq_network(network);
+        if funding_pool.as_deref() == Some(SHIELDED_ONLY) {
+            return wallet_sync::estimate_send_max_for_purpose(
+                &db_path,
+                network,
+                &account_uuid,
+                &to_address,
+                memo.as_deref(),
+                wallet_sync::SendPurpose::Ordinary,
+            )
+            .map(api_send_max_result)
+            .map_err(Into::into);
+        }
+        if let Some(pool) = funding_pool.as_deref() {
+            require_bonsai_funding(network, pool, memo.as_deref())?;
+            #[cfg(feature = "bonsai-regtest")]
+            {
+                let (amount, fee) = if pool == "ironwood" {
+                    wallet_sync::bonsai::shielded::quote(
+                        &db_path,
+                        &account_uuid,
+                        &to_address,
+                        None,
+                    )?
+                } else if pool == "transparent" {
+                    wallet_sync::bonsai::quote_transparent(
+                        &db_path,
+                        &account_uuid,
+                        &to_address,
+                        None,
+                    )?
+                } else {
+                    if pool == "quantum_safe_only" {
+                        wallet_sync::bonsai::quote_pq(&db_path, &account_uuid, &to_address, None)?
+                    } else {
+                        wallet_sync::bonsai::quote(&db_path, &account_uuid, &to_address, None)?
+                    }
+                };
+                return Ok(SendMaxEstimateResult {
+                    amount_zatoshi: amount,
+                    fee_zatoshi: fee,
+                    needs_sapling_params: false,
+                });
+            }
+        }
         let r = wallet_sync::estimate_send_max(
             &db_path,
             network,
@@ -1811,11 +2244,7 @@ pub fn estimate_send_max(
             &to_address,
             memo.as_deref(),
         )?;
-        Ok(SendMaxEstimateResult {
-            amount_zatoshi: r.amount_zatoshi,
-            fee_zatoshi: r.fee_zatoshi,
-            needs_sapling_params: r.needs_sapling_params,
-        })
+        Ok(api_send_max_result(r))
     })
 }
 
@@ -1863,11 +2292,7 @@ pub fn estimate_payment_link_claim_max(
             None,
             wallet_sync::SendPurpose::PaymentLinkClaim,
         )?;
-        Ok(SendMaxEstimateResult {
-            amount_zatoshi: r.amount_zatoshi,
-            fee_zatoshi: r.fee_zatoshi,
-            needs_sapling_params: r.needs_sapling_params,
-        })
+        Ok(api_send_max_result(r))
     })
 }
 
@@ -1881,19 +2306,21 @@ pub fn execute_proposal(
     mnemonic_bytes: Vec<u8>,
     spend_params_path: Option<String>,
     output_params_path: Option<String>,
-) -> Result<ExecuteProposalResult, String> {
+) -> Result<ExecuteProposalResult, ApiWalletError> {
     catch(|| {
         let mnemonic_bytes = Zeroizing::new(mnemonic_bytes);
-        let seed = keys::mnemonic_bytes_to_seed(mnemonic_bytes.as_slice())?;
-        drop(mnemonic_bytes);
 
         let rt = tokio::runtime::Runtime::new().map_err(|e| format!("tokio: {e}"))?;
-        let r = rt.block_on(wallet_sync::execute_proposal(
+        let r = rt.block_on(wallet_sync::execute_proposal_with_seed_loader(
             &db_path,
             &lightwalletd_url,
             proposal_id,
             &send_flow_id,
-            seed,
+            move |_, _| {
+                let seed = keys::mnemonic_bytes_to_seed(mnemonic_bytes.as_slice())?;
+                drop(mnemonic_bytes);
+                Ok(seed)
+            },
             spend_params_path.as_deref(),
             output_params_path.as_deref(),
         ))?;
@@ -1920,7 +2347,7 @@ pub fn execute_proposal_with_macos_stored_mnemonic(
     password: String,
     spend_params_path: Option<String>,
     output_params_path: Option<String>,
-) -> Result<ExecuteProposalResult, String> {
+) -> Result<ExecuteProposalResult, ApiWalletError> {
     catch(|| {
         let password = Zeroizing::new(password.into_bytes());
         let rt = tokio::runtime::Runtime::new().map_err(|e| format!("tokio: {e}"))?;
@@ -2445,8 +2872,8 @@ pub fn prepare_orchard_migration_outbox(
     salt_base64: String,
 ) -> Result<IronwoodMigrationResult, String> {
     catch(|| {
-        let network = parse_network_and_migrate(&db_path, &network)?;
         let password = Zeroizing::new(password.into_bytes());
+        let network = parse_network_and_migrate(&db_path, &network)?;
         let rt = tokio::runtime::Runtime::new().map_err(|e| format!("tokio: {e}"))?;
         let result = rt.block_on(wallet_sync::IronwoodMigrationResult::prepare_outbox(
             &db_path,
@@ -2476,8 +2903,8 @@ pub fn export_orchard_migration_outbox(
     salt_base64: String,
 ) -> Result<Option<MigrationOutboxBatch>, String> {
     catch(|| {
-        let network = parse_network_and_migrate(&db_path, &network)?;
         let password = Zeroizing::new(password.into_bytes());
+        let network = parse_network_and_migrate(&db_path, &network)?;
         wallet_sync::IronwoodMigrationResult::export_outbox(
             &db_path,
             network,
@@ -2560,8 +2987,8 @@ pub fn broadcast_due_orchard_migration_transactions(
     salt_base64: String,
 ) -> Result<IronwoodMigrationResult, String> {
     catch(|| {
-        let network = parse_network_and_migrate(&db_path, &network)?;
         let password = Zeroizing::new(password.into_bytes());
+        let network = parse_network_and_migrate(&db_path, &network)?;
         let rt = tokio::runtime::Runtime::new().map_err(|e| format!("tokio: {e}"))?;
         let r = rt.block_on(wallet_sync::broadcast_due_orchard_migration_transactions(
             &db_path,
@@ -2599,8 +3026,8 @@ pub fn broadcast_one_due_orchard_migration_transaction(
     wallet_open_tip_height: Option<u32>,
 ) -> Result<IronwoodMigrationResult, String> {
     catch(|| {
-        let network = parse_network_and_migrate(&db_path, &network)?;
         let password = Zeroizing::new(password.into_bytes());
+        let network = parse_network_and_migrate(&db_path, &network)?;
         let rt = tokio::runtime::Runtime::new().map_err(|e| format!("tokio: {e}"))?;
         let r = rt.block_on(
             wallet_sync::broadcast_one_due_orchard_migration_transaction(
@@ -2711,7 +3138,7 @@ fn to_wallet_signed_messages(
         .collect()
 }
 
-pub async fn complete_orchard_migration_denominations_pczt(
+pub fn complete_orchard_migration_denominations_pczt(
     db_path: String,
     lightwalletd_url: String,
     network: String,
@@ -2721,31 +3148,34 @@ pub async fn complete_orchard_migration_denominations_pczt(
     password: String,
     salt_base64: String,
     approved_schedule: Vec<MigrationScheduledTransfer>,
-) -> Result<IronwoodMigrationResult, String> {
-    let network = parse_network_and_migrate(&db_path, &network)?;
-    let password = Zeroizing::new(password.into_bytes());
-    let signed_messages = to_wallet_signed_messages(signed_messages)?;
-    let r = wallet_sync::complete_orchard_migration_denominations_pczt(
-        &db_path,
-        &lightwalletd_url,
-        network,
-        &account_uuid,
-        &request_id,
-        signed_messages,
-        password.as_slice(),
-        &salt_base64,
-        to_wallet_migration_schedule(approved_schedule),
-    )
-    .await?;
-    Ok(IronwoodMigrationResult {
-        txids: r.txids,
-        status: r.status,
-        broadcasted_count: r.broadcasted_count,
-        total_count: r.total_count,
-        message: r.message,
-        fee_zatoshi: r.fee_zatoshi,
-        migrated_zatoshi: r.migrated_zatoshi,
-    })
+) -> impl std::future::Future<Output = Result<IronwoodMigrationResult, String>> {
+    // Protect the owned input now, before the returned future can be dropped.
+    let password = zeroize::Zeroizing::new(password);
+    async move {
+        let network = parse_network_and_migrate(&db_path, &network)?;
+        let signed_messages = to_wallet_signed_messages(signed_messages)?;
+        let r = wallet_sync::complete_orchard_migration_denominations_pczt(
+            &db_path,
+            &lightwalletd_url,
+            network,
+            &account_uuid,
+            &request_id,
+            signed_messages,
+            password.as_bytes(),
+            &salt_base64,
+            to_wallet_migration_schedule(approved_schedule),
+        )
+        .await?;
+        Ok(IronwoodMigrationResult {
+            txids: r.txids,
+            status: r.status,
+            broadcasted_count: r.broadcasted_count,
+            total_count: r.total_count,
+            message: r.message,
+            fee_zatoshi: r.fee_zatoshi,
+            migrated_zatoshi: r.migrated_zatoshi,
+        })
+    }
 }
 
 /// Prepares the split and migration PCZTs for one Keystone signing session.
@@ -2786,7 +3216,7 @@ pub fn prepare_orchard_migration_single_qr_pczt(
     })
 }
 
-pub async fn complete_orchard_migration_single_qr_pczt(
+pub fn complete_orchard_migration_single_qr_pczt(
     db_path: String,
     lightwalletd_url: String,
     network: String,
@@ -2795,30 +3225,33 @@ pub async fn complete_orchard_migration_single_qr_pczt(
     signed_messages: Vec<KeystoneSignedMigrationMessage>,
     password: String,
     salt_base64: String,
-) -> Result<IronwoodMigrationResult, String> {
-    let network = parse_network_and_migrate(&db_path, &network)?;
-    let password = Zeroizing::new(password.into_bytes());
-    let signed_messages = to_wallet_signed_messages(signed_messages)?;
-    let r = wallet_sync::complete_orchard_migration_single_qr_pczt(
-        &db_path,
-        &lightwalletd_url,
-        network,
-        &account_uuid,
-        &request_id,
-        signed_messages,
-        password.as_slice(),
-        &salt_base64,
-    )
-    .await?;
-    Ok(IronwoodMigrationResult {
-        txids: r.txids,
-        status: r.status,
-        broadcasted_count: r.broadcasted_count,
-        total_count: r.total_count,
-        message: r.message,
-        fee_zatoshi: r.fee_zatoshi,
-        migrated_zatoshi: r.migrated_zatoshi,
-    })
+) -> impl std::future::Future<Output = Result<IronwoodMigrationResult, String>> {
+    // Protect the owned input now, before the returned future can be dropped.
+    let password = zeroize::Zeroizing::new(password);
+    async move {
+        let network = parse_network_and_migrate(&db_path, &network)?;
+        let signed_messages = to_wallet_signed_messages(signed_messages)?;
+        let r = wallet_sync::complete_orchard_migration_single_qr_pczt(
+            &db_path,
+            &lightwalletd_url,
+            network,
+            &account_uuid,
+            &request_id,
+            signed_messages,
+            password.as_bytes(),
+            &salt_base64,
+        )
+        .await?;
+        Ok(IronwoodMigrationResult {
+            txids: r.txids,
+            status: r.status,
+            broadcasted_count: r.broadcasted_count,
+            total_count: r.total_count,
+            message: r.message,
+            fee_zatoshi: r.fee_zatoshi,
+            migrated_zatoshi: r.migrated_zatoshi,
+        })
+    }
 }
 
 pub fn prepare_orchard_migration_batch_pczt(
@@ -2879,8 +3312,8 @@ pub fn complete_orchard_migration_batch_pczt(
     salt_base64: String,
 ) -> Result<IronwoodMigrationResult, String> {
     catch(|| {
-        let network = parse_network_and_migrate(&db_path, &network)?;
         let password = Zeroizing::new(password.into_bytes());
+        let network = parse_network_and_migrate(&db_path, &network)?;
         let signed_messages = to_wallet_signed_messages(signed_messages)?;
         let r = wallet_sync::complete_orchard_migration_batch_pczt(
             &db_path,
@@ -2914,12 +3347,12 @@ pub fn migrate_orchard_to_ironwood_with_macos_stored_mnemonic(
     space_preparation_broadcasts: bool,
 ) -> Result<IronwoodMigrationResult, String> {
     catch(|| {
+        let password_bytes = Zeroizing::new(password.into_bytes());
         let network = parse_network_and_migrate(&db_path, &network)?;
-        let password_bytes = password.into_bytes();
         let seed = secret_store::seed_from_macos_stored_mnemonic(
             network,
             &account_uuid,
-            Zeroizing::new(password_bytes.clone()),
+            password_bytes.clone(),
         )?;
 
         let rt = tokio::runtime::Runtime::new().map_err(|e| format!("tokio: {e}"))?;
@@ -2929,7 +3362,7 @@ pub fn migrate_orchard_to_ironwood_with_macos_stored_mnemonic(
             network,
             &account_uuid,
             seed,
-            Zeroizing::new(password_bytes),
+            password_bytes,
             &salt_base64,
             to_wallet_migration_schedule(approved_schedule),
             wallet_sync::PreparationTimingPolicy::from_spacing_enabled(
@@ -3028,10 +3461,8 @@ pub fn shield_transparent_balance(
     mnemonic_bytes: Vec<u8>,
 ) -> Result<ShieldTransparentResult, ApiWalletError> {
     catch(|| {
-        let network = parse_network_and_migrate(&db_path, &network)?;
         let mnemonic_bytes = Zeroizing::new(mnemonic_bytes);
-        let seed = keys::mnemonic_bytes_to_seed(mnemonic_bytes.as_slice())?;
-        drop(mnemonic_bytes);
+        let network = parse_network_and_migrate(&db_path, &network)?;
 
         let rt = tokio::runtime::Runtime::new().map_err(|e| format!("tokio: {e}"))?;
         let r = rt.block_on(wallet_sync::shield_transparent_balance(
@@ -3039,7 +3470,11 @@ pub fn shield_transparent_balance(
             &lightwalletd_url,
             network,
             &account_uuid,
-            seed,
+            move || {
+                let seed = keys::mnemonic_bytes_to_seed(mnemonic_bytes.as_slice())?;
+                drop(mnemonic_bytes);
+                Ok(seed)
+            },
         ))?;
         Ok(ShieldTransparentResult {
             txids: r.txids,
@@ -3064,9 +3499,8 @@ pub fn shield_transparent_balance_with_macos_stored_mnemonic(
     password: String,
 ) -> Result<ShieldTransparentResult, ApiWalletError> {
     catch(|| {
-        let network = parse_network_and_migrate(&db_path, &network)?;
         let password = Zeroizing::new(password.into_bytes());
-        let seed = secret_store::seed_from_macos_stored_mnemonic(network, &account_uuid, password)?;
+        let network = parse_network_and_migrate(&db_path, &network)?;
 
         let rt = tokio::runtime::Runtime::new().map_err(|e| format!("tokio: {e}"))?;
         let r = rt.block_on(wallet_sync::shield_transparent_balance(
@@ -3074,7 +3508,7 @@ pub fn shield_transparent_balance_with_macos_stored_mnemonic(
             &lightwalletd_url,
             network,
             &account_uuid,
-            seed,
+            || secret_store::seed_from_macos_stored_mnemonic(network, &account_uuid, password),
         ))?;
         Ok(ShieldTransparentResult {
             txids: r.txids,
@@ -3159,6 +3593,8 @@ pub fn set_transaction_status(
 
 // ======================== Transaction History ========================
 
+// Lets the fields carry `#[frb(...)]` attributes.
+#[frb]
 pub struct TransactionInfo {
     pub txid_hex: String,
     pub mined_height: u64,
@@ -3188,6 +3624,18 @@ pub struct TransactionInfo {
     /// Whether later discovery or enhancement can still change this entry.
     /// A provisional debit is a net amount, not a payment amount.
     pub provisional: bool,
+    /// Whether the entry is provisional only because private recovery is
+    /// still checking its transparent side, or its history has not been read
+    /// yet (as right after Private queries is turned on). False for an entry
+    /// that waits on scanning or lacks payment details.
+    #[frb(default = false)]
+    pub awaits_private_check: bool,
+    /// Whether every effect the account has in the entry is settled: no
+    /// scan or private check still running can change it. A provisional
+    /// entry whose effects are settled stays provisional until the wallet
+    /// learns more another way.
+    #[frb(default = false)]
+    pub effects_settled: bool,
     /// Whether `display_amount` is a balance movement that retains its fee,
     /// rather than an established payment. Show it as a net change, including
     /// when the account's fee share is unknown.
@@ -3474,6 +3922,9 @@ fn api_transaction_info(t: wallet_sync::TransactionInfo) -> TransactionInfo {
         created_time: t.created_time,
         details_complete: t.details_complete,
         provisional: t.provisional,
+        // A row settled after its history was read is not waiting.
+        awaits_private_check: t.provisional && t.awaits_private_check,
+        effects_settled: t.effects_settled,
         amount_includes_fee: t.amount_includes_fee,
     }
 }
@@ -3746,17 +4197,17 @@ pub fn create_pczt_from_proposal(
     network: String,
     proposal_id: u64,
     send_flow_id: String,
-) -> Result<Vec<u8>, String> {
+) -> Result<Vec<u8>, ApiWalletError> {
     catch(|| {
         let network = parse_network_and_migrate(&db_path, &network)?;
         let rt = tokio::runtime::Runtime::new().map_err(|e| format!("tokio: {e}"))?;
-        rt.block_on(wallet_sync::create_pczt_from_proposal(
+        Ok(rt.block_on(wallet_sync::create_pczt_from_proposal(
             &db_path,
             &lightwalletd_url,
             network,
             proposal_id,
             &send_flow_id,
-        ))
+        ))?)
     })
 }
 
@@ -4146,5 +4597,232 @@ pub fn estimate_swap_funding_fee(
             &deposit_address,
             amount_zatoshi,
         )
+    })
+}
+
+/// Discover indexed Quantum-Safe receipts. A false result asks the unlocked signer for keys.
+/// Seed material is optional and zeroized on every path.
+pub fn refresh_bonsai_account(
+    db_path: String,
+    network: String,
+    lightwalletd_url: String,
+    account_uuid: String,
+    mnemonic_bytes: Option<Vec<u8>>,
+    password: Option<String>,
+) -> Result<bool, String> {
+    let mnemonic_bytes = mnemonic_bytes.map(Zeroizing::new);
+    let password = password.map(|password| Zeroizing::new(password.into_bytes()));
+    catch(|| {
+        let network = parse_network_and_migrate(&db_path, &network)?;
+        #[cfg(feature = "bonsai-regtest")]
+        let _pq_network = crate::wallet::network::enter_pq_network(network);
+        #[cfg(feature = "bonsai-regtest")]
+        {
+            if crate::wallet::network::bonsai_activation(network).is_none() {
+                return Err("Quantum-Safe payments are not configured for this network".into());
+            }
+            let seed = if let Some(bytes) = mnemonic_bytes {
+                Some(keys::mnemonic_bytes_to_seed(&bytes)?)
+            } else if let Some(password) = password {
+                Some(secret_store::seed_from_macos_stored_mnemonic(
+                    network,
+                    &account_uuid,
+                    password,
+                )?)
+            } else {
+                None
+            };
+            let rt = tokio::runtime::Runtime::new().map_err(|e| e.to_string())?;
+            rt.block_on(wallet_sync::bonsai::refresh_at(
+                &db_path,
+                &lightwalletd_url,
+                &account_uuid,
+                seed,
+            ))
+        }
+        #[cfg(not(feature = "bonsai-regtest"))]
+        {
+            let _ = (
+                network,
+                lightwalletd_url,
+                account_uuid,
+                mnemonic_bytes,
+                password,
+            );
+            Err("This build does not include Quantum-Safe Regtest".into())
+        }
+    })
+}
+
+/// Whether this build signs Quantum vault payments with a hardware wallet: a build with
+/// the `bonsai-hardware` feature.
+/// Dart offers hardware accounts the Quantum vault only when this is true.
+#[flutter_rust_bridge::frb(sync)]
+pub fn bonsai_hardware_enabled() -> bool {
+    cfg!(feature = "bonsai-hardware")
+}
+
+/// What the Keystone and Ledger Quantum vault entry points return, before reading the
+/// wallet, in a build without `bonsai-hardware`.
+#[cfg(not(feature = "bonsai-hardware"))]
+pub(crate) const BONSAI_HARDWARE_UNAVAILABLE: &str =
+    "This build does not sign Quantum-Safe payments with a hardware wallet";
+
+/// Runs Quantum-Safe discovery for a Keystone account and returns the key request to show
+/// the device as a `zcash-pczt` payload, or `None` once the account has every key it needs.
+pub fn bonsai_keystone_key_request(
+    db_path: String,
+    network: String,
+    lightwalletd_url: String,
+    account_uuid: String,
+) -> Result<Option<Vec<u8>>, String> {
+    catch(|| {
+        #[cfg(feature = "bonsai-hardware")]
+        {
+            let network = parse_network_and_migrate(&db_path, &network)?;
+            let _scope = crate::wallet::network::enter_pq_network(network);
+            if crate::wallet::network::bonsai_activation(network).is_none() {
+                return Err("Quantum-Safe payments are not activated on this network".into());
+            }
+            let rt = tokio::runtime::Runtime::new().map_err(|e| e.to_string())?;
+            rt.block_on(wallet_sync::bonsai::keystone::key_request(
+                &db_path,
+                &lightwalletd_url,
+                &account_uuid,
+            ))
+        }
+        #[cfg(not(feature = "bonsai-hardware"))]
+        {
+            let _ = (db_path, network, lightwalletd_url, account_uuid);
+            Err(BONSAI_HARDWARE_UNAVAILABLE.into())
+        }
+    })
+}
+
+/// Stores the receiver keys from the Keystone's reply to [`bonsai_keystone_key_request`].
+pub fn bonsai_keystone_provision(
+    db_path: String,
+    network: String,
+    account_uuid: String,
+    reply: Vec<u8>,
+) -> Result<(), String> {
+    catch(|| {
+        #[cfg(feature = "bonsai-hardware")]
+        {
+            let network = parse_network_and_migrate(&db_path, &network)?;
+            let _scope = crate::wallet::network::enter_pq_network(network);
+            if crate::wallet::network::bonsai_activation(network).is_none() {
+                return Err("Quantum-Safe payments are not activated on this network".into());
+            }
+            wallet_sync::bonsai::keystone::provision(&db_path, &account_uuid, &reply)
+        }
+        #[cfg(not(feature = "bonsai-hardware"))]
+        {
+            let _ = (db_path, network, account_uuid, reply);
+            Err(BONSAI_HARDWARE_UNAVAILABLE.into())
+        }
+    })
+}
+
+/// Returns the `zcash-pczt` payload Keystone signs for a Quantum-Safe proposal, or `None`
+/// when the proposal is an ordinary one, as every proposal is without `bonsai-hardware`.
+pub fn bonsai_keystone_sign_request(
+    db_path: String,
+    proposal_id: u64,
+    send_flow_id: String,
+) -> Result<Option<Vec<u8>>, String> {
+    catch(|| {
+        #[cfg(feature = "bonsai-hardware")]
+        {
+            wallet_sync::bonsai::keystone::sign_request(&db_path, proposal_id, &send_flow_id)
+        }
+        #[cfg(not(feature = "bonsai-hardware"))]
+        {
+            let _ = (db_path, proposal_id, send_flow_id);
+            Ok(None)
+        }
+    })
+}
+
+/// How long a Keystone takes over a reviewed Quantum-Safe payment.
+pub struct ApiKeystoneSigningTime {
+    /// The coins the payment spends.
+    pub coins: u32,
+    /// About how many seconds the Keystone takes to sign them.
+    pub sign_seconds: u32,
+    /// About how many seconds scanning the Keystone's signed reply takes.
+    pub scan_seconds: u32,
+}
+
+/// How long the Keystone takes to sign a reviewed Quantum-Safe proposal and Vizor to scan
+/// its reply, or `None` when the proposal is an ordinary one or not a Keystone account's,
+/// as every proposal is without `bonsai-hardware`.
+pub fn bonsai_keystone_signing_time(
+    db_path: String,
+    proposal_id: u64,
+    send_flow_id: String,
+) -> Result<Option<ApiKeystoneSigningTime>, String> {
+    catch(|| {
+        #[cfg(feature = "bonsai-hardware")]
+        {
+            let to_u32 = |n: usize| u32::try_from(n).unwrap_or(u32::MAX);
+            Ok(
+                wallet_sync::bonsai::keystone::signing_time(&db_path, proposal_id, &send_flow_id)?
+                    .map(|t| ApiKeystoneSigningTime {
+                        coins: to_u32(t.coins),
+                        sign_seconds: to_u32(t.sign_seconds),
+                        scan_seconds: to_u32(t.scan_seconds),
+                    }),
+            )
+        }
+        #[cfg(not(feature = "bonsai-hardware"))]
+        {
+            let _ = (db_path, proposal_id, send_flow_id);
+            Ok(None)
+        }
+    })
+}
+
+/// Stores and broadcasts a Quantum-Safe payment from the PCZT Keystone signed for
+/// [`bonsai_keystone_sign_request`].
+pub fn bonsai_keystone_finish(
+    db_path: String,
+    lightwalletd_url: String,
+    proposal_id: u64,
+    send_flow_id: String,
+    signed_pczt: Vec<u8>,
+) -> Result<ExecuteProposalResult, String> {
+    catch(|| {
+        #[cfg(feature = "bonsai-hardware")]
+        {
+            let rt = tokio::runtime::Runtime::new().map_err(|e| format!("tokio: {e}"))?;
+            let r = rt.block_on(wallet_sync::bonsai::keystone::finish(
+                &db_path,
+                &lightwalletd_url,
+                proposal_id,
+                &send_flow_id,
+                signed_pczt,
+            ))?;
+            Ok(ExecuteProposalResult {
+                txids: r.txids,
+                status: r.status,
+                broadcasted_count: r.broadcasted_count,
+                total_count: r.total_count,
+                message: r.message,
+                notices: api_broadcast_notices(r.notices),
+                broadcast_failure_kind: r.broadcast_failure_kind,
+            })
+        }
+        #[cfg(not(feature = "bonsai-hardware"))]
+        {
+            let _ = (
+                db_path,
+                lightwalletd_url,
+                proposal_id,
+                send_flow_id,
+                signed_pczt,
+            );
+            Err(BONSAI_HARDWARE_UNAVAILABLE.into())
+        }
     })
 }

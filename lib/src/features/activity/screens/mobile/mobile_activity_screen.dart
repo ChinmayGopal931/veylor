@@ -31,9 +31,11 @@ import '../../../swap/providers/swap_payout_discovery_provider.dart';
 import '../../../swap/widgets/swap_activity_status_auto_refresh.dart';
 import '../../swap_activity_row_items_provider.dart';
 import '../../swap_activity_row_mapper.dart';
+import '../../transaction_completeness.dart';
 import '../../widgets/activity_feed.dart';
 import '../../widgets/deferred_gift_card_recovery.dart';
 import 'mobile_transaction_status_screen.dart';
+import '../../private_details_marked_provider.dart';
 import '../../../private_usd/providers/private_usd_activity_provider.dart';
 import '../../../private_usd/widgets/mobile/private_usd_activity_rows.dart';
 
@@ -244,15 +246,18 @@ class _MobileActivityScreenState extends ConsumerState<MobileActivityScreen>
     GiftCardActivityMetadata? giftCard, {
     required bool privacyModeEnabled,
     required DateTime activityNow,
+    required bool privateCheckNoticeShown,
   }) {
     return ActivityEntry(
       timestamp:
           giftCard?.activityTimestamp ??
           transactionActivityTimestamp(transaction, now: activityNow),
+      transaction: transaction,
       row: buildTransactionActivityRow(
         context: context,
         transaction: transaction,
-        privateQueriesEnabled: ref.watch(enhancePirProvider),
+        privateQueriesEnabled: ref.watch(privateDetailsMarkedProvider),
+        privateCheckNoticeShown: privateCheckNoticeShown,
         showPendingEstimate: !ref
             .watch(activityEtaExcludedTxidsProvider)
             .contains(activityTxidKey(transaction.txidHex)),
@@ -400,6 +405,7 @@ class _MobileActivityScreenState extends ConsumerState<MobileActivityScreen>
             giftCardActivityIndex.metadataFor(tx, transactions: transactions),
             privacyModeEnabled: privacyModeEnabled,
             activityNow: activityNow,
+            privateCheckNoticeShown: false,
           ),
       for (final item in swapItems)
         ActivityEntry(
@@ -428,7 +434,7 @@ class _MobileActivityScreenState extends ConsumerState<MobileActivityScreen>
                 watchSwapFindingPayout(
                   ref,
                   accountUuid: accountUuid,
-                  awaitingTxid: item.payoutAwaitingDiscovery,
+                  awaitingTxids: item.payoutAwaitingDiscovery,
                 ),
           ),
         ),
@@ -438,13 +444,36 @@ class _MobileActivityScreenState extends ConsumerState<MobileActivityScreen>
     // The pager's page holds the wallet's rows, the transactions Private USD
     // rows stand in for among them. Private USD rows are all loaded, so one
     // shows only above the page's last row.
-    final sections = buildActivityFeedSections(context.l10n, [
+    final visible = [
       for (final entry in entries)
         if (pager == null ||
             (privateUsdEntries.contains(entry)
                 ? pager.showsUnpagedRow(entry.timestamp)
                 : pager.showsRow(entry.row.stableId)))
           entry,
+    ];
+    // Only the rows the page shows: a swap leg shows in its swap's row, and
+    // loaded rows past the page cut are not on screen.
+    final notice = privateCheckNotice(
+      [for (final entry in visible) ?entry.transaction],
+      privateQueriesEnabled: ref.watch(enhancePirProvider),
+      stop: ref.watch(
+        syncProvider.select((sync) => sync.value?.transparentStop),
+      ),
+    );
+    final sections = buildActivityFeedSections(context.l10n, [
+      for (final entry in visible)
+        switch (entry.transaction) {
+          final tx? when notice != null => _transactionEntry(
+            context,
+            tx,
+            giftCardActivityIndex.metadataFor(tx, transactions: transactions),
+            privacyModeEnabled: privacyModeEnabled,
+            activityNow: activityNow,
+            privateCheckNoticeShown: true,
+          ),
+          _ => entry,
+        },
     ]);
 
     final content = SwapActivityStatusAutoRefresh(
@@ -475,6 +504,7 @@ class _MobileActivityScreenState extends ConsumerState<MobileActivityScreen>
                         key: const ValueKey('mobile_activity_feed'),
                         sections: sections,
                         showHeader: false,
+                        privateCheckNotice: notice,
                         cardWidth: null,
                         rowKeyPrefix: 'mobile_activity',
                         scrollAnchor: _scrollAnchor,

@@ -1312,7 +1312,7 @@ void main() {
     expect(request.body?['recipient'], 'u1fresh-shielded-recipient');
     expect(quote.pairText, 'USDC -> ZEC');
     expect(quote.receiveEstimateText, '2 ZEC');
-    expect(quote.rateText, '1 USDC = 0.0143 ZEC');
+    expect(quote.rateText, '1 ZEC = 70.17 USDC');
     expect(intent.id, '0xexternal-deposit');
     expect(intent.status, SwapIntentStatus.awaitingExternalDeposit);
   });
@@ -1394,7 +1394,7 @@ void main() {
     final bscUsdc = supported.singleWhere(
       (asset) => asset.symbol == 'USDC' && asset.chainTicker == 'bsc',
     );
-    expect(bscUsdc.chainLabel, 'Binance Smart Chain');
+    expect(bscUsdc.chainLabel, 'BNB Smart Chain');
     expect(bscUsdc.tokenIconAsset, 'assets/swap/tokens/usdc.webp');
     expect(bscUsdc.chainIconKey, 'bsc');
     expect(bscUsdc.chainIconAsset, 'assets/swap/tokens/bnb.webp');

@@ -2,6 +2,7 @@ import 'package:flutter/widgets.dart';
 
 import '../../../../core/l10n/l10n.dart';
 import '../../../../core/theme/app_theme.dart';
+import '../../../../core/widgets/address_line_text.dart';
 import '../../../../core/widgets/mobile/mobile_address_verify_sheet.dart';
 import '../../../../core/widgets/review_info_row.dart';
 import '../../domain/swap_contract.dart';
@@ -16,10 +17,11 @@ class MobileSwapReviewHeaderRow {
     required this.asset,
     this.icon,
     this.bottomText,
+    this.bottomAddress,
     this.fullAddress,
     this.addressNetworkLabel,
     this.oneTimeAddress,
-  });
+  }) : assert(bottomText == null || bottomAddress == null);
 
   /// "You're paying" / "You're receiving".
   final String label;
@@ -33,9 +35,13 @@ class MobileSwapReviewHeaderRow {
   /// dollars, which are USDC but not USDC on Ethereum.
   final Widget? icon;
 
-  /// Small grey line under the amount — the fiat value or
-  /// "To: 0x1125 ... 17512".
+  /// Small grey line under the amount: the fiat value, or on Private USD's
+  /// rows a note on what the amount is.
   final String? bottomText;
+
+  /// The line under the amount when it names an address
+  /// ("To: 0x1125 ... 17512"), in place of [bottomText].
+  final AddressLine? bottomAddress;
 
   /// When set, the bottom strip gains the eye "Full address" action
   /// opening the chunked verify sheet — Figma `Verify Address`
@@ -94,6 +100,8 @@ class MobileSwapReviewHeader extends StatelessWidget {
     return ReviewInfoRow(
       label: row.label,
       value: row.amountText,
+      // A long amount shrinks to fit rather than losing digits to an ellipsis.
+      valueFit: BoxFit.scaleDown,
       leading:
           row.icon ??
           SwapAssetIcon(
@@ -102,6 +110,7 @@ class MobileSwapReviewHeader extends StatelessWidget {
             showChainBadge: !row.asset.isNativeZec,
           ),
       bottomLeftText: row.bottomText,
+      bottomLeftAddress: row.bottomAddress,
       trailing:
           trailing ??
           (fullAddress == null && row.oneTimeAddress != null

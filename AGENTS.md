@@ -30,8 +30,8 @@ fvm flutter test --tags mobile --run-skipped --dart-define=VIZOR_FORM_FACTOR=mob
 # Rust tests (run from project root or rust/)
 cd rust && cargo test
 
-# After changing Rust API files (rust/src/api/*.rs). Use the wrapper;
-# bare flutter_rust_bridge_codegen fails on rustc's expanded `super let`.
+# After changing Rust API files (rust/src/api/*.rs), use the wrapper.
+# It applies and checks secret-input guards, as well as FRB inspection shims.
 scripts/generate-rust-bridge.sh
 
 # Clear app from iOS simulator (keychain + state + uninstall)
@@ -53,7 +53,7 @@ log stream --predicate 'subsystem == "frb_user"' --level info
 | Mobile UI: shared components, pages, sheets, footers, haptics | `docs/mobile-ui.md` |
 | UI copy | `docs/copy.md`, `lib/l10n/glossary.yaml` |
 | Amounts and privacy mode (flip to hide included) | `docs/privacy-mode.md` |
-| Accounts, keys, passwords, providers, bootstrap, Rust modules, Tor, the chart, sending, Keystone, Ledger, signing cancellation, the wallet DB, crate versions | `docs/architecture.md` |
+| Accounts, keys, passwords, providers, bootstrap, Rust modules, Rust bridge generation and secret inputs, Tor, the chart, sending, Gift Card birthdays, Keystone, Ledger, signing cancellation, the wallet DB, crate versions | `docs/architecture.md` |
 | The sync engine and `SyncProvider` | `docs/sync.md` |
 | Send expiry, block times, network upgrades | `docs/network-upgrades.md` |
 | Ledger send, Gift Card, shielding, swap and voting flows | `docs/ledger/limitations.md` |
@@ -112,8 +112,8 @@ sections by name now means:
 - `docs/neon-look.md`: Neon look (Veylor).
 - `docs/mobile-ui.md`: Mobile UI Standards; Mobile Bottom Safe Area (iOS proportional padding); Mobile Page Footers; Mobile Sheets and the Keyboard; Mobile Cards.
 - `docs/private-usd.md`: Private USD.
-- `docs/architecture.md`: Architecture; Multi-Account Model; Wallet Password Policy; Account Creation and Home Setup; Mobile Screen Privacy; Dart Provider Structure; App Bootstrap; Sync; Rust Module Structure; Foreground Sync and Platform-Specific Migration Preparation; Network Upgrades; Tor and the network route; Home portfolio chart; iOS Preparation Confirmation Tracking; Send Flow; Ledger Device-App Limits; Signing Cancellation; Hardware Wallet (Keystone) Send Flow; Wallet Creation; Rust API Design Constraint; Key Security Model; WalletDb Initialization; Desktop Window Bootstrap; Figma comparison tooling; Hardware Wallet QR Codes; Crate Versions.
-- `docs/releases.md`: Google Play opt-out (VIZOR_DEGOOGLED); Android Package (VIZOR_APPLICATION_ID); Android direct APK (verifiable); Desktop identity (VIZOR_APPLICATION_ID); Veylor macOS release; Veylor Linux release; Release Notes.
+- `docs/architecture.md`: Architecture; Rust Bridge Generation and Secret Inputs; Multi-Account Model; Wallet Password Policy; Account Creation and Home Setup; Gift Card Birthday Verification; Mobile Screen Privacy; Dart Provider Structure; App Bootstrap; Sync; Rust Module Structure; Foreground Sync and Platform-Specific Migration Preparation; Network Upgrades; Tor and the network route; Home portfolio chart; iOS Preparation Confirmation Tracking; Send Flow; Ledger Device-App Limits; Signing Cancellation; Hardware Wallet (Keystone) Send Flow; Wallet Creation; Rust API Design Constraint; Key Security Model; WalletDb Initialization; Desktop Window Bootstrap; Figma comparison tooling; Hardware Wallet QR Codes; Crate Versions.
+- `docs/releases.md`: iOS Swap navigation (VIZOR_FORCE_DISABLE_IOS_MOBILE_SWAP); Google Play opt-out (VIZOR_DEGOOGLED); Android Package (VIZOR_APPLICATION_ID); Android direct APK (verifiable); Desktop identity (VIZOR_APPLICATION_ID); Veylor macOS release; Veylor Linux release; Release Notes.
 - `docs/testing.md`: Testing; clear-app.sh.
 - `docs/copy.md`: UI Copy Conventions.
 

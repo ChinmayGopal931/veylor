@@ -1,6 +1,7 @@
 import 'dart:ui' show Locale;
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:zcash_wallet/src/core/formatting/address_display.dart';
 import 'package:zcash_wallet/l10n/app_localizations.dart';
 import 'package:zcash_wallet/src/features/address_book/models/address_book_contact.dart';
 import 'package:zcash_wallet/src/features/swap/models/one_time_address_role.dart';
@@ -11,6 +12,96 @@ import 'package:zcash_wallet/src/features/swap/widgets/swap_status_page_content.
 import '../../support/test_l10n.dart';
 
 void main() {
+  group('unused ZEC of a completed swap that sent ZEC', () {
+    final now = DateTime.utc(2026, 11, 29, 10, 30);
+    const deposit =
+        'ddc976b4e29b5d69217d793f5b3a4df31b0d0f7c3f2ba8fa479055abdfcc0672';
+    const refund =
+        '51774b6cb53b40f48c4ea8b63b62809103734160bbb1d6c63eeea8adc00fe161';
+    const delivery =
+        '0xc92b81429b0cfa62bc134d82efa24e2eaa3637303697924d3b96f822618f47e4';
+
+    SwapIntent completed({
+      bool payMode = false,
+      String refunded = '14.67033711 ZEC',
+      SwapIntentStatus status = SwapIntentStatus.complete,
+      Duration since = const Duration(minutes: 10),
+    }) =>
+        _intent(
+          status: status,
+          direction: SwapDirection.zecToExternal,
+          externalAsset: SwapAsset.usdc,
+          depositTxHash: deposit,
+          providerRefundInfo: SwapProviderRefundInfo(
+            refundedAmountText: refunded,
+          ),
+        ).copyWith(
+          payMode: payMode,
+          completedAt: now.subtract(since),
+          originChainTxHashes: const [deposit],
+          destinationChainTxHashes: const [delivery, refund],
+        );
+
+    SwapActivityStatusPresentation present(
+      SwapIntent intent, {
+      String? returnTxHash,
+      bool privacyModeEnabled = false,
+    }) => swapActivityStatusPresentationForIntent(
+      testL10n,
+      _state(),
+      intent,
+      refundReturnTxHash: returnTxHash,
+      privacyModeEnabled: privacyModeEnabled,
+    );
+
+    test('every hash but the deposit may name the refund', () {
+      expect(swapRefundChainTxHashes(completed()), [delivery, refund]);
+    });
+
+    test('carries the amount and its receipt once the wallet holds it', () {
+      final presentation = present(completed(), returnTxHash: refund);
+      final unusedZec = presentation.unusedZec!;
+      expect(unusedZec.amountText, '14.67033711 ZEC');
+      expect(unusedZec.walletTxidHex, swapChainTxidToWalletTxidHex(refund));
+      // It sits under the details, not among them.
+      expect(
+        presentation.details.map((row) => row.label),
+        isNot(contains('Unused ZEC')),
+      );
+      expect(
+        present(
+          completed(payMode: true),
+          returnTxHash: refund,
+        ).unusedZec?.amountText,
+        '14.67033711 ZEC',
+      );
+    });
+
+    test('shows nothing until the wallet holds the refund', () {
+      // 1Click reported the amount, but no wallet transaction matches yet.
+      expect(present(completed()).unusedZec, isNull);
+      expect(present(completed(payMode: true)).unusedZec, isNull);
+    });
+
+    test('shows nothing for a zero refund or a swap that did not complete', () {
+      SwapUnusedZecPresentation? unusedOf(SwapIntent intent) =>
+          present(intent, returnTxHash: refund).unusedZec;
+      expect(unusedOf(completed(refunded: '0 ZEC')), isNull);
+      expect(unusedOf(completed(status: SwapIntentStatus.refunded)), isNull);
+    });
+
+    test('the unused amount is masked in privacy mode', () {
+      for (final payMode in [false, true]) {
+        final presentation = present(
+          completed(payMode: payMode),
+          returnTxHash: refund,
+          privacyModeEnabled: true,
+        );
+        _expectNoRawOrMixedAmounts(presentation, const ['14.67033711']);
+      }
+    });
+  });
+
   for (final lookup in [
     (
       address: ' t1deposit ',
@@ -136,6 +227,67 @@ void main() {
       expect(presentation.payLabel, pay, reason: status.name);
       expect(presentation.receiveLabel, receive, reason: status.name);
     }
+  });
+
+  test('groups both swap legs in every amount-bearing status', () {
+    for (final status in [
+      SwapIntentStatus.processing,
+      SwapIntentStatus.complete,
+      SwapIntentStatus.failed,
+      SwapIntentStatus.refunded,
+      SwapIntentStatus.incompleteDeposit,
+    ]) {
+      final intent =
+          _intent(
+            status: status,
+            direction: SwapDirection.zecToExternal,
+            externalAsset: SwapAsset.usdc,
+          ).copyWith(
+            sellAmount: '12450.25 ZEC',
+            receiveEstimate: '113000.000001 USDC',
+          );
+      final visible = swapActivityStatusPresentationForIntent(
+        testL10n,
+        _state(),
+        intent,
+      );
+      expect(visible.payAmountText, '12,450.25 ZEC', reason: status.name);
+      expect(
+        visible.receiveAmountText,
+        '113,000.000001 USDC',
+        reason: status.name,
+      );
+
+      final hidden = swapActivityStatusPresentationForIntent(
+        testL10n,
+        _state(),
+        intent,
+        privacyModeEnabled: true,
+      );
+      expect(hidden.payAmountText, '•••••• ZEC', reason: status.name);
+      expect(hidden.receiveAmountText, '•••••• USDC', reason: status.name);
+    }
+  });
+
+  test('groups realised slippage amounts and keeps the percentage visible', () {
+    final intent = _intent(
+      status: SwapIntentStatus.complete,
+      direction: SwapDirection.zecToExternal,
+      externalAsset: SwapAsset.usdc,
+    ).copyWith(realisedSlippageText: '1500.250001 USDC (1.5%)');
+
+    String slippage({required bool hidden}) => _detailValue(
+      swapActivityStatusPresentationForIntent(
+        testL10n,
+        _state(),
+        intent,
+        privacyModeEnabled: hidden,
+      ).details,
+      'Realized slippage',
+    );
+
+    expect(slippage(hidden: false), '1,500.250001 USDC (1.5%)');
+    expect(slippage(hidden: true), '•••••• USDC (1.5%)');
   });
 
   test('a private swap names the one-time address on its ZEC side', () {
@@ -268,7 +420,7 @@ void main() {
         );
         expect(presentation.steps.map((step) => step.kind), [
           SwapStatusStepKind.other,
-          SwapStatusStepKind.other,
+          SwapStatusStepKind.depositConfirmation,
           SwapStatusStepKind.swap,
           delivery,
         ], reason: '${l10n.localeName} $direction');
@@ -337,7 +489,7 @@ void main() {
       'USDC delivery tx',
     ]);
     expect(_detailValue(presentation.details, 'You paid'), '4.0000 ZEC');
-    expect(_detailValue(presentation.details, 'Rate'), '1 ZEC = 25 USDC');
+    expect(_detailValue(presentation.details, 'Rate'), '1 ZEC = 25.00 USDC');
     expect(
       _detailRow(presentation.details, 'ZEC tx (shielded)').copyText,
       'zec-shielded-spend-txid',
@@ -906,6 +1058,12 @@ void main() {
     expect(sending.receiveDetailText, startsWith('To: Treasury ('));
     expect(sending.receiveDetailText, contains('on Ethereum'));
     expect(sending.receiveDetailCopyText, recipientAddress);
+    // The line keeps its parts, so a narrow summary can drop the name or the
+    // chain instead of cutting the address.
+    expect(sending.receiveDetailAddress?.label, 'Treasury');
+    expect(sending.receiveDetailAddress?.before, 'To: ');
+    expect(sending.receiveDetailAddress?.after, ' on Ethereum');
+    expect(sending.receiveDetailAddress?.text, sending.receiveDetailText);
 
     final depositing = swapActivityStatusPresentationForIntent(
       testL10n,
@@ -926,6 +1084,8 @@ void main() {
     );
     expect(depositing.payDetailText, startsWith('Refund to: Treasury ('));
     expect(depositing.payDetailCopyText, recipientAddress);
+    expect(depositing.payDetailAddress?.label, 'Treasury');
+    expect(depositing.payDetailAddress?.text, depositing.payDetailText);
   });
 
   test('selected contact id distinguishes duplicate Activity labels', () {
@@ -1129,6 +1289,9 @@ void main() {
     final txRow = _detailRow(swap.details, 'USDC deposit tx');
     expect(txRow.copyText, '0xdeadbeefdeadbeefdeadbeef');
     expect(txRow.linkUri, isNull);
+    // The progress card explains the missing link from this flag.
+    expect(swap.explorerUri, isNull);
+    expect(swap.confidential, isTrue);
 
     final pay = swapActivityStatusPresentationForIntent(
       testL10n,
@@ -1294,7 +1457,7 @@ void main() {
     expect(_detailValue(presentation.details, 'Memo'), 'memo-7');
     expect(
       _detailValue(presentation.details, 'Deposit USDC to'),
-      '0xdeposit-address',
+      truncatedAddress('0xdeposit-address'),
     );
     expect(_detailValue(presentation.details, 'Refund fee'), '0.25 USDC');
     expect(
@@ -1382,7 +1545,7 @@ void main() {
     expect(_detailValue(presentation.details, 'Memo'), 'memo-7');
     expect(
       _detailValue(presentation.details, 'Deposit USDC to'),
-      '0xdeposit-address',
+      truncatedAddress('0xdeposit-address'),
     );
     expect(
       _detailValue(presentation.details, 'Deposit deadline'),
@@ -1431,7 +1594,7 @@ void main() {
     expect(pay.payStatus!.convertedFromText, '•••••• ZEC');
     // No confirmed deposit fee yet: fixed copy, nothing to mask.
     expect(pay.payStatus!.transactionFeeText, 'Not reported');
-    expect(_detailValue(pay.details, 'Rate'), '1 ZEC = 70 USDC');
+    expect(_detailValue(pay.details, 'Rate'), '1 ZEC = 70.00 USDC');
     expect(_detailValue(pay.details, 'You paid'), '•••••• ZEC');
     expect(
       _detailValue(pay.details, 'Network + conversion fees'),
@@ -1563,12 +1726,13 @@ void main() {
   );
 
   test(
-    'claimed external deposit advances progress to the confirmation step',
+    'claimed external deposit waits for the provider before it is deposited',
     () {
       final awaiting = _intent(
         status: SwapIntentStatus.awaitingExternalDeposit,
         direction: SwapDirection.externalToZec,
         externalAsset: SwapAsset.usdc,
+        pair: 'USDC -> ZEC',
         depositAddress: '0xdeposit-address',
       );
       expect(
@@ -1580,16 +1744,38 @@ void main() {
         0,
       );
 
+      // The user's tap alone keeps the first step active, as sent.
       final claimed = awaiting.copyWith(
         depositClaimedAt: DateTime.utc(2026, 5, 29, 12),
       );
+      final claimedPresentation = swapActivityStatusPresentationForIntent(
+        testL10n,
+        _state(),
+        claimed,
+      );
+      expect(claimedPresentation.progressIndex, 0);
+      final sent = claimedPresentation.steps.first;
+      expect(sent.titleForState(SwapStatusStepState.active), 'USDC sent');
       expect(
-        swapActivityStatusPresentationForIntent(
-          testL10n,
-          _state(),
-          claimed,
-        ).progressIndex,
-        1,
+        sent.description,
+        'Waiting for NEAR Intents to detect your deposit.',
+      );
+      // The step after it waits with an hourglass, not a check.
+      expect(
+        claimedPresentation.steps[1].kind,
+        SwapStatusStepKind.depositConfirmation,
+      );
+
+      // Only the provider seeing the deposit completes the step.
+      final observed = swapActivityStatusPresentationForIntent(
+        testL10n,
+        _state(),
+        claimed.copyWith(status: SwapIntentStatus.depositObserved),
+      );
+      expect(observed.progressIndex, 1);
+      expect(
+        observed.steps.first.titleForState(SwapStatusStepState.complete),
+        'USDC Deposited',
       );
     },
   );
@@ -1716,6 +1902,7 @@ void _expectNoRawOrMixedAmounts(
       ?payStatus.refundedAmountText,
       ?payStatus.refundFeeText,
     ],
+    ?presentation.unusedZec?.amountText,
   ];
   final mixed = RegExp(r'\b(ZEC|USDC) (ZEC|USDC)\b');
   for (final text in texts) {

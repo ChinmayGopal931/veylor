@@ -13,6 +13,7 @@ import '../../../core/config/swap_feature_config.dart';
 import '../../../core/config/rpc_endpoint_config.dart';
 import '../../../core/l10n/l10n.dart';
 import '../../../core/zcash/network_upgrade_hold.dart';
+import '../../../core/zcash/send_funding.dart';
 import '../../../core/zcash/wallet_error_code.dart';
 import '../../ledger/ledger_capability.dart';
 import '../../../providers/zec_price_change_provider.dart';
@@ -20,6 +21,7 @@ import '../../../providers/account_provider.dart';
 import '../../../providers/block_spacing_provider.dart';
 import '../../../providers/app_security_provider.dart';
 import '../../../providers/rpc_endpoint_failover_provider.dart';
+import '../../../providers/gift_card_birthday_verifier.dart';
 import '../../../providers/sync_provider.dart';
 import '../../../providers/pending_activity_evidence_provider.dart';
 import '../../../rust/api/sync.dart' as rust_sync;
@@ -50,6 +52,96 @@ final paymentLinkServiceProvider = Provider<PaymentLinkService>((ref) {
     ref.read(paymentLinkRecoveryReconcilerProvider),
   );
 });
+
+/// In-memory creation context. The synchronous guard stays attached until the
+/// first durable secret write; it is never persisted with an issued card.
+class GiftCardFundingBirthday {
+  const GiftCardFundingBirthday({
+    required this.height,
+    required this.requireCurrent,
+  });
+
+  final int height;
+  final void Function() requireCurrent;
+}
+
+typedef _PreparedFundingLink = ({
+  VizorPaymentLink link,
+  GiftCardFundingBirthday birthday,
+});
+
+/// Shared by public Review prefetch and every real funding path. Public presets
+/// use a fresh agreement proof; Custom trusts only its configured server.
+final giftCardFundingBirthdayGetterProvider =
+    Provider<Future<GiftCardFundingBirthday> Function()>((ref) {
+      return () async {
+        final endpoints = ref.read(rpcEndpointFailoverProvider.notifier);
+        final network = ref
+            .read(rpcEndpointFailoverProvider)
+            .current
+            .networkName;
+        final birthdayEpoch = endpoints.giftCardBirthdayEpoch;
+        late final GiftCardBirthdayResult result;
+        if (network == 'regtest' && kPaymentLinkRegtestEnabled) {
+          result = GiftCardBirthdayResult(
+            height: await endpoints.getLatestBlockHeight(),
+          );
+        } else {
+          if (network != 'main') {
+            throw StateError('Gift Cards require mainnet.');
+          }
+          if (isCustomRpcEndpointConfig(
+            ref.read(rpcEndpointFailoverProvider).primary,
+          )) {
+            result = await endpoints.getGiftCardBirthday();
+          } else {
+            final activation = await rust_wallet.getChainUpgradeStatusAtHeight(
+              network: network,
+              tipHeight: BigInt.zero,
+            );
+            if (!ref.mounted ||
+                ref.read(rpcEndpointFailoverProvider).current.networkName !=
+                    network) {
+              throw StateError('Gift Card network changed.');
+            }
+            endpoints.requireGiftCardBirthdayCurrent(
+              birthdayEpoch,
+              network: network,
+            );
+            result = await endpoints.getGiftCardBirthday(
+              activationHeight: activation.nu63ActivationHeight ?? BigInt.zero,
+              scannedHeight: BigInt.from(
+                ref.read(syncProvider).value?.scannedHeight ?? 0,
+              ),
+            );
+          }
+        }
+        final context = GiftCardFundingBirthday(
+          height: result.height.toInt(),
+          requireCurrent: () {
+            if (!ref.mounted) throw StateError('Gift Card network changed.');
+            endpoints.requireGiftCardBirthdayCurrent(
+              birthdayEpoch,
+              network: network,
+            );
+            if (result.verifiedTip case final tip?) {
+              final scanned = BigInt.from(
+                ref.read(syncProvider).value?.scannedHeight ?? 0,
+              );
+              if (tip < scanned - BigInt.from(giftCardBirthdayLookback)) {
+                throw StateError(
+                  'Gift Card birthday is behind the scanned wallet.',
+                );
+              }
+            }
+          },
+        );
+        // Sync may have advanced while peers were being checked. Fail before native
+        // secret generation, and keep this same guard for the storage queue.
+        context.requireCurrent();
+        return context;
+      };
+    });
 
 const kPaymentLinkShareConfirmationTarget = 1;
 const _paymentLinkClaimMetadataWriteAttempts = 2;
@@ -608,6 +700,23 @@ class PaymentLinkClaimInFlightException implements Exception {
   String toString() => 'This gift card is already being received.'; // l10n-ignore: exception text, UI branches on the type
 }
 
+/// This wallet already received the Gift Card, so nothing is left to claim.
+///
+/// [destinationAccountUuid] names the receiving account, which may since have
+/// been removed. [address] is the Card's, which an address-free link lacks.
+class PaymentLinkAlreadyReceivedException implements Exception {
+  const PaymentLinkAlreadyReceivedException({
+    required this.address,
+    required this.destinationAccountUuid,
+  });
+
+  final String address;
+  final String? destinationAccountUuid;
+
+  @override
+  String toString() => 'This gift card was already received in this wallet.'; // l10n-ignore: exception text, UI branches on the type
+}
+
 /// A pasted Gift Card belongs to a different Zcash network than the wallet.
 ///
 /// This is a permanent property of the link, not a transient lookup failure,
@@ -753,6 +862,7 @@ class PaymentLinkService
               network: endpoint.networkName,
             );
             final estimate = await rust_sync.estimateSendMax(
+              fundingPool: kShieldedOnlyFundingPool,
               dbPath: dbPath,
               network: endpoint.networkName,
               accountUuid: sourceAccountUuid,
@@ -800,6 +910,7 @@ class PaymentLinkService
               claimFeeReserveZatoshi: reserve,
             );
             final fundingFee = await rust_sync.estimateFee(
+              fundingPool: kShieldedOnlyFundingPool,
               dbPath: dbPath,
               network: endpoint.networkName,
               accountUuid: sourceAccountUuid,
@@ -840,14 +951,22 @@ class PaymentLinkService
       throw ArgumentError('Invalid Gift Card batch.');
     }
     final endpoint = _ref.read(rpcEndpointFailoverProvider).current;
-    final birthdayHeight = await _ref
-        .read(rpcEndpointFailoverProvider.notifier)
-        .getLatestBlockHeight();
+    final endpoints = _ref.read(rpcEndpointFailoverProvider.notifier);
+    final birthdayEpoch = endpoints.giftCardBirthdayEpoch;
+    final birthday = await _ref.read(giftCardFundingBirthdayGetterProvider)();
+    if (_ref.read(rpcEndpointFailoverProvider).current.networkName !=
+        endpoint.networkName) {
+      throw StateError('Gift Card network changed.');
+    }
+    endpoints.requireGiftCardBirthdayCurrent(
+      birthdayEpoch,
+      network: endpoint.networkName,
+    );
     final reserve = await claimFeeReserve(network: endpoint.networkName);
     final links = <VizorPaymentLink>[];
     for (var index = 0; index < count; index++) {
       links.add(
-        await _createFundingLink(
+        (await _createFundingLink(
           amountZatoshi: amountZatoshi,
           sourceAccountUuid: sourceAccountUuid,
           presentation: artworkIds == null
@@ -857,8 +976,8 @@ class PaymentLinkService
                   message: presentation.message,
                   fiatSnapshot: presentation.fiatSnapshot,
                 ),
-          birthdayHeight: birthdayHeight.toInt(),
-        ),
+          birthday: birthday,
+        )).link,
       );
     }
     // Quote before saving, so a quote that fails (such as an amount above the
@@ -888,11 +1007,16 @@ class PaymentLinkService
     }
     await validateFundingReserve(reserve, network: endpoint.networkName);
     final batchId = _newSendFlowId();
+    endpoints.requireGiftCardBirthdayCurrent(
+      birthdayEpoch,
+      network: endpoint.networkName,
+    );
     await _recoveryStore.saveBatchDrafts(
       batchId: batchId,
       links: links,
       sourceAccountUuid: sourceAccountUuid,
       claimFeeReserveZatoshi: reserve,
+      validateCreation: birthday.requireCurrent,
     );
     return PaymentLinkBatchDraft(
       id: batchId,
@@ -1047,11 +1171,12 @@ class PaymentLinkService
       amountZatoshi,
       reserve,
     );
-    final link = await _createFundingLink(
+    final prepared = await _createFundingLink(
       amountZatoshi: amountZatoshi,
       sourceAccountUuid: sourceAccountUuid,
       presentation: presentation,
     );
+    final link = prepared.link;
     // Gift Card funding uses one generated shielded UA and one transaction.
     // The current selector's multi-step TEX path cannot apply to this address.
     // The common send result still uses `txids`; that does not imply multi-tx
@@ -1059,6 +1184,7 @@ class PaymentLinkService
     final funding = await PaymentLinkFundingRecovery(_recoveryStore)
         .fund<rust_sync.ExecuteProposalResult>(
           claimFeeReserveZatoshi: reserve,
+          validateCreation: prepared.birthday.requireCurrent,
           link: link,
           sourceAccountUuid: sourceAccountUuid,
           createTransaction: (markSubmissionStarted) async {
@@ -1168,12 +1294,14 @@ class PaymentLinkService
       amountZatoshi,
       reserve,
     );
-    final link = await _createFundingLink(
+    final prepared = await _createFundingLink(
       amountZatoshi: amountZatoshi,
       sourceAccountUuid: sourceAccountUuid,
       presentation: presentation,
     );
+    final link = prepared.link;
     await _recoveryStore.saveDraft(
+      validateCreation: prepared.birthday.requireCurrent,
       claimFeeReserveZatoshi: reserve,
       link: link,
       sourceAccountUuid: sourceAccountUuid,
@@ -1209,11 +1337,11 @@ class PaymentLinkService
     }
   }
 
-  Future<VizorPaymentLink> _createFundingLink({
+  Future<_PreparedFundingLink> _createFundingLink({
     required BigInt amountZatoshi,
     required String sourceAccountUuid,
     PaymentLinkPresentation? presentation,
-    int? birthdayHeight,
+    GiftCardFundingBirthday? birthday,
   }) async {
     if (sourceAccountUuid.isEmpty) {
       throw StateError('No active account.');
@@ -1229,6 +1357,19 @@ class PaymentLinkService
     if (!VizorPaymentLink.supportsNetwork(endpoint.networkName)) {
       throw StateError('Payment links are only available on mainnet.');
     }
+    final endpoints = _ref.read(rpcEndpointFailoverProvider.notifier);
+    final birthdayEpoch = endpoints.giftCardBirthdayEpoch;
+    final fundingBirthday =
+        birthday ?? await _ref.read(giftCardFundingBirthdayGetterProvider)();
+    if (_ref.read(rpcEndpointFailoverProvider).current.networkName !=
+        endpoint.networkName) {
+      throw StateError('Gift Card network changed.');
+    }
+    endpoints.requireGiftCardBirthdayCurrent(
+      birthdayEpoch,
+      network: endpoint.networkName,
+    );
+    fundingBirthday.requireCurrent();
     final paymentAccount = await rust_wallet.generateSoftwareAccount(
       network: endpoint.networkName,
     );
@@ -1237,18 +1378,12 @@ class PaymentLinkService
       throw StateError('Payment link account was created without an address.');
     }
 
-    final linkBirthdayHeight =
-        birthdayHeight ??
-        (await _ref
-                .read(rpcEndpointFailoverProvider.notifier)
-                .getLatestBlockHeight())
-            .toInt();
     final link = VizorPaymentLink(
       network: endpoint.networkName,
       address: ephemeralAddress,
       amountZatoshi: amountZatoshi,
       mnemonic: paymentAccount.mnemonic,
-      birthdayHeight: linkBirthdayHeight,
+      birthdayHeight: fundingBirthday.height,
       label: 'Payment link', // l10n-ignore: stored link label, data
       createdAt: DateTime.now(),
       presentation: presentation,
@@ -1256,8 +1391,13 @@ class PaymentLinkService
     // Fail before saving or funding a draft if the selected share format cannot
     // represent it. All funding signers use this same creation path.
     await preparePaymentLinkShareUri(link);
+    endpoints.requireGiftCardBirthdayCurrent(
+      birthdayEpoch,
+      network: endpoint.networkName,
+    );
+    fundingBirthday.requireCurrent();
     link.toRecoveryUri();
-    return link;
+    return (link: link, birthday: fundingBirthday);
   }
 
   @override
@@ -2072,6 +2212,14 @@ class PaymentLinkService
       if (existingRecord?.isClaimInFlight ?? false) {
         throw const PaymentLinkClaimInFlightException();
       }
+      // This wallet already took the balance; a scan could only report an
+      // empty Card, so say where it went instead.
+      if (existingRecord?.status == PaymentLinkReceivedStatus.received) {
+        throw PaymentLinkAlreadyReceivedException(
+          address: link.address,
+          destinationAccountUuid: existingRecord!.destinationAccountUuid,
+        );
+      }
       log('PaymentLinkClaim: recovery address validated');
 
       final check = await _claimWallet.runClaimCheck(
@@ -2555,6 +2703,7 @@ class PaymentLinkService
               amountZatoshi: amountZatoshi,
             )
           : rust_sync.proposeSend(
+              fundingPool: kShieldedOnlyFundingPool,
               dbPath: proposalDbPath,
               network: network,
               accountUuid: fromAccountUuid,

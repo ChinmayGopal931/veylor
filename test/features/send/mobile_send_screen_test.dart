@@ -2,17 +2,24 @@
 library;
 
 import 'dart:async';
+import 'dart:ui' show CheckedState, ImageByteFormat;
 
 import '../../figma_compare/figma_compare_font_loader.dart';
 
 import 'package:flutter/material.dart';
-import 'package:flutter/rendering.dart' show RenderParagraph;
+import 'package:flutter/rendering.dart'
+    show RenderParagraph, RenderRepaintBoundary;
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart'
     as frb;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
+import 'package:mobile_scanner/mobile_scanner.dart';
+import 'package:zcash_wallet/src/providers/quantum_safe_discovery_provider.dart'
+    show quantumSafeWalletDbPathProvider;
+import 'package:zcash_wallet/src/core/formatting/address_display.dart';
+import 'package:zcash_wallet/src/core/layout/mobile/mobile_top_nav.dart';
 import 'package:zcash_wallet/src/app_bootstrap.dart';
 import 'package:zcash_wallet/src/core/config/rpc_endpoint_config.dart';
 import 'package:zcash_wallet/src/core/formatting/zec_amount.dart';
@@ -24,12 +31,17 @@ import 'package:zcash_wallet/src/core/widgets/app_icon.dart';
 import 'package:zcash_wallet/src/core/widgets/app_profile_picture.dart';
 import 'package:zcash_wallet/src/core/widgets/comma_to_dot_input_formatter.dart';
 import 'package:zcash_wallet/src/core/widgets/decimal_amount_input_formatter.dart';
+import 'package:zcash_wallet/src/core/widgets/mobile/mobile_surface_card.dart'
+    show NeonGlassPanelPainter;
 import 'package:zcash_wallet/src/features/address_book/models/address_book_contact.dart';
 import 'package:zcash_wallet/src/features/address_book/providers/address_book_provider.dart';
+import 'package:zcash_wallet/src/features/address_scan/widgets/mobile_address_scan_view.dart'
+    show MobileScanOutcome;
 import 'package:zcash_wallet/src/features/migration/providers/ironwood_migration_announcement_provider.dart';
 import 'package:zcash_wallet/src/features/donation/donation_config.dart';
 import 'package:zcash_wallet/src/features/send/models/send_prefill_args.dart';
 import 'package:zcash_wallet/src/features/send/models/send_scan_result.dart';
+import 'package:zcash_wallet/src/features/send/screens/mobile/mobile_send_scan_screen.dart';
 import 'package:zcash_wallet/src/features/send/screens/mobile/mobile_send_screen.dart';
 import 'package:zcash_wallet/src/features/send/services/payment_request_precheck.dart';
 import 'package:zcash_wallet/src/features/send/services/recent_send_recipients.dart';
@@ -37,13 +49,16 @@ import 'package:zcash_wallet/src/features/send/services/send_flow.dart';
 import 'package:zcash_wallet/src/features/send/services/send_proving_key_warmup.dart';
 import 'package:zcash_wallet/src/features/send/widgets/payment_request_host.dart';
 import 'package:zcash_wallet/src/features/send/widgets/send_recipient_resolver.dart';
+import 'package:zcash_wallet/src/providers/post_quantum_activation_provider.dart';
 import 'package:zcash_wallet/src/providers/account_provider.dart';
+import 'package:zcash_wallet/src/providers/payment_request_flow_provider.dart';
 import 'package:zcash_wallet/src/core/zcash/spendable_wait.dart';
 import 'package:zcash_wallet/src/providers/spendable_wait_provider.dart';
 import 'package:zcash_wallet/src/providers/sync_provider.dart';
 import 'package:zcash_wallet/src/providers/zec_price_change_provider.dart';
 import 'package:zcash_wallet/src/rust/api/sync.dart';
 import 'package:zcash_wallet/src/rust/frb_generated.dart';
+import 'package:zcash_wallet/src/services/qr_scanner.dart';
 import 'package:zcash_wallet/src/core/l10n/app_language.dart';
 
 import '../../fakes/fake_zec_market_data_cache.dart';
@@ -83,6 +98,10 @@ int _estimateSendMaxCalls = 0;
 String? _lastEstimateSendMaxToAddress;
 String? _lastEstimateSendMaxMemo;
 String? _lastProposeToAddress;
+String? _lastFeePool;
+String? _lastMaxPool;
+String? _lastProposalPool;
+String? _lastProposeAccountUuid;
 String? _lastProposeMemo;
 _SendMaxEstimateBuilder? _sendMaxEstimateBuilder;
 
@@ -98,7 +117,28 @@ int _proposeCalls = 0;
 bool _nativeSyncRunning = false;
 int _nativeBalanceReads = 0;
 
+var _ledgerPq = false;
+int _quotedCoins = 0;
+
 class _RustApiFake implements RustLibApi {
+  @override
+  Future<int> crateApiSyncEstimateLedgerPqCoins({
+    required String dbPath,
+    required String network,
+    required String accountUuid,
+    required String toAddress,
+    required BigInt amountZatoshi,
+  }) async => _quotedCoins;
+
+  @override
+  bool crateApiSyncBonsaiHardwareEnabled() => _ledgerPq;
+
+  @override
+  bool crateApiLedgerLedgerBonsaiOwnsProposal({
+    required BigInt proposalId,
+    required String sendFlowId,
+  }) => _ledgerPq;
+
   @override
   bool crateApiSyncIsSyncRunning() => _nativeSyncRunning;
 
@@ -145,6 +185,7 @@ class _RustApiFake implements RustLibApi {
         isValid: true,
         addressType: 'transparent',
         wrongNetwork: false,
+        texAddress: _texAddress,
       );
     }
     return const AddressValidationResult(
@@ -162,7 +203,9 @@ class _RustApiFake implements RustLibApi {
     required String toAddress,
     required BigInt amountZatoshi,
     String? memo,
+    String? fundingPool,
   }) async {
+    _lastFeePool = fundingPool;
     // Real fee estimation crosses the FFI boundary and takes real time;
     // the timer keeps an in-flight validation window open so tests can
     // assert Continue stays blocked until the estimate lands.
@@ -177,8 +220,10 @@ class _RustApiFake implements RustLibApi {
     required String accountUuid,
     required String toAddress,
     String? memo,
+    String? fundingPool,
   }) async {
     _estimateSendMaxCalls++;
+    _lastMaxPool = fundingPool;
     _lastEstimateSendMaxToAddress = toAddress;
     _lastEstimateSendMaxMemo = memo;
     final builder = _sendMaxEstimateBuilder;
@@ -201,9 +246,12 @@ class _RustApiFake implements RustLibApi {
     required String toAddress,
     required BigInt amountZatoshi,
     String? memo,
+    String? fundingPool,
   }) async {
     _proposeCalls++;
     _lastProposeToAddress = toAddress;
+    _lastProposalPool = fundingPool;
+    _lastProposeAccountUuid = accountUuid;
     _lastProposeMemo = memo;
     final completer = _proposeSendCompleter;
     if (completer != null) return completer.future;
@@ -240,6 +288,7 @@ class _TestZecUsdPriceNotifier extends Notifier<double?> {
 }
 
 AppBootstrapState _bootstrap({
+  String network = 'main',
   AccountState? accountState,
   bool privacyModeEnabled = false,
 }) => AppBootstrapState(
@@ -252,8 +301,8 @@ AppBootstrapState _bootstrap({
         activeAddress: 'u1activeaddress',
       ),
   initialSyncSnapshot: AppSyncSnapshot.empty,
-  network: 'main',
-  rpcEndpointConfig: defaultRpcEndpointConfig('main'),
+  network: network,
+  rpcEndpointConfig: defaultRpcEndpointConfig(network),
   themeMode: ThemeMode.light,
   privacyModeEnabled: privacyModeEnabled,
   isPasswordConfigured: true,
@@ -272,6 +321,53 @@ class _FakeSyncNotifier extends SyncNotifier {
 
   @override
   Future<void> refreshAfterProposalRelease(String accountUuid) async {}
+}
+
+class _FundingSyncNotifier extends _FakeSyncNotifier {
+  final discoveryRequests = <bool>[];
+
+  @override
+  Future<SyncState> build() async {
+    final initial = await super.build();
+    return initial.copyWith(
+      ironwoodBalance: initial.spendableBalance,
+      displayIronwoodBalance: initial.spendableBalance,
+    );
+  }
+
+  @override
+  Future<T> runWithAuthoritativeSpendable<T>({
+    required String accountUuid,
+    required Future<T> Function() operation,
+    bool quantumSafe = false,
+    bool prepareHardwareKeys = false,
+  }) {
+    discoveryRequests.add(quantumSafe);
+    if (quantumSafe) return operation();
+    return super.runWithAuthoritativeSpendable(
+      accountUuid: accountUuid,
+      operation: operation,
+    );
+  }
+
+  void keepOnlyDisplayedNotes() {
+    state = AsyncData(
+      state.requireValue.copyWith(
+        spendableBalance: BigInt.zero,
+        displaySpendableBalance: BigInt.from(500000000),
+        displaySpendableFreshness: SpendableBalanceFreshness.lastCompletedSync,
+      ),
+    );
+  }
+
+  void setPqBalance(BigInt value) {
+    state = AsyncData(
+      state.requireValue.copyWith(
+        quantumSafeBalance: value,
+        hasQuantumSafeBalanceData: true,
+      ),
+    );
+  }
 }
 
 class _CancelRecoverySyncNotifier extends _FakeSyncNotifier {
@@ -394,6 +490,7 @@ class _ControllableSnapshotSyncNotifier extends SyncNotifier {
   Future<void> waitForAuthoritativeSpendable({
     required String accountUuid,
     Duration timeout = const Duration(seconds: 30),
+    bool requireScanComplete = false,
   }) => _authoritative.future;
 
   void completeSync({BigInt? spendableBalance}) {
@@ -494,16 +591,24 @@ class _FakeAddressBookRepository implements AddressBookRepository {
 }
 
 Widget _app({
+  String network = 'main',
+  bool privacyModeEnabled = false,
+  String? initialAddressType,
+  bool initialMaxMode = false,
+  String? initialFundingPool,
+  bool refreshReviewFeeOnInit = false,
+  bool? postQuantumActive,
   bool initialReview = false,
   bool useRouteSteps = false,
   SendFlowKind flowKind = SendFlowKind.send,
   ValueChanged<SendReviewArgs>? onStatusRoute,
-  List<AddressBookContact> contacts = const [],
+  FutureOr<List<AddressBookContact>> contacts = const [],
   AccountState? accountState,
   Map<String, AccountInfo> ownAccounts = const {},
   List<SendRecentRecipient> recents = const [],
   Future<List<SendRecentRecipient>> Function()? loadRecents,
   EdgeInsets viewPadding = EdgeInsets.zero,
+  double textScale = 1,
   MobileSendScanner? openScanner,
   String? initialRecipient,
   String? initialAmount,
@@ -522,6 +627,7 @@ Widget _app({
   BigInt? requestedAmountZatoshi,
   PaymentRequestPrecheck? precheck,
   ValueChanged<Object?>? onLedgerRoute,
+  AppThemeData? theme,
 }) {
   final router = GoRouter(
     initialLocation: '/send',
@@ -529,6 +635,9 @@ Widget _app({
       GoRoute(
         path: '/send',
         builder: (_, _) => MobileSendScreen(
+          initialFundingPool: initialFundingPool,
+          initialAddressType: initialAddressType,
+          initialMaxMode: initialMaxMode,
           loadWalletDbPath: () async => '/tmp/zcash-test',
           openScanner:
               openScanner ?? (_, {required String networkName}) async => null,
@@ -536,6 +645,7 @@ Widget _app({
           initialAmount: initialAmount,
           initialAmountReady: initialAmountReady,
           initialReview: initialReview,
+          refreshReviewFeeOnInit: refreshReviewFeeOnInit,
           useRouteSteps: useRouteSteps,
           flowKind: flowKind,
           initialFeeZatoshi: initialFeeZatoshi,
@@ -568,9 +678,18 @@ Widget _app({
   return ProviderScope(
     overrides: [
       appBootstrapProvider.overrideWithValue(
-        _bootstrap(accountState: accountState),
+        _bootstrap(
+          network: network,
+          accountState: accountState,
+          privacyModeEnabled: privacyModeEnabled,
+        ),
+      ),
+      quantumSafeWalletDbPathProvider.overrideWithValue(
+        () async => "/tmp/zcash-test",
       ),
       sendProvingKeyWarmupProvider.overrideWithValue(warmProvingKey ?? () {}),
+      if (postQuantumActive != null)
+        postQuantumActiveProvider.overrideWithValue(postQuantumActive),
       syncProvider.overrideWith(syncNotifier ?? _FakeSyncNotifier.new),
       ironwoodHomeMigrationPresentationProvider.overrideWithValue(migrationCta),
       zecMarketDataSourceProvider.overrideWithValue(
@@ -595,11 +714,13 @@ Widget _app({
       localizationsDelegates: appLocalizationsDelegates,
       routerConfig: router,
       builder: (context, c) {
-        final mediaQuery = MediaQuery.of(
-          context,
-        ).copyWith(padding: viewPadding, viewPadding: viewPadding);
+        final mediaQuery = MediaQuery.of(context).copyWith(
+          padding: viewPadding,
+          viewPadding: viewPadding,
+          textScaler: TextScaler.linear(textScale),
+        );
         return AppTheme(
-          data: AppThemeData.light,
+          data: theme ?? AppThemeData.light,
           child: MediaQuery(
             data: mediaQuery,
             // The scanner can hand back a payment request, which is answered
@@ -769,9 +890,12 @@ Widget _sendFlowRouterApp({
           return MobileSendScreen(
             useRouteSteps: true,
             initialAmountStep: true,
+            hasRecipientRouteBelow: true,
             initialSendFlowId: args.sendFlowId,
             initialRecipient: args.recipient,
             initialAddressType: args.addressType,
+            initialTexAddress: args.texAddress,
+            initialRequiresTransparentInputs: args.requiresTransparentInputs,
             initialAmount: args.amountText,
             initialFiatAmount: args.fiatAmountText,
             initialAmountInputMode: args.amountInputMode,
@@ -803,6 +927,8 @@ Widget _sendFlowRouterApp({
             initialSendFlowId: args.sendFlowId,
             initialRecipient: args.recipient,
             initialAddressType: args.addressType,
+            initialTexAddress: args.texAddress,
+            initialRequiresTransparentInputs: args.requiresTransparentInputs,
             initialAmount: args.amountText,
             initialFeeZatoshi: args.feeZatoshi,
             refreshReviewFeeOnInit: true,
@@ -825,7 +951,10 @@ Widget _sendFlowRouterApp({
         path: '/send/status',
         builder: (context, _) => TextButton(
           key: const ValueKey('mobile_send_status_pop'),
-          onPressed: context.canPop() ? () => context.pop() : null,
+          onPressed: context.canPop()
+              ? () =>
+                    context.pop(_ledgerPq ? LedgerReviewReturn.cancelled : null)
+              : null,
           child: Text(
             context.canPop() ? 'status can pop' : 'status cannot pop',
           ),
@@ -917,13 +1046,6 @@ Future<void> _toReviewStep(
   await tester.pumpAndSettle();
 }
 
-String _compactReviewAddress(String address) {
-  final value = address.trim();
-  if (value.length <= 18) return value;
-  return '${value.substring(0, 7)} .... '
-      '${value.substring(value.length - 7)}';
-}
-
 bool _sendRouteCanPop(WidgetTester tester) {
   final popScope = tester.widget<PopScope<void>>(find.byType(PopScope<void>));
   return popScope.canPop;
@@ -971,18 +1093,592 @@ void main() {
     _nativeSyncRunning = false;
     _nativeBalanceReads = 0;
     _proposeSendSucceeds = false;
+    _ledgerPq = false;
     _proposeSendCompleter = null;
     _proposalFeeZatoshi = BigInt.from(10000);
     _estimateSendMaxCalls = 0;
     _lastEstimateSendMaxToAddress = null;
     _lastEstimateSendMaxMemo = null;
     _lastProposeToAddress = null;
+    _lastFeePool = null;
+    _lastMaxPool = null;
+    _lastProposalPool = null;
+    _lastProposeAccountUuid = null;
     _lastProposeMemo = null;
     _sendMaxEstimateBuilder = null;
     final binding = TestWidgetsFlutterBinding.ensureInitialized();
     binding.platformDispatcher.views.first
       ..physicalSize = const Size(520, 1100)
       ..devicePixelRatio = 1.0;
+  });
+
+  testWidgets('Ordinary Send never offers public inputs', (tester) async {
+    final sync = _FundingSyncNotifier();
+    await tester.pumpWidget(
+      _app(postQuantumActive: true, syncNotifier: () => sync),
+    );
+    await tester.pumpAndSettle();
+    await _enterAddress(tester, _shieldedAddress);
+    final selector = find.byKey(const ValueKey('send_funding_pool'));
+    expect(selector, findsNothing);
+    sync.setPqBalance(BigInt.from(100000000));
+    await tester.pumpAndSettle();
+    expect(selector, findsNothing);
+    sync.setPqBalance(BigInt.zero);
+    await tester.pumpAndSettle();
+    expect(selector, findsNothing);
+    sync.setPqBalance(BigInt.from(100000000));
+    await tester.pumpAndSettle();
+    expect(selector, findsNothing);
+    sync.keepOnlyDisplayedNotes();
+    await tester.pumpAndSettle();
+    expect(selector, findsNothing);
+  });
+
+  testWidgets(
+    'editing a vault request with a memo stays on the recipient step',
+    (tester) async {
+      await tester.pumpWidget(
+        _app(
+          initialFundingPool: 'quantum_safe_only',
+          initialRecipient: _shieldedAddress,
+          initialAmount: '1',
+          isPaymentRequest: true,
+          initialMemo: 'invoice',
+          postQuantumActive: true,
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(
+        find.text('Messages aren’t supported for this post-quantum transfer.'),
+        findsOneWidget,
+      );
+      expect(_lastProposalPool, isNull);
+    },
+  );
+
+  for (final max in [false, true]) {
+    testWidgets(
+      'Ironwood review quotes skip PQ discovery until confirm (Max: $max)',
+      (tester) async {
+        _proposeSendSucceeds = true;
+        final sync = _FundingSyncNotifier();
+        await tester.pumpWidget(
+          _app(
+            initialRecipient: 'pq-test',
+            initialAddressType: 'quantum_safe',
+            initialAmount: '4.9999',
+            initialReview: true,
+            refreshReviewFeeOnInit: true,
+            initialMaxMode: max,
+            initialFeeZatoshi: BigInt.from(10000),
+            postQuantumActive: true,
+            syncNotifier: () => sync,
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(max ? _lastMaxPool : _lastFeePool, 'ironwood');
+        expect(sync.discoveryRequests, isNotEmpty);
+        expect(sync.discoveryRequests, everyElement(isFalse));
+        sync.discoveryRequests.clear();
+        await tester.tap(find.byKey(const ValueKey('mobile_send_confirm')));
+        await tester.pumpAndSettle();
+        expect(_lastProposalPool, 'ironwood');
+        expect(sync.discoveryRequests, [true]);
+      },
+    );
+  }
+
+  testWidgets(
+    'explicit legacy deposit keeps its own source through Max and confirmation',
+    (tester) async {
+      _proposeSendSucceeds = true;
+      await tester.pumpWidget(
+        _app(
+          initialFundingPool: 'transparent',
+          initialRecipient: 'pq-test',
+          initialAddressType: 'quantum_safe',
+          initialAmount: '4.9999',
+          initialReview: true,
+          refreshReviewFeeOnInit: true,
+          initialMaxMode: true,
+          initialFeeZatoshi: BigInt.from(10000),
+          flowKind: SendFlowKind.quantumSafeMoveIn,
+          postQuantumActive: true,
+          syncNotifier: _FundingSyncNotifier.new,
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Transparent'), findsOneWidget);
+      expect(_lastMaxPool, 'transparent');
+      await tester.tap(find.byKey(const ValueKey('mobile_send_confirm')));
+      await tester.pumpAndSettle();
+      expect(_lastProposalPool, 'transparent');
+    },
+  );
+
+  for (final count in [0, 6]) {
+    testWidgets(
+      'Ledger Vault review estimates only selected PQ inputs ($count)',
+      (tester) async {
+        _ledgerPq = true;
+        _proposeSendSucceeds = true;
+        SendReviewArgs? submitted;
+        _quotedCoins = count;
+        final sync = _FundingSyncNotifier();
+
+        await tester.pumpWidget(
+          _app(
+            network: 'test',
+            onStatusRoute: (args) => submitted = args,
+            initialFundingPool: 'quantum_safe_only',
+            initialRecipient: _transparentAddress,
+            postQuantumActive: true,
+            syncNotifier: () => sync,
+            accountState: const AccountState(
+              accounts: [
+                AccountInfo(
+                  uuid: 'account-1',
+                  name: 'Ledger',
+                  order: 0,
+                  isHardware: true,
+                  hardwareSignerKind: HardwareSignerKind.ledger,
+                ),
+              ],
+              activeAccountUuid: 'account-1',
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        sync.setPqBalance(BigInt.from(300000000));
+        await tester.pumpAndSettle();
+        // The testnet price placeholder animates while entering the amount.
+        Future<void> advance() async {
+          await tester.pump();
+          await tester.pump(const Duration(milliseconds: 600));
+          await tester.pump();
+        }
+
+        await tester.tap(find.byKey(const ValueKey('mobile_send_continue')));
+        await advance();
+        await tester.enterText(
+          find.byKey(const ValueKey('mobile_send_amount_input')),
+          '1',
+        );
+        await advance();
+        await tester.tap(
+          find.byKey(const ValueKey('mobile_send_review_button')),
+        );
+        await advance();
+        expect(_confirmButton(tester).onPressed, isNotNull);
+        expect(
+          find.text('Signing time'),
+          count > 0 ? findsOneWidget : findsNothing,
+        );
+        expect(
+          find.text('About 66 s'),
+          count > 0 ? findsOneWidget : findsNothing,
+        );
+        expect(_proposeCalls, 0);
+        await tester.tap(find.byKey(const ValueKey('mobile_send_confirm')));
+        await tester.pumpAndSettle();
+        expect(_proposeCalls, 1);
+        expect(submitted?.fromVault, isTrue);
+      },
+    );
+  }
+  testWidgets('Vault Send always quotes and proposes with PQ inputs', (
+    tester,
+  ) async {
+    _proposeSendSucceeds = true;
+    final sync = _FundingSyncNotifier();
+    SendReviewArgs? submitted;
+    await tester.pumpWidget(
+      _app(
+        initialFundingPool: 'quantum_safe_only',
+        initialRecipient: _transparentAddress,
+        postQuantumActive: true,
+        syncNotifier: () => sync,
+        onStatusRoute: (args) => submitted = args,
+      ),
+    );
+    await tester.pumpAndSettle();
+    sync.setPqBalance(BigInt.from(300000000));
+    await tester.pumpAndSettle();
+    expect(
+      find.byKey(const ValueKey('send_transparent_inputs_checkbox')),
+      findsNothing,
+    );
+    await tester.tap(find.byKey(const ValueKey('mobile_send_continue')));
+    await tester.pumpAndSettle();
+    await _enterAmount(tester, '1');
+    expect(_lastFeePool, 'quantum_safe_only');
+    await tester.tap(find.byKey(const ValueKey('mobile_send_review_button')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('mobile_send_confirm')));
+    await tester.pumpAndSettle();
+    expect(_lastProposalPool, 'quantum_safe_only');
+    expect(sync.discoveryRequests, everyElement(isTrue));
+    expect(submitted?.fromVault, isTrue);
+  });
+
+  testWidgets(
+    'transparent input selection belongs to recipient entry and reaches proposal',
+    (tester) async {
+      final semantics = tester.ensureSemantics();
+      try {
+        _proposeSendSucceeds = true;
+        SendReviewArgs? submitted;
+        await tester.pumpWidget(
+          _app(
+            initialRecipient: _transparentAddress,
+            onStatusRoute: (args) => submitted = args,
+          ),
+        );
+        await tester.pumpAndSettle();
+        final option = find.byKey(
+          const ValueKey('send_transparent_inputs_checkbox'),
+        );
+        expect(
+          tester.getSemantics(option).flagsCollection.isChecked,
+          CheckedState.isFalse,
+        );
+        await tester.tap(option);
+        await tester.pumpAndSettle();
+        // The scanner/list starts below the full option group after it grows.
+        expect(
+          tester
+              .getTopLeft(find.byKey(const ValueKey('mobile_send_scan_row')))
+              .dy,
+          greaterThanOrEqualTo(
+            tester
+                .getBottomLeft(
+                  find.byKey(const ValueKey('mobile_send_address_field_group')),
+                )
+                .dy,
+          ),
+        );
+        await tester.tap(find.byKey(const ValueKey('mobile_send_continue')));
+        await tester.pumpAndSettle();
+        expect(option, findsNothing);
+        expect(
+          find.byKey(const ValueKey('send_transparent_inputs_summary')),
+          findsNothing,
+        );
+        await tester.tap(find.byKey(const ValueKey('mobile_send_max_button')));
+        await tester.pumpAndSettle();
+        expect(_lastEstimateSendMaxToAddress, _texAddress);
+        await tester.tap(
+          find.byKey(const ValueKey('mobile_send_change_recipient')),
+        );
+        await tester.pumpAndSettle();
+        expect(
+          tester.getSemantics(option).flagsCollection.isChecked,
+          CheckedState.isTrue,
+        );
+        await tester.tap(find.byKey(const ValueKey('mobile_send_continue')));
+        await tester.pumpAndSettle();
+        await _enterAmount(tester, '1');
+        await tester.tap(
+          find.byKey(const ValueKey('mobile_send_review_button')),
+        );
+        await tester.pumpAndSettle();
+        await tester.tap(find.byKey(const ValueKey('mobile_send_confirm')));
+        await tester.pumpAndSettle();
+        expect(_lastProposeToAddress, _texAddress);
+        expect(_lastProposalPool, 'shielded_only');
+        expect(submitted?.address, _transparentAddress);
+        expect(submitted?.requiresTransparentInputs, isTrue);
+      } finally {
+        semantics.dispose();
+      }
+    },
+  );
+
+  testWidgets(
+    'transparent input selection survives real amount and review routes',
+    (tester) async {
+      final semantics = tester.ensureSemantics();
+      try {
+        await tester.pumpWidget(
+          _sendFlowRouterApp(initialRecipient: _transparentAddress),
+        );
+        await tester.pumpAndSettle();
+        await tester.tap(
+          find.byKey(const ValueKey('mobile_send_open_from_home')),
+        );
+        await tester.pumpAndSettle();
+        final option = find.byKey(
+          const ValueKey('send_transparent_inputs_checkbox'),
+        );
+        final summary = find.byKey(
+          const ValueKey('send_transparent_inputs_summary'),
+        );
+        await tester.tap(option);
+        await tester.pumpAndSettle();
+        await tester.tap(find.byKey(const ValueKey('mobile_send_continue')));
+        await tester.pumpAndSettle();
+        expect(option, findsNothing);
+        expect(summary, findsNothing);
+        await _enterAmount(tester, '1');
+        await tester.tap(
+          find.byKey(const ValueKey('mobile_send_change_recipient')),
+        );
+        await tester.pumpAndSettle();
+        expect(
+          tester.getSemantics(option).flagsCollection.isChecked,
+          CheckedState.isTrue,
+        );
+        await tester.tap(find.byKey(const ValueKey('mobile_send_continue')));
+        await tester.pumpAndSettle();
+        await _enterAmount(tester, '1');
+        await tester.tap(
+          find.byKey(const ValueKey('mobile_send_review_button')),
+        );
+        await tester.pumpAndSettle();
+        expect(summary, findsNothing);
+        expect(option, findsNothing);
+        expect(await tester.binding.handlePopRoute(), isTrue);
+        await tester.pumpAndSettle();
+        await tester.tap(
+          find.byKey(const ValueKey('mobile_send_change_recipient')),
+        );
+        await tester.pumpAndSettle();
+        expect(
+          tester.getSemantics(option).flagsCollection.isChecked,
+          CheckedState.isTrue,
+        );
+      } finally {
+        semantics.dispose();
+      }
+    },
+  );
+
+  for (final switchAtReview in [false, true]) {
+    testWidgets(
+      'transparent input requirement survives account state changes at '
+      '${switchAtReview ? 'review' : 'amount'}',
+      (tester) async {
+        _proposeSendSucceeds = true;
+        _proposalFeeZatoshi = BigInt.from(30000);
+        final accounts = _SwitchableAccountNotifier();
+        final sync = _CancelRecoverySyncNotifier();
+        final newAccountFee = Completer<BigInt>();
+        final estimates = <({String account, String address})>[];
+        await tester.pumpWidget(
+          _sendFlowRouterApp(
+            initialRecipient: _transparentAddress,
+            accountNotifier: () => accounts,
+            syncNotifier: () => sync,
+            accountState: const AccountState(
+              accounts: [
+                AccountInfo(uuid: 'account-1', name: 'First', order: 0),
+                AccountInfo(uuid: 'account-2', name: 'Second', order: 1),
+              ],
+              activeAccountUuid: 'account-1',
+              activeAddress: 'u1activeaddress',
+            ),
+            estimateFee:
+                ({
+                  required dbPath,
+                  required network,
+                  required accountUuid,
+                  required toAddress,
+                  required amountZatoshi,
+                  memo,
+                }) async {
+                  estimates.add((account: accountUuid, address: toAddress));
+                  return accountUuid == 'account-2'
+                      ? newAccountFee.future
+                      : BigInt.from(10000);
+                },
+          ),
+        );
+        await tester.pumpAndSettle();
+        await tester.tap(
+          find.byKey(const ValueKey('mobile_send_open_from_home')),
+        );
+        await tester.pumpAndSettle();
+        final option = find.byKey(
+          const ValueKey('send_transparent_inputs_checkbox'),
+        );
+        await tester.tap(option);
+        await tester.pumpAndSettle();
+        await tester.tap(find.byKey(const ValueKey('mobile_send_continue')));
+        await tester.pumpAndSettle();
+        await _enterAmount(tester, '1');
+        final review = find.byKey(const ValueKey('mobile_send_review_button'));
+        if (switchAtReview) {
+          await tester.tap(review);
+          await tester.pumpAndSettle();
+          expect(_confirmButton(tester).onPressed, isNotNull);
+        }
+
+        // Sidebar switching is disabled in Send. Exercise an account-state
+        // change directly to protect recipient intent independently of that UI.
+        accounts.selectAccount('account-2');
+        sync.publishAccount('account-2');
+        await tester.pumpAndSettle();
+        expect(option, findsNothing);
+        final newEstimates = estimates
+            .where((estimate) => estimate.account == 'account-2')
+            .toList();
+        expect(newEstimates, isNotEmpty);
+        expect(newEstimates.every((e) => e.address == _texAddress), isTrue);
+        expect(
+          switchAtReview
+              ? _confirmButton(tester).onPressed
+              : tester.widget<AppButton>(review).onPressed,
+          isNull,
+        );
+
+        newAccountFee.complete(BigInt.from(30000));
+        await tester.pumpAndSettle();
+        if (!switchAtReview) {
+          await tester.tap(review);
+          await tester.pumpAndSettle();
+        }
+        expect(
+          tester
+              .widget<Text>(find.byKey(const ValueKey('mobile_send_fee')))
+              .data,
+          ZecAmount.fromZatoshi(BigInt.from(30000)).fee.toString(),
+        );
+        expect(_confirmButton(tester).onPressed, isNotNull);
+        await tester.tap(find.byKey(const ValueKey('mobile_send_confirm')));
+        await tester.pumpAndSettle();
+        expect(_lastProposeAccountUuid, 'account-2');
+        expect(_lastProposeToAddress, _texAddress);
+        expect(find.text('status can pop'), findsOneWidget);
+      },
+    );
+  }
+
+  testWidgets(
+    'expanded recipient requirement fits a narrow screen at large text',
+    (tester) async {
+      tester.view.physicalSize = const Size(320, 852);
+      await tester.runAsync(loadFigmaCompareFonts);
+      await tester.pumpWidget(
+        _app(initialRecipient: _transparentAddress, textScale: 1.8),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(
+        find.byKey(const ValueKey('send_transparent_inputs_checkbox')),
+      );
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      final group = find.byKey(
+        const ValueKey('mobile_send_address_field_group'),
+      );
+      final next = find.byKey(const ValueKey('mobile_send_continue'));
+      expect(
+        tester.getBottomLeft(group).dy,
+        lessThan(tester.getTopLeft(next).dy),
+      );
+      expect(
+        tester
+            .getTopLeft(find.byKey(const ValueKey('mobile_send_scan_row')))
+            .dy,
+        greaterThanOrEqualTo(tester.getBottomLeft(group).dy),
+      );
+      expect(find.text(testL10n.sendTransparentInputsHint), findsOneWidget);
+    },
+  );
+
+  testWidgets('late ordinary-input fee cannot replace the opted-in TEX fee', (
+    tester,
+  ) async {
+    final ordinaryFee = Completer<BigInt>();
+    var ordinaryCalls = 0;
+    await tester.pumpWidget(
+      _app(
+        initialRecipient: _transparentAddress,
+        estimateFee:
+            ({
+              required dbPath,
+              required network,
+              required accountUuid,
+              required toAddress,
+              required amountZatoshi,
+              memo,
+            }) {
+              if (toAddress == _transparentAddress) {
+                ordinaryCalls++;
+                return ordinaryFee.future;
+              }
+              expect(toAddress, _texAddress);
+              return Future.value(BigInt.from(30000));
+            },
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('mobile_send_continue')));
+    await tester.pumpAndSettle();
+    await _enterAmount(tester, '1');
+    expect(ordinaryCalls, greaterThan(0));
+    await tester.tap(
+      find.byKey(const ValueKey('mobile_send_change_recipient')),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(
+      find.byKey(const ValueKey('send_transparent_inputs_checkbox')),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('mobile_send_continue')));
+    await tester.pumpAndSettle();
+    ordinaryFee.complete(BigInt.from(10000));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('mobile_send_review_button')));
+    await tester.pumpAndSettle();
+    expect(
+      tester.widget<Text>(find.byKey(const ValueKey('mobile_send_fee'))).data,
+      ZecAmount.fromZatoshi(BigInt.from(30000)).fee.toString(),
+    );
+  });
+
+  testWidgets('native TEX and invalid or shielded recipients get no new UI', (
+    tester,
+  ) async {
+    final semantics = tester.ensureSemantics();
+    try {
+      await tester.pumpWidget(_app());
+      await tester.pumpAndSettle();
+      for (final address in [
+        _texAddress,
+        _shieldedAddress,
+        _invalidAddress,
+        _otherNetworkAddress,
+      ]) {
+        await _enterAddress(tester, address);
+        expect(
+          find.byKey(const ValueKey('send_transparent_inputs_checkbox')),
+          findsNothing,
+        );
+        expect(
+          find.byKey(const ValueKey('send_transparent_inputs_hint')),
+          findsNothing,
+        );
+        expect(
+          find.byKey(const ValueKey('send_transparent_inputs_summary')),
+          findsNothing,
+        );
+      }
+      await _enterAddress(tester, _transparentAddress);
+      final option = find.byKey(
+        const ValueKey('send_transparent_inputs_checkbox'),
+      );
+      await tester.tap(option);
+      await tester.pumpAndSettle();
+      await _enterAddress(tester, _shieldedAddress);
+      await _enterAddress(tester, _transparentAddress);
+      expect(
+        tester.getSemantics(option).flagsCollection.isChecked,
+        CheckedState.isFalse,
+      );
+    } finally {
+      semantics.dispose();
+    }
   });
 
   testWidgets(
@@ -997,7 +1693,7 @@ void main() {
           initialRecipient: _shieldedAddress,
           initialAmount: '0.02',
           initialAmountReady: true,
-          initialFeeZatoshi: BigInt.from(10000),
+          refreshReviewFeeOnInit: true,
           initialMemo: 'must not be sent',
           onStatusRoute: (args) => submitted = args,
         ),
@@ -1010,6 +1706,8 @@ void main() {
       expect(find.byKey(const ValueKey('mobile_send_memo_row')), findsNothing);
       await tester.tap(find.byKey(const ValueKey('mobile_send_confirm')));
       await tester.pumpAndSettle();
+      expect(_lastFeePool, 'shielded_only');
+      expect(_lastProposalPool, 'shielded_only');
       expect(_lastProposeToAddress, kVizorDonationAddress);
       expect(_lastProposeMemo, isNull);
       expect(submitted?.flowKind, SendFlowKind.donation);
@@ -2660,6 +3358,35 @@ void main() {
     },
   );
 
+  testWidgets(
+    'Ledger PQ cancellation keeps the draft and proposes only on reconfirm',
+    (tester) async {
+      _ledgerPq = true;
+      _proposeSendSucceeds = true;
+      await tester.pumpWidget(
+        _cancelRecoveryApp(
+          _CancelRecoverySyncNotifier(),
+          signerKind: HardwareSignerKind.ledger,
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('mobile_send_confirm')));
+      await tester.pumpAndSettle();
+      expect(_proposeCalls, 1);
+      await tester.tap(find.byKey(const ValueKey('mobile_send_status_pop')));
+      await tester.pumpAndSettle();
+      expect(find.text('REVIEW SEND'), findsOneWidget);
+      expect(_discardCalls, 0);
+      expect(_proposeCalls, 1);
+      expect(_confirmButton(tester).onPressed, isNotNull);
+      await tester.tap(find.byKey(const ValueKey('mobile_send_confirm')));
+      await tester.pumpAndSettle();
+      expect(_proposeCalls, 2);
+      expect(find.text('status can pop'), findsOneWidget);
+      expect(find.text('ledger sign'), findsNothing);
+    },
+  );
+
   testWidgets('Ledger cancel refreshes locked balance before enabling retry', (
     tester,
   ) async {
@@ -3073,43 +3800,77 @@ void main() {
     expect(find.text('Continue'), findsOneWidget);
   });
 
-  // A QR the parser refuses still surrenders its address, and the composer
-  // takes it. The payer scanned a request whose terms are now gone, so the
-  // scan says what was left behind instead of pretending it was a plain
-  // address QR all along.
-  testWidgets('a downgraded scan fills the recipient and says what was lost', (
+  testWidgets('the Send scanner refuses a batch and accepts the next QR', (
     tester,
   ) async {
+    final controller = MobileScannerController(autoStart: false);
+    addTearDown(controller.dispose);
+    controller.value = controller.value.copyWith(
+      isInitialized: true,
+      isRunning: true,
+    );
+    var addressChecks = 0;
     await tester.pumpWidget(
       _app(
-        openScanner: (_, {required String networkName}) async =>
-            const SendScanAddress(
-              _shieldedAddress,
-              downgrade: SendScanDowngrade.multipleRecipients,
+        initialRecipient: _transparentAddress,
+        precheck: _readyPaymentRequestPrecheck(),
+        openScanner: (context, {required String networkName}) =>
+            showMobileSendScanSheet(
+              context,
+              networkName: networkName,
+              controller: controller,
+              resolve: (_) async {
+                addressChecks++;
+                return const MobileScanOutcome.accepted(_shieldedAddress);
+              },
             ),
       ),
     );
     await tester.pumpAndSettle();
+    final state = ProviderScope.containerOf(
+      tester.element(find.byType(MobileSendScreen)),
+    );
+    final recipient = tester
+        .widget<EditableText>(
+          find.descendant(
+            of: find.byKey(const ValueKey('mobile_send_address_field')),
+            matching: find.byType(EditableText),
+          ),
+        )
+        .controller;
 
     await tester.tap(find.text('Scan a QR code'));
     await tester.pumpAndSettle();
 
-    final editable = tester.widget<EditableText>(
-      find.descendant(
-        of: find.byKey(const ValueKey('mobile_send_address_field')),
-        matching: find.byType(EditableText),
-      ),
+    void scan(String raw) => tester
+        .widget<PlainQrScannerView>(find.byType(PlainQrScannerView))
+        .onComplete(raw);
+
+    scan(
+      'zcash:$_shieldedAddress?amount=0.25'
+      '&address.1=$_transparentAddress&amount.1=0.5',
     );
-    expect(editable.controller.text, _shieldedAddress);
+    await tester.pumpAndSettle();
+
     expect(
-      find.text(
-        sendScanDowngradeMessage(
-          testL10n,
-          SendScanDowngrade.multipleRecipients,
-        )!,
-      ),
+      find.text(testL10n.sendScanMultipleRecipientsUnsupported),
       findsOneWidget,
     );
+    expect(find.byType(PlainQrScannerView), findsOneWidget);
+    expect(recipient.text, _transparentAddress);
+    expect(state.read(paymentRequestFlowProvider), isNull);
+    expect(addressChecks, 0);
+
+    scan('zcash:$_shieldedAddress?amount=0.25&memo=aGk_');
+    await tester.pumpAndSettle();
+
+    expect(addressChecks, 1);
+    expect(find.byType(PlainQrScannerView), findsNothing);
+    final prefill = state.read(paymentRequestFlowProvider)?.prefill;
+    expect(prefill?.address, _shieldedAddress);
+    expect(prefill?.amountText, '0.25');
+    expect(prefill?.memoText, 'hi?');
+    expect(recipient.text, _transparentAddress);
   });
 
   testWidgets('a plain address scan says nothing', (tester) async {
@@ -3183,6 +3944,9 @@ void main() {
 
   group('a payment link in the address field', () {
     const link = 'zcash:$_shieldedAddress?amount=0.25&label=Coffee%20shop';
+    const batch =
+        'zcash:$_shieldedAddress?amount=0.1'
+        '&address.1=$_transparentAddress&amount.1=0.2';
 
     Finder addressInput() => find.descendant(
       of: find.byKey(const ValueKey('mobile_send_address_field')),
@@ -3197,11 +3961,11 @@ void main() {
       await tester.pumpAndSettle();
     }
 
-    void mockClipboard(WidgetTester tester) {
+    void mockClipboard(WidgetTester tester, [String text = link]) {
       tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
         SystemChannels.platform,
         (call) async => switch (call.method) {
-          'Clipboard.getData' => {'text': link},
+          'Clipboard.getData' => {'text': text},
           'Clipboard.hasStrings' => {'value': true},
           _ => null,
         },
@@ -3239,6 +4003,77 @@ void main() {
 
       expectPastedLinkWarning();
       expect(fieldText(tester), isEmpty);
+    });
+
+    testWidgets('the Paste button refuses a batch and keeps the field empty', (
+      tester,
+    ) async {
+      mockClipboard(tester, batch);
+      await pumpScreen(tester);
+
+      await tester.tap(addressInput());
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Paste'));
+      await tester.pumpAndSettle();
+
+      expect(
+        find.text(testL10n.sendScanMultipleRecipientsUnsupported),
+        findsOneWidget,
+      );
+      expect(fieldText(tester), isEmpty);
+      expect(
+        find.byKey(const ValueKey('external_request_warning')),
+        findsNothing,
+      );
+    });
+
+    testWidgets('long-press Paste refuses a batch and keeps the draft', (
+      tester,
+    ) async {
+      mockClipboard(tester, batch);
+      await tester.pumpWidget(
+        _app(
+          initialRecipient: _shieldedAddress,
+          initialAmount: '0.75',
+          initialAmountReady: true,
+          initialMemo: 'Existing memo',
+          isPaymentRequest: true,
+          precheck: _readyPaymentRequestPrecheck(),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.bySemanticsLabel('Back'));
+      await tester.pumpAndSettle();
+
+      await tester.longPress(addressInput());
+      await tester.pumpAndSettle();
+      await tester.tap(
+        find.widgetWithText(TextSelectionToolbarTextButton, 'Paste'),
+      );
+      await tester.pumpAndSettle();
+
+      expect(
+        find.text(testL10n.sendScanMultipleRecipientsUnsupported),
+        findsOneWidget,
+      );
+      expect(fieldText(tester), _shieldedAddress);
+      expect(
+        find.byKey(const ValueKey('external_request_warning')),
+        findsNothing,
+      );
+
+      await tester.tap(find.byKey(const ValueKey('mobile_send_continue')));
+      await tester.pumpAndSettle();
+      final amount = tester.widget<EditableText>(
+        find.descendant(
+          of: find.byKey(const ValueKey('mobile_send_amount_input')),
+          matching: find.byType(EditableText),
+        ),
+      );
+      expect(amount.controller.text, '0.75');
+      await tester.tap(find.byKey(const ValueKey('mobile_send_review_button')));
+      await tester.pumpAndSettle();
+      expect(find.text('Existing memo'), findsOneWidget);
     });
 
     testWidgets('pasting from the long-press menu opens it too', (
@@ -3366,14 +4201,7 @@ void main() {
       final focusedDecoration = _fieldDecoration(tester, fieldFinder);
       final focusedBorder = focusedDecoration.border as Border;
       expect(focusedBorder.top.color, const Color(0x00000000));
-      final focusedShadow = focusedDecoration.boxShadow!.single;
-      expect(
-        focusedShadow.color,
-        AppThemeData.light.colors.background.neutralScrim,
-      );
-      expect(focusedShadow.offset, const Offset(0, 4));
-      expect(focusedShadow.blurRadius, 4);
-      expect(focusedShadow.spreadRadius, 1000);
+      expect(focusedDecoration.boxShadow, isEmpty);
       expect(tester.getRect(fieldFinder), rectBeforeFocus);
       expect(tester.getRect(groupFinder), groupRectBeforeFocus);
       expect(tester.getRect(scanRowFinder), scanRowRectBeforeFocus);
@@ -3396,6 +4224,419 @@ void main() {
       expect(scrimRect.bottom, greaterThan(fieldRect.bottom));
     },
   );
+
+  for (final dark in [false, true]) {
+    for (final recipient in [
+      'unnamed',
+      'contact',
+      'own account',
+      'shielded contact',
+      'invalid',
+      'native TEX',
+    ]) {
+      testWidgets('recipient focus dims labels below a separate option card: '
+          '$recipient, ${dark ? 'dark' : 'light'}', (tester) async {
+        final semantics = tester.ensureSemantics();
+        try {
+          final theme = dark ? AppThemeData.dark : AppThemeData.light;
+          final address = switch (recipient) {
+            'shielded contact' => _shieldedAddress,
+            'invalid' => _invalidAddress,
+            'native TEX' => _texAddress,
+            _ => _transparentAddress,
+          };
+          final hasOption = address == _transparentAddress;
+          final hasName =
+              recipient == 'contact' ||
+              recipient == 'own account' ||
+              recipient == 'shielded contact';
+          final captureKey = GlobalKey();
+          await tester.pumpWidget(
+            RepaintBoundary(
+              key: captureKey,
+              child: _app(
+                theme: theme,
+                initialRecipient: address,
+                contacts: [
+                  if (recipient == 'contact' || recipient == 'shielded contact')
+                    AddressBookContact(
+                      id: 'focus-contact',
+                      label: 'Exchange deposit',
+                      network: AddressBookNetwork.zcash,
+                      address: address,
+                      profilePictureId: 'pfp-02',
+                      createdAtMs: 0,
+                      updatedAtMs: 0,
+                    ),
+                ],
+                ownAccounts: {
+                  if (recipient == 'own account')
+                    address: const AccountInfo(
+                      uuid: 'account-1',
+                      name: 'First account',
+                      order: 0,
+                    ),
+                },
+              ),
+            ),
+          );
+          await tester.pumpAndSettle();
+          final field = find.byKey(const ValueKey('mobile_send_address_field'));
+          final input = find.descendant(
+            of: field,
+            matching: find.byType(EditableText),
+          );
+          final group = find.byKey(
+            const ValueKey('mobile_send_address_field_group'),
+          );
+          final option = find.byKey(
+            const ValueKey('send_transparent_inputs_checkbox'),
+          );
+          Future<List<int>> pixelsAt(List<Offset> positions) async {
+            return (await tester.runAsync(() async {
+              final boundary =
+                  captureKey.currentContext!.findRenderObject()!
+                      as RenderRepaintBoundary;
+              final image = await boundary.toImage(pixelRatio: 1);
+              try {
+                final data = (await image.toByteData(
+                  format: ImageByteFormat.rawRgba,
+                ))!;
+                return positions.map((position) {
+                  final offset =
+                      (position.dy.floor() * image.width +
+                          position.dx.floor()) *
+                      4;
+                  return Color.fromARGB(
+                    data.getUint8(offset + 3),
+                    data.getUint8(offset),
+                    data.getUint8(offset + 1),
+                    data.getUint8(offset + 2),
+                  ).toARGB32();
+                }).toList();
+              } finally {
+                image.dispose();
+              }
+            }))!;
+          }
+
+          final fieldBefore = tester.getRect(field);
+          final groupBefore = tester.getRect(group);
+          final inputElement = tester.element(input);
+          final label = hasName
+              ? find.byKey(const ValueKey('mobile_send_address_contact_match'))
+              : recipient == 'invalid'
+              ? find.text(testL10n.sendInvalidAddress)
+              : null;
+          Offset? labelInkPoint;
+          int? labelInkColor;
+          if (label != null) {
+            final rect = tester.getRect(label);
+            final points = <Offset>[
+              for (var y = rect.top.ceil(); y < rect.bottom; y += 2)
+                for (
+                  var x = (rect.left + (hasName ? 24 : 0)).ceil();
+                  x < rect.right && x < rect.left + 180;
+                  x += 2
+                )
+                  Offset(x.toDouble(), y.toDouble()),
+            ];
+            final pixels = await pixelsAt(points);
+            final background = theme.colors.background.window.toARGB32();
+            var strongestContrast = 0;
+            for (var i = 0; i < pixels.length; i++) {
+              var contrast = 0;
+              for (final shift in [0, 8, 16]) {
+                contrast +=
+                    (((pixels[i] >> shift) & 255) -
+                            ((background >> shift) & 255))
+                        .abs();
+              }
+              if (contrast > strongestContrast) {
+                strongestContrast = contrast;
+                labelInkPoint = points[i];
+                labelInkColor = pixels[i];
+              }
+            }
+            expect(strongestContrast, greaterThan(0));
+          }
+          await tester.tap(field);
+          await tester.pumpAndSettle();
+          expect(tester.element(input), same(inputElement));
+          expect(tester.getRect(field), fieldBefore);
+          expect(tester.getRect(group), groupBefore);
+          expect(
+            find.byKey(const ValueKey('mobile_send_address_contact_match')),
+            hasName ? findsOneWidget : findsNothing,
+          );
+          expect(option, hasOption ? findsOneWidget : findsNothing);
+          final card = find.byKey(
+            const ValueKey('mobile_send_transparent_inputs_card'),
+          );
+          expect(card, hasOption ? findsOneWidget : findsNothing);
+          if (hasOption) {
+            final cardRect = tester.getRect(card);
+            expect(cardRect.left, fieldBefore.left);
+            expect(cardRect.right, fieldBefore.right);
+            expect(cardRect.top, greaterThan(fieldBefore.bottom));
+            if (label != null) {
+              expect(cardRect.top, greaterThan(tester.getRect(label).bottom));
+            }
+            expect(
+              tester
+                  .getTopLeft(
+                    find.byKey(const ValueKey('mobile_send_scan_row')),
+                  )
+                  .dy,
+              greaterThanOrEqualTo(cardRect.bottom),
+            );
+          }
+          if (labelInkPoint != null) {
+            final expected = Color.alphaBlend(
+              theme.colors.background.neutralScrim,
+              Color(labelInkColor!),
+            ).toARGB32();
+            final actual = (await pixelsAt([labelInkPoint])).single;
+            for (final shift in [0, 8, 16, 24]) {
+              expect(
+                (actual >> shift) & 255,
+                closeTo((expected >> shift) & 255, 1),
+              );
+            }
+          }
+
+          final window = theme.colors.background.window.toARGB32();
+          final dimmedWindow = Color.alphaBlend(
+            theme.colors.background.neutralScrim,
+            theme.colors.background.window,
+          ).toARGB32();
+          final outside = const Offset(1, 500);
+          final supportingGap = Offset(
+            groupBefore.right - 2,
+            fieldBefore.bottom + 2,
+          );
+          // The option card is Veylor's glass panel: its translucent fill lies
+          // over the dimmed window, so the card itself is not dimmed.
+          var cardColor = 0;
+          if (hasOption) {
+            final panel = tester.widget<CustomPaint>(
+              find.descendant(
+                of: card,
+                matching: find.byWidgetPredicate(
+                  (widget) =>
+                      widget is CustomPaint &&
+                      widget.painter is NeonGlassPanelPainter,
+                ),
+              ),
+            );
+            cardColor = Color.alphaBlend(
+              (panel.painter! as NeonGlassPanelPainter).fill,
+              Color(dimmedWindow),
+            ).toARGB32();
+          }
+          final positions = [
+            outside,
+            supportingGap,
+            if (hasOption)
+              tester.getRect(option).bottomLeft + const Offset(2, -2),
+          ];
+          expect(await pixelsAt(positions), [
+            dimmedWindow,
+            dimmedWindow,
+            if (hasOption) cardColor,
+          ]);
+
+          if (hasOption) {
+            await tester.tap(option);
+            await tester.pumpAndSettle();
+            expect(
+              tester.widget<EditableText>(input).focusNode.hasFocus,
+              isTrue,
+            );
+            expect(
+              tester.getSemantics(option).flagsCollection.isChecked,
+              CheckedState.isTrue,
+            );
+            expect(await pixelsAt(positions), [
+              dimmedWindow,
+              dimmedWindow,
+              cardColor,
+            ]);
+          }
+          {
+            await tester.tapAt(labelInkPoint ?? supportingGap);
+            await tester.pumpAndSettle();
+            expect(
+              tester.widget<EditableText>(input).focusNode.hasFocus,
+              isFalse,
+            );
+            await tester.tap(field);
+            await tester.pumpAndSettle();
+          }
+          await tester.tapAt(outside);
+          await tester.pumpAndSettle();
+          expect(
+            tester.widget<EditableText>(input).focusNode.hasFocus,
+            isFalse,
+          );
+          expect(tester.getRect(field), fieldBefore);
+          expect(tester.getRect(group), groupBefore);
+          expect(await pixelsAt([outside, supportingGap]), [window, window]);
+        } finally {
+          semantics.dispose();
+        }
+      });
+    }
+  }
+
+  testWidgets(
+    'a late contact label preserves focus and separates the option card',
+    (tester) async {
+      final contacts = Completer<List<AddressBookContact>>();
+      await tester.pumpWidget(
+        _app(initialRecipient: _transparentAddress, contacts: contacts.future),
+      );
+      await tester.pumpAndSettle();
+      final field = find.byKey(const ValueKey('mobile_send_address_field'));
+      final input = find.descendant(
+        of: field,
+        matching: find.byType(EditableText),
+      );
+      final label = find.byKey(
+        const ValueKey('mobile_send_address_contact_match'),
+      );
+      final card = find.byKey(
+        const ValueKey('mobile_send_transparent_inputs_card'),
+      );
+      final inputElement = tester.element(input);
+      await tester.tap(field);
+      await tester.pumpAndSettle();
+      final editable = tester.widget<EditableText>(input);
+      editable.controller.selection = const TextSelection.collapsed(offset: 4);
+      final cardBefore = tester.getRect(card);
+      expect(label, findsNothing);
+      contacts.complete(const [
+        AddressBookContact(
+          id: 'late-contact',
+          label: 'Exchange deposit',
+          network: AddressBookNetwork.zcash,
+          address: _transparentAddress,
+          profilePictureId: 'pfp-02',
+          createdAtMs: 0,
+          updatedAtMs: 0,
+        ),
+      ]);
+      await tester.pumpAndSettle();
+      expect(label, findsOneWidget);
+      expect(tester.element(input), same(inputElement));
+      expect(editable.focusNode.hasFocus, isTrue);
+      expect(
+        editable.controller.selection,
+        const TextSelection.collapsed(offset: 4),
+      );
+      expect(tester.getRect(card).top, greaterThan(cardBefore.top));
+      expect(
+        tester.getRect(card).top,
+        greaterThan(tester.getRect(label).bottom),
+      );
+      expect(
+        tester
+            .getTopLeft(find.byKey(const ValueKey('mobile_send_scan_row')))
+            .dy,
+        greaterThanOrEqualTo(tester.getRect(card).bottom),
+      );
+      await tester.tapAt(tester.getRect(label).center);
+      await tester.pumpAndSettle();
+      expect(editable.focusNode.hasFocus, isFalse);
+      expect(
+        editable.controller.selection,
+        const TextSelection.collapsed(offset: 4),
+      );
+    },
+  );
+
+  for (final (name, padding) in [
+    ('ordinary phone', const EdgeInsets.only(top: 55, bottom: 34)),
+    ('right inset', const EdgeInsets.fromLTRB(0, 24, 72, 20)),
+    ('left inset', const EdgeInsets.fromLTRB(72, 24, 0, 20)),
+    ('asymmetric insets', const EdgeInsets.fromLTRB(12, 24, 72, 20)),
+  ]) {
+    for (final keyboardHeight in [0.0, 320.0]) {
+      testWidgets(
+        'recipient overlay aligns with safe content: $name, keyboard $keyboardHeight',
+        (tester) async {
+          tester.view.viewInsets = FakeViewPadding(bottom: keyboardHeight);
+          addTearDown(tester.view.resetViewInsets);
+          await tester.pumpWidget(_app(viewPadding: padding));
+          await tester.pumpAndSettle();
+
+          final field = find.byKey(const ValueKey('mobile_send_address_field'));
+          final input = find.descendant(
+            of: field,
+            matching: find.byType(EditableText),
+          );
+          final paste = find.byKey(const ValueKey('mobile_send_address_paste'));
+          final clear = find.byKey(const ValueKey('mobile_send_address_clear'));
+          final continueButton = find.byKey(
+            const ValueKey('mobile_send_continue'),
+          );
+          final scanRect = tester.getRect(
+            find.byKey(const ValueKey('mobile_send_scan_row')),
+          );
+          final restingField = tester.getRect(field);
+          final inputElement = tester.element(input);
+          expect(restingField.left, scanRect.left);
+          expect(restingField.right, scanRect.right);
+          if (name == 'ordinary phone') {
+            // Preserve the existing geometry when horizontal insets are zero.
+            expect(restingField.left, kMobilePageMargin);
+            expect(restingField.right, 520 - kMobilePageMargin);
+          }
+          expect(paste, findsNothing);
+
+          await tester.tap(field);
+          await tester.pumpAndSettle();
+
+          expect(tester.element(input), same(inputElement));
+          expect(tester.getRect(field), restingField);
+          final pasteRect = tester.getRect(paste);
+          expect(pasteRect.left, greaterThanOrEqualTo(scanRect.left));
+          expect(pasteRect.right, lessThanOrEqualTo(scanRect.right));
+          expect(paste.hitTestable(), findsOneWidget);
+          final focusedFooter = tester.getRect(continueButton);
+          expect(focusedFooter.left, scanRect.left);
+          expect(focusedFooter.right, scanRect.right);
+
+          await _enterAddress(tester, _shieldedAddress);
+
+          final clearRect = tester.getRect(clear);
+          expect(clearRect.left, greaterThanOrEqualTo(scanRect.left));
+          expect(clearRect.right, lessThanOrEqualTo(scanRect.right));
+          expect(clear.hitTestable(), findsOneWidget);
+
+          await tester.tap(
+            find.byKey(const ValueKey('mobile_send_recipient_focus_scrim')),
+          );
+          await tester.pumpAndSettle();
+
+          expect(tester.getRect(continueButton).left, focusedFooter.left);
+          expect(tester.getRect(continueButton).right, focusedFooter.right);
+          expect(tester.getRect(field), restingField);
+
+          await tester.tap(field);
+          await tester.pumpAndSettle();
+          await tester.tap(clear);
+          await tester.pumpAndSettle();
+
+          expect(tester.widget<EditableText>(input).controller.text, isEmpty);
+          expect(tester.widget<EditableText>(input).focusNode.hasFocus, isTrue);
+          expect(paste.hitTestable(), findsOneWidget);
+          expect(tester.getRect(field), restingField);
+          expect(tester.takeException(), isNull);
+        },
+      );
+    }
+  }
 
   testWidgets('recipient focus applies backdrop-only Continue colors', (
     tester,
@@ -3865,7 +5106,7 @@ void main() {
     await _toReviewStep(tester, address: _texAddress);
 
     expect(find.text('Alice'), findsOneWidget);
-    expect(find.text('TEX - ${_compactReviewAddress(_texAddress)}'), findsOne);
+    expect(find.text('TEX - ${truncatedAddress(_texAddress)}'), findsOne);
     expect(find.text('Transparent address'), findsNothing);
   });
 
@@ -4275,6 +5516,85 @@ void main() {
     await _enterAmount(tester, '1.5');
     expect(find.text('Not enough ZEC'), findsNothing);
     expect(find.text('Review & finish'), findsOneWidget);
+  });
+
+  Future<BigInt> estimateWithLimit({
+    required String dbPath,
+    required String network,
+    required String accountUuid,
+    required String toAddress,
+    required BigInt amountZatoshi,
+    String? memo,
+  }) async {
+    if (amountZatoshi <= BigInt.from(79578000)) return BigInt.from(10000);
+    throw ApiWalletError(
+      code: ApiWalletErrorCode.quantumSafeSignerLimit,
+      message: 'Keystone signing limit',
+      signerLimit: ApiSignerLimit(
+        device: 'Keystone',
+        coins: 8,
+        needed: 9,
+        sendableZatoshi: BigInt.from(79578000),
+      ),
+    );
+  }
+
+  for (final hidden in [false, true]) {
+    testWidgets(
+      'Keystone signer limit blocks Review and respects privacy ($hidden)',
+      (tester) async {
+        await tester.pumpWidget(
+          _app(estimateFee: estimateWithLimit, privacyModeEnabled: hidden),
+        );
+        await tester.pumpAndSettle();
+        await _toAmountStep(tester, _shieldedAddress);
+        tester.view.physicalSize = const Size(375, 812);
+        tester.view.viewInsets = const FakeViewPadding(bottom: 320);
+        addTearDown(tester.view.resetViewInsets);
+        await _enterAmount(tester, '0.9');
+        final paragraph = tester.renderObject<RenderParagraph>(
+          find.textContaining('Your Keystone'),
+        );
+        expect(paragraph.didExceedMaxLines, isFalse);
+        final review = find.byKey(const ValueKey('mobile_send_review_button'));
+        expect(tester.widget<AppButton>(review).onPressed, isNull);
+        expect(
+          find.textContaining(hidden ? '•••••• ZEC now.' : '0.79578 ZEC now.'),
+          findsOneWidget,
+        );
+        if (hidden) {
+          expect(find.textContaining('0.79578'), findsNothing);
+          expect(find.bySemanticsLabel(RegExp(r'0\.79578')), findsNothing);
+        }
+        await _enterAmount(tester, '0.5');
+        expect(find.textContaining('Your Keystone'), findsNothing);
+        expect(tester.widget<AppButton>(review).onPressed, isNotNull);
+      },
+    );
+  }
+
+  testWidgets('Keystone signer limit at Review does not offer a fee retry', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      _app(
+        initialReview: true,
+        initialRecipient: _shieldedAddress,
+        initialAmount: '0.9',
+        initialAmountReady: true,
+        refreshReviewFeeOnInit: true,
+        estimateFee: estimateWithLimit,
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.textContaining('0.79578 ZEC now.'), findsOneWidget);
+    expect(find.text('Try again'), findsNothing);
+    expect(
+      tester
+          .widget<AppButton>(find.byKey(const ValueKey('mobile_send_confirm')))
+          .onPressed,
+      isNull,
+    );
   });
 
   // Rust reports this as "Propose failed: Insufficient balance (have …, need …
@@ -4813,9 +6133,7 @@ void main() {
   });
 
   testWidgets('review rows grow with the system text size', (tester) async {
-    tester.platformDispatcher.textScaleFactorTestValue = 1.4;
-    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
-    await tester.pumpWidget(_app());
+    await tester.pumpWidget(_app(textScale: 1.4));
     await tester.pumpAndSettle();
     await _toReviewStep(tester);
 
@@ -4833,6 +6151,10 @@ void main() {
   testWidgets('review shows the receipt and the shielded memo entry', (
     tester,
   ) async {
+    // The heights below are the Figma ones, measured with the app's fonts;
+    // the test font's full-em glyphs would push the full-address action
+    // onto its own line.
+    await tester.runAsync(loadFigmaCompareFonts);
     await tester.pumpWidget(_app());
     await tester.pumpAndSettle();
     await _toReviewStep(tester);
@@ -4892,7 +6214,7 @@ void main() {
     expect(reviewAmount.style?.height, AppTypography.headlineLarge.height);
     expect(find.text('Shielded address'), findsOneWidget);
     expect(find.text('Unified address'), findsNothing);
-    expect(find.text('u1tests .... 0000000'), findsOneWidget);
+    expect(find.text(truncatedAddress(_shieldedAddress)), findsOneWidget);
     expect(
       tester.getSize(find.byKey(const ValueKey('mobile_send_full_address'))),
       isA<Size>().having((size) => size.height, 'height', 24),
@@ -5143,7 +6465,7 @@ void main() {
 
     await _toReviewStep(tester, address: _texAddress);
 
-    expect(find.text('TEX - ${_compactReviewAddress(_texAddress)}'), findsOne);
+    expect(find.text('TEX - ${truncatedAddress(_texAddress)}'), findsOne);
     expect(find.text('Confirm with Ledger'), findsOneWidget);
   });
 
@@ -5166,7 +6488,7 @@ void main() {
 
     expect(find.text('Add short encrypted message'), findsNothing);
     expect(find.text('TEX address'), findsOneWidget);
-    expect(find.text('TEX - ${_compactReviewAddress(_texAddress)}'), findsOne);
+    expect(find.text('TEX - ${truncatedAddress(_texAddress)}'), findsOne);
     expect(find.text('Transparent address'), findsNothing);
     expect(find.text('Tx fee'), findsOneWidget);
   });
@@ -5439,6 +6761,7 @@ PaymentRequestPrecheck _readyPaymentRequestPrecheck() => PaymentRequestPrecheck(
         bool isPaymentRequest = false,
         String? requestedBy,
         BigInt? requestedAmountZatoshi,
+        required String fundingPool,
       }) async => SendReviewArgs(
         proposalId: BigInt.from(77),
         sendFlowId: sendFlowId,

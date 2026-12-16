@@ -190,11 +190,13 @@ class RequestSummaryRow extends StatelessWidget {
   const RequestSummaryRow({
     required this.amountText,
     required this.isShielded,
+    this.isQuantumSafe = false,
     super.key,
   });
 
   final String amountText;
   final bool isShielded;
+  final bool isQuantumSafe;
 
   @override
   Widget build(BuildContext context) {
@@ -221,7 +223,7 @@ class RequestSummaryRow extends StatelessWidget {
           style: AppTypography.bodyMedium.copyWith(color: colors.text.muted),
         ),
         const SizedBox(width: AppSpacing.xs),
-        PoolBadge(isShielded: isShielded),
+        PoolBadge(isShielded: isShielded, isQuantumSafe: isQuantumSafe),
       ],
     );
   }

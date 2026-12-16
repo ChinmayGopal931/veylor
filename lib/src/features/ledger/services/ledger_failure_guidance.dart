@@ -32,6 +32,7 @@ class LedgerFailureGuidance {
     this.pairingRecovery = false,
     this.pairingInvalid = false,
     this.retryable = true,
+    this.requiresAppUpdate = false,
   });
 
   final bool bluetoothRecovery;
@@ -43,6 +44,7 @@ class LedgerFailureGuidance {
   /// False when retrying the same request fails the same way on the device;
   /// the caller must build a new request instead of offering a retry.
   final bool retryable;
+  final bool requiresAppUpdate;
 }
 
 /// A USB export or signing session found a different app than readiness
@@ -56,12 +58,22 @@ LedgerFailureGuidance? ledgerFailureGuidance(
   Object error, {
   LedgerRequestKind requestKind = LedgerRequestKind.send,
 }) {
+  if (error.toString().contains(LedgerReviewRefused.prefix)) {
+    return LedgerFailureGuidance(l10n.ledgerFailureMsgReviewRefused);
+  }
+  if (error is LedgerBonsaiUpdateRequired) {
+    return LedgerFailureGuidance(
+      l10n.ledgerBonsaiUpdateRequired,
+      retryable: false,
+      requiresAppUpdate: true,
+    );
+  }
   if (isLedgerMemoHashUnsupported(error)) {
     return LedgerFailureGuidance(l10n.ledgerFailureMsgMemoHashUnsupported);
   }
-  if (isLedgerAppUpdateRequired(error)) {
+  if (ledgerAppUpdateRequiredVersion(error) case final version?) {
     return LedgerFailureGuidance(
-      l10n.ledgerFailureMsgAppUpdateRequired(kLedgerNu7AppVersion),
+      l10n.ledgerFailureMsgAppUpdateRequired(version),
     );
   }
   if (isLedgerOrchardChangeUnsupported(error)) {
@@ -89,6 +101,15 @@ LedgerFailureGuidance? ledgerFailureGuidance(
         });
   }
   if (error is LedgerAppReadinessException) {
+    if (requestKind == LedgerRequestKind.viewingKey &&
+        error.reason == LedgerAppReadinessReason.updateRequired &&
+        error.requiredVersion == kMinimumLedgerZcashAppVersionForNewAccounts) {
+      return LedgerFailureGuidance(
+        _readinessMessage(l10n, error),
+        retryable: false,
+        requiresAppUpdate: true,
+      );
+    }
     final cause = error.cause;
     return (cause == null
             ? null

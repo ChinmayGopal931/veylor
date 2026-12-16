@@ -3,8 +3,22 @@
 A transaction commits to the consensus branch at its target height. One signed
 before an upgrade can only be mined before it activates; from the activation
 block the network rejects it. Vizor's rules for the blocks around an upgrade
-follow from that, and they apply to any upgrade Common schedules. NU7 also
+follow from that, and they apply to any upgrade `WalletNetwork` schedules. NU7 also
 changes the block spacing, which only NU7 code handles.
+
+## NU8 on mainnet
+
+The pinned Common revision predates the [ZIP 280](https://zips.z.cash/zip-0280)
+mainnet schedule. `WalletNetwork::Main` supplies the missing height. Once the
+pinned SDK includes it, verify the height matches and remove the mainnet
+override. Keep the activation boundary tests. The wallet reads the live tip
+directly for scheduled upgrades and reserves RPC agreement for unscheduled
+upgrades on the allowlist.
+
+The Post-quantum UI and automatic receipt discovery use the current tip.
+A transaction can target the activation block one block earlier. Discovery
+requires public queries and a server with a PQ index. With Private queries
+enabled, the wallet skips automatic PQ discovery and continues regular sync.
 
 ## Fee policy
 
@@ -60,7 +74,7 @@ Other layers read these rules rather than restating them:
 - The iOS preparation tracker hands a wave to the foreground when a
   transaction it saw before the upgrade stays unknown to the server after it.
 - Both find the upgrade with `zcash_next_upgrade_activation_height`, so they
-  follow any upgrade Common schedules.
+  follow any upgrade `WalletNetwork` schedules.
 - `upgrade_hold_heights_match_the_send_and_migration_refusals` checks
   `hold_heights` against the refusals tip by tip.
 
@@ -101,6 +115,20 @@ plainly expired and the payment can be rebuilt on the new branch.
 `networkUpgradeHoldMessage` maps the refusal to one copy on the send,
 shielding, swap, Pay and Gift Card screens, including signing screens that
 receive it as an `expired` result.
+
+### Pending upgrades without a compiled height
+
+For an allowlisted pending upgrade on a public mainnet endpoint, the wallet can
+keep the compiled schedule without probing peers when the server reports the
+expected current branch and the transaction stays on it with a finite expiry
+strictly before activation. This does not install or persist the announcement.
+An active upgrade or a transaction reaching activation still needs agreement
+from two independent reviewed operators. Pinned server policy is unchanged.
+
+Sends use the later of the live target and the proposal target. Shielding
+checks the wallet and live targets before probing peers, then rechecks the
+actual proposal under the wallet lock. Signed PCZTs use the actual branch and
+expiry of every unmined round, checked again as the first submission leaves.
 
 ## Swaps and Gift Cards
 
@@ -209,16 +237,43 @@ span at activation:
 If the schedule cannot be read, Dart falls back to 75-second spacing, which
 only affects estimates.
 
-## NU7 announcement
+## Home upgrade announcements
 
-Home shows the NU7 announcement once per network after the tip reaches
-activation. From then on the Ironwood announcement no longer shows. Wallets
-with no account born before activation skip it.
+No upgrade announcement is currently configured. The migration CTA, progress,
+and completion screens follow wallet state independently of announcements.
+
+Register announcements in `configuredHomeAnnouncementsProvider` in
+`lib/src/providers/home_announcement_provider.dart`. Each has an activation
+provider and a unique positive sequence number. Give each new announcement
+a higher number than every previous one. Keep numbers stable across releases,
+including when removing old entries. List order does not matter.
+
+The app root starts eligibility tracking before onboarding. A successful
+startup without a wallet excludes every registered sequence through the
+highest one, even before activation. Creating or restoring a wallet later
+does not change that cutoff. A full wallet reset applies the same rule.
+Blocked startup and failed password rotation recovery defer the decision.
+
+Each activation provider exposes `AsyncValue<bool>`. Home subscribes to all
+eligible checks together and evaluates the results from newest to oldest.
+Only a confirmed `false` advances to the next candidate. A `true` wins immediately
+even if older checks are pending. Loading, refreshing or failed checks block
+older notices without blocking Home. Each condition owns its timeout and error
+policy. Return `false` only when falling back to an older notice is appropriate.
+Remove superseded notices from the registry.
+
+When adding UI, have both form factors watch `homeAnnouncementProvider`.
+When Home is visible and ready, call
+`takeForPresentation()` on the history notifier and show only its non-null
+return value. This consumes the single presentation allowed per app launch.
+Call `dismiss()` when closed to skip that sequence and all earlier ones on
+that network across all accounts on subsequent launches. An interrupted
+presentation can be retried on the next launch.
 
 ## When the next upgrade is scheduled
 
-The hold, stop, expiry cap and copy follow from Common's activation heights
-and need no change. Check the rest:
+The hold, stop, expiry cap and copy use the activation heights from
+`WalletNetwork` in `rust/src/wallet/network.rs`. Check the rest:
 
 - **Block spacing or ZIP 318 parameters.** If they change again, update
   `block_times.rs`, Dart `BlockSpacing` and the iOS outbox cadence, which
@@ -227,9 +282,10 @@ and need no change. Check the rest:
 - **Hardware signing.** Check
   `orchard_circuit_version_for_consensus_branch` in `pczt.rs`: it keys on the
   branch's Orchard protocol revision. Also check whether Keystone and Ledger
-  firmware accept the new branch. Ledger apps before 3.10.0 reject NU7, so
-  the serializer refuses an NU7 PCZT unless `LedgerAppSupport.nu7_branch`
-  says the connected app accepts it; a new branch needs its own flag and
-  minimum version in `ledger_capability.dart`.
-- **Announcement.** `nu7AnnouncementProvider` keys on NU7; a new upgrade
-  needs its own copy and seen key.
+  firmware accept the new branch. Ledger apps before 3.10.0 reject NU7 and
+  apps before 3.12.0 reject NU8, so the serializer refuses such a PCZT unless
+  `LedgerAppSupport.nu7_branch` or `nu8_branch` says the connected app
+  accepts it. A new branch needs its own flag and minimum version in
+  `ledger_capability.dart`.
+- **Announcement.** Retire outdated content and decide whether to add a new
+  [Home upgrade announcement](#home-upgrade-announcements).

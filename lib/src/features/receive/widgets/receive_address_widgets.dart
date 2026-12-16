@@ -1,8 +1,9 @@
+import '../../../core/widgets/app_button.dart';
+
 /// Receive-address building blocks shared by the desktop receive screen
 /// and the mobile receive screen: the shielded/transparent segmented
 /// tabs, the QR surface with the embedded pool badge, the renew button,
 /// the compact address line, and the copy button.
-library;
 
 import 'dart:async';
 import 'dart:math' as math;
@@ -14,6 +15,7 @@ import 'package:flutter/physics.dart';
 import 'package:flutter/widgets.dart';
 import 'package:pretty_qr_code/pretty_qr_code.dart';
 
+import '../../../core/formatting/address_display.dart';
 import '../../../../main.dart' show log;
 import '../../../core/config/network_config.dart'
     show kZcashDefaultCurrencyTicker;
@@ -42,6 +44,7 @@ class ReceiveTabs extends StatelessWidget {
     this.labelStyle,
     this.labelFontWeight = AppSharedFontWeight.regular,
     this.alwaysDarkSelected = false,
+    this.themeSelection = false,
     this.position,
     super.key,
   });
@@ -64,6 +67,9 @@ class ReceiveTabs extends StatelessWidget {
   /// the same plate on both, so it ignores this.
   final bool alwaysDarkSelected;
 
+  /// The new Receive design uses one theme-based selected color for both pools.
+  final bool themeSelection;
+
   /// Pager page to track mid-swipe; see [AppSegmentedControl.position].
   final double? position;
 
@@ -73,18 +79,18 @@ class ReceiveTabs extends StatelessWidget {
     final colors = context.colors;
     // 0 is the dark shielded chip, 1 the light transparent one; a tracked
     // position blends them mid-slide instead of flipping halfway.
-    final lightness = alwaysDarkSelected
+    final lightness = themeSelection || alwaysDarkSelected
         ? 0.0
         : position?.clamp(0.0, 1.0) ??
               (selectedType == ReceiveAddressType.shielded ? 0.0 : 1.0);
     final activeBg = Color.lerp(
       colors.background.inverse,
-      colors.background.ground,
+      const Color(0xFFF7F7F7),
       lightness,
     )!;
     final activeText = Color.lerp(
       colors.text.inverse,
-      colors.text.accent,
+      const Color(0xFF141818),
       lightness,
     )!;
 
@@ -94,6 +100,7 @@ class ReceiveTabs extends StatelessWidget {
       height: height,
       selected: selectedType,
       onChanged: onChanged,
+      backgroundColor: themeSelection ? colors.background.ground : null,
       selectedBackground: activeBg,
       selectedForeground: activeText,
       indicatorKey: const ValueKey('receive_address_type_tabs_indicator'),
@@ -150,8 +157,13 @@ class ReceiveQrSurface extends StatelessWidget {
     required this.paddingY,
     required this.type,
     this.badgeSize = 48,
+    this.quantumSafe = false,
     this.scanOptimized = false,
     this.neonFramed = false,
+    this.loading = false,
+    this.backgroundColor,
+    this.showFrame = true,
+    this.onReady,
     super.key,
   });
 
@@ -171,12 +183,24 @@ class ReceiveQrSurface extends StatelessWidget {
   /// decoder rejects the inverted surface and the round finder patterns. When
   /// set, draw black square modules on the theme-invariant QR surface instead.
   final bool scanOptimized;
+  final bool quantumSafe;
+  final Color? backgroundColor;
+
+  /// The surrounding card owns its background and border in the new layout.
+  final bool showFrame;
+
+  /// Signals that the current address/style bitmap has finished rendering.
+  final VoidCallback? onReady;
 
   /// Desktop only: draw the phones' code, a light cut plate with Veylor's
   /// helmet in its middle, for a caller that puts it in the phones' lit
   /// [ReceiveQrFrame] (desktop's Shielded USD receive). The phones always
   /// draw it, whatever this says.
   final bool neonFramed;
+
+  /// The address is still on its way: an empty one shows a spinner on the
+  /// plate rather than the load failure.
+  final bool loading;
 
   @override
   Widget build(BuildContext context) {
@@ -197,14 +221,23 @@ class ReceiveQrSurface extends StatelessWidget {
         : colors.text.accent;
     final qrBackground = lightPlate
         ? colors.surface.qrCode
-        : usesDarkQrSurface
-        ? (isDark ? colors.background.ground : colors.background.inverse)
-        : colors.background.ground;
-    final embeddedImageAsset = _ReceiveQrEmbeddedImage.assetFor(
-      type,
-      usesDarkQrSurface: usesDarkQrSurface,
-      framed: framed,
-    );
+        : backgroundColor ??
+              (usesDarkQrSurface
+                  ? (isDark
+                        ? colors.background.ground
+                        : colors.background.inverse)
+                  : colors.background.ground);
+    // The neon code keeps Veylor's helmet for the vault's address too.
+    final postQuantumBadge = quantumSafe && !framed;
+    final embeddedImageAsset = postQuantumBadge
+        ? (usesDarkQrSurface
+              ? 'assets/icons/receive_qr_post_quantum_light.webp'
+              : 'assets/icons/receive_qr_post_quantum_dark.webp')
+        : _ReceiveQrEmbeddedImage.assetFor(
+            type,
+            usesDarkQrSurface: usesDarkQrSurface,
+            framed: framed,
+          );
 
     return Container(
       width: size + paddingX * 2,
@@ -212,7 +245,10 @@ class ReceiveQrSurface extends StatelessWidget {
       padding: EdgeInsets.symmetric(horizontal: paddingX, vertical: paddingY),
       // The scan-first plate keeps its shape on every form factor; the
       // decorative one is cut at the corners on mobile, inside its frame.
-      decoration: framed && !scanOptimized
+      // A caller's own card can stand in for either.
+      decoration: !showFrame
+          ? null
+          : framed && !scanOptimized
           ? ShapeDecoration(
               color: qrBackground,
               shape: Neon.chamferBorder(
@@ -251,7 +287,11 @@ class ReceiveQrSurface extends StatelessWidget {
               embeddedImageAsset: embeddedImageAsset,
               embeddedImageScale: badgeSize / size,
               scanOptimized: scanOptimized,
+              hexagonalBadge: postQuantumBadge && !isShielded && !scanOptimized,
+              onReady: onReady,
             )
+          : loading
+          ? const Center(child: CircularProgressIndicator(strokeWidth: 2))
           : Center(
               child: Text(
                 context.l10n.receiveAddressLoadFailed,
@@ -299,6 +339,8 @@ class _CachedQrBitmap extends StatefulWidget {
     required this.embeddedImageAsset,
     required this.embeddedImageScale,
     required this.scanOptimized,
+    required this.hexagonalBadge,
+    this.onReady,
   });
 
   static const _bitmapSize = 1536;
@@ -310,6 +352,8 @@ class _CachedQrBitmap extends StatefulWidget {
   final String embeddedImageAsset;
   final double embeddedImageScale;
   final bool scanOptimized;
+  final bool hexagonalBadge;
+  final VoidCallback? onReady;
 
   @override
   State<_CachedQrBitmap> createState() => _CachedQrBitmapState();
@@ -404,7 +448,8 @@ class _CachedQrBitmapState extends State<_CachedQrBitmap> {
         oldWidget.type != widget.type ||
         oldWidget.embeddedImageAsset != widget.embeddedImageAsset ||
         oldWidget.embeddedImageScale != widget.embeddedImageScale ||
-        oldWidget.scanOptimized != widget.scanOptimized) {
+        oldWidget.scanOptimized != widget.scanOptimized ||
+        oldWidget.hexagonalBadge != widget.hexagonalBadge) {
       final previous = _image;
       setState(() {
         _image = null;
@@ -450,7 +495,9 @@ class _CachedQrBitmapState extends State<_CachedQrBitmap> {
             fit: BoxFit.fill,
             filterQuality: FilterQuality.high,
             isAntiAlias: true,
-            clipper: const _ReceiveQrEmbeddedImageClipper(),
+            clipper: widget.hexagonalBadge
+                ? const _ReceiveQrPostQuantumClipper()
+                : const _ReceiveQrEmbeddedImageClipper(),
             position: PrettyQrDecorationImagePosition.embedded,
           ),
           shape: widget.scanOptimized
@@ -477,6 +524,7 @@ class _CachedQrBitmapState extends State<_CachedQrBitmap> {
         _error = null;
       });
       _disposeImageAfterFrame(previous);
+      widget.onReady?.call();
     } catch (e) {
       log('Receive: ERROR rendering QR bitmap: $e');
       if (!mounted || generation != _generation) return;
@@ -547,6 +595,22 @@ QrCode _qrCodeForData(
     return natural;
   }
   return QrCode(_transparentMinimumQrVersion, errorCorrectLevel)..addData(data);
+}
+
+/// A small margin around the flat-topped Post-quantum badge. The QR painter
+/// removes whole intersecting modules, preserving the surrounding module grid.
+class _ReceiveQrPostQuantumClipper implements PrettyQrClipper {
+  const _ReceiveQrPostQuantumClipper();
+
+  @override
+  Path getClip(Size size) => Path()
+    ..moveTo(size.width * .25, 0)
+    ..lineTo(size.width * .75, 0)
+    ..lineTo(size.width, size.height * .5)
+    ..lineTo(size.width * .75, size.height)
+    ..lineTo(size.width * .25, size.height)
+    ..lineTo(0, size.height * .5)
+    ..close();
 }
 
 class _ReceiveQrEmbeddedImageClipper implements PrettyQrClipper {
@@ -755,6 +819,7 @@ class ReceiveAddressLine extends StatelessWidget {
     this.helpIconColor,
     this.textStyle,
     this.scaleToFit = false,
+    this.showHelp = true,
     super.key,
   });
 
@@ -773,6 +838,7 @@ class ReceiveAddressLine extends StatelessWidget {
   final Color? helpIconColor;
   final TextStyle? textStyle;
   final bool scaleToFit;
+  final bool showHelp;
 
   @override
   Widget build(BuildContext context) {
@@ -799,15 +865,17 @@ class ReceiveAddressLine extends StatelessWidget {
                 ? FittedBox(fit: BoxFit.scaleDown, child: addressText)
                 : addressText,
           ),
-          SizedBox(width: helpGap),
-          _IconOnlyButton(
-            iconName: AppIcons.help,
-            size: helpButtonSize,
-            iconSize: helpIconSize,
-            iconColor: helpIconColor,
-            onTap: onShowHelp,
-            semanticLabel: context.l10n.receiveAboutAddressType,
-          ),
+          if (showHelp) ...[
+            SizedBox(width: helpGap),
+            _IconOnlyButton(
+              iconName: AppIcons.help,
+              size: helpButtonSize,
+              iconSize: helpIconSize,
+              iconColor: helpIconColor,
+              onTap: onShowHelp,
+              semanticLabel: context.l10n.receiveAboutAddressType,
+            ),
+          ],
         ],
       ),
     );
@@ -824,18 +892,7 @@ List<TextSpan> _addressSpans(BuildContext context, String address) {
     ];
   }
 
-  return [TextSpan(text: _compactAddress(address))];
-}
-
-String _compactAddress(String address) {
-  const leadingLength = 13;
-  const trailingLength = 11;
-  const separator = ' ... ';
-  if (address.length <= leadingLength + trailingLength + separator.length) {
-    return address;
-  }
-  return '${address.substring(0, leadingLength)}$separator' // l10n-ignore: address text
-      '${address.substring(address.length - trailingLength)}';
+  return [TextSpan(text: truncatedLongAddress(address))];
 }
 
 class _IconOnlyButton extends StatelessWidget {
@@ -888,9 +945,12 @@ class ReceiveCopyAddressButton extends StatefulWidget {
     required this.type,
     required this.enabled,
     required this.onTap,
+    this.compact = false,
+    this.quantumSafe = false,
     super.key,
   });
 
+  final bool compact, quantumSafe;
   final String label;
   final ReceiveAddressType type;
   final bool enabled;
@@ -913,6 +973,22 @@ class _ReceiveCopyAddressButtonState extends State<ReceiveCopyAddressButton> {
 
   @override
   Widget build(BuildContext context) {
+    if (widget.compact) {
+      return AppButton(
+        variant: AppButtonVariant.primary,
+        height: 36,
+        onPressed: widget.enabled ? widget.onTap : null,
+        leading: AppIcon(
+          widget.type == ReceiveAddressType.shielded
+              ? AppIcons.shieldKeyhole
+              : widget.quantumSafe
+              ? AppIcons.postQuantum
+              : AppIcons.transparentBalance,
+          size: 16,
+        ),
+        child: Text(widget.label),
+      );
+    }
     final colors = context.colors;
     final label = widget.label;
     final enabled = widget.enabled;

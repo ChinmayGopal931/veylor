@@ -152,6 +152,13 @@ class _FakeSwapProvider implements SwapProvider {
   final startedQuotes = <SwapQuote>[];
   final statusRequests = <_StatusRequest>[];
   final submittedDeposits = <_SubmittedDeposit>[];
+
+  /// Deposit addresses still unpaid past their deadline, as 1Click reports a
+  /// swap nobody paid. An expired swap checked here stays expired.
+  final unpaidDepositAddresses = <String>{};
+
+  /// Statuses reported as they are, by deposit address.
+  final statusSnapshots = <String, SwapIntentSnapshot>{};
   final List<SwapAsset> supportedAssets;
   final Object? submitDepositError;
 
@@ -264,6 +271,24 @@ class _FakeSwapProvider implements SwapProvider {
     statusRequests.add(
       _StatusRequest(depositAddress: intentId, depositMemo: depositMemo),
     );
+    if (statusSnapshots[intentId] case final snapshot?) return snapshot;
+    if (unpaidDepositAddresses.contains(intentId)) {
+      return SwapIntentSnapshot(
+        id: intentId,
+        providerLabel: providerLabel,
+        pairText: '',
+        sellAmountText: '',
+        receiveEstimateText: '',
+        status: SwapIntentStatus.awaitingDeposit,
+        nextAction: 'Waiting for deposit',
+        depositInstruction: SwapDepositInstruction(
+          asset: SwapAsset.zec,
+          address: intentId,
+          deadline: DateTime.now().toUtc().subtract(const Duration(hours: 1)),
+        ),
+        statusOnly: true,
+      );
+    }
     final statusQuote = await quote(
       const SwapQuoteRequest(
         direction: SwapDirection.zecToExternal,
@@ -333,6 +358,39 @@ class _FakeSwapProvider implements SwapProvider {
       status: SwapIntentStatus.depositObserved,
       nextAction: 'Deposit detected',
       depositInstruction: base.depositInstruction,
+    );
+  }
+}
+
+/// Holds every deposit submission until [releaseSubmit], the way a slow
+/// provider response does.
+class _HeldSubmitDepositSwapProvider extends _FakeSwapProvider {
+  _HeldSubmitDepositSwapProvider() : super(zecDepositMemo: null);
+
+  final _submitReached = Completer<void>();
+  final _submitGate = Completer<void>();
+
+  /// Completes once a deposit submission is waiting on the provider.
+  Future<void> get submitReached => _submitReached.future;
+
+  void releaseSubmit() {
+    if (!_submitGate.isCompleted) _submitGate.complete();
+  }
+
+  @override
+  Future<SwapIntentSnapshot> submitDepositTransaction({
+    required String depositAddress,
+    required String txHash,
+    String? depositMemo,
+    String? nearSenderAccount,
+  }) async {
+    if (!_submitReached.isCompleted) _submitReached.complete();
+    await _submitGate.future;
+    return super.submitDepositTransaction(
+      depositAddress: depositAddress,
+      txHash: txHash,
+      depositMemo: depositMemo,
+      nearSenderAccount: nearSenderAccount,
     );
   }
 }

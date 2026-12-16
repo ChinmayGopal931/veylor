@@ -304,9 +304,17 @@
   "@activityBalanceFromOrchard": {
     "description": "Sub-line under the amount of an Ironwood migration receipt: the funds came from the Orchard balance."
   },
+  "activityBalanceFromShielded": "From shielded balance",
+  "@activityBalanceFromShielded": {
+    "description": "Activity. Desktop deposit receipt, source under the amount."
+  },
   "activityBalanceFromTransparent": "From transparent balance",
   "@activityBalanceFromTransparent": {
     "description": "Sub-line under the amount of a shielding receipt: the funds came from the transparent balance."
+  },
+  "activityBalanceFromVault": "From post-quantum vault",
+  "@activityBalanceFromVault": {
+    "description": "Activity. Desktop withdrawal receipt, source under the amount."
   },
   "activityBalanceIronwood": "Ironwood balance",
   "@activityBalanceIronwood": {
@@ -319,6 +327,10 @@
   "activityBalanceTransparent": "Transparent balance",
   "@activityBalanceTransparent": {
     "description": "Value of the From row of a mobile shielding receipt: the transparent balance the funds came from."
+  },
+  "activityDetailsGaveUp": "Couldn't be looked up privately",
+  "@activityDetailsGaveUp": {
+    "description": "Value of the Details row when the private lookup of a transaction's transparent outputs was given up; no later sync retries it."
   },
   "activityDetailsLoadFailed": "Failed — try again",
   "@activityDetailsLoadFailed": {
@@ -500,25 +512,9 @@
       }
     }
   },
-  "activityOmissionOtherSenders": "other sending addresses",
-  "@activityOmissionOtherSenders": {
-    "description": "Item in the list of what private details leave out: further sender addresses."
-  },
   "activityOmissionOutputAddress": "an output address",
   "@activityOmissionOutputAddress": {
     "description": "Item in the list of what private details leave out: an output address."
-  },
-  "activityOmissionSender": "the sending address",
-  "@activityOmissionSender": {
-    "description": "Item in the list of what private details leave out: the sender address."
-  },
-  "activityOmissionSharedFunding": "inputs from other wallets",
-  "@activityOmissionSharedFunding": {
-    "description": "Item in the list of what private details leave out: inputs owned by other wallets."
-  },
-  "activityOmissionShieldedFunding": "the shielded part of the funding",
-  "@activityOmissionShieldedFunding": {
-    "description": "Item in the list of what private details leave out: the shielded part of the funds."
   },
   "activityPayFromShielded": "from shielded ZEC",
   "@activityPayFromShielded": {
@@ -550,6 +546,22 @@
   "@activityPoolMixed": {
     "description": "Badge on an activity row for a transaction that involves more than one pool."
   },
+  "activityPrivateCheckNotice": "Checking details privately. Amounts may still change.",
+  "@activityPrivateCheckNotice": {
+    "description": "Short notice above Activity lists (Home's recent activity and the Activity tab) while Private queries is still checking several entries; replaces the label on each of them. Avoid leaving one word alone on a second line."
+  },
+  "activityPrivateCheckStopLegacyDiscrepancy": "Earlier public records don't match private recovery.",
+  "@activityPrivateCheckStopLegacyDiscrepancy": {
+    "description": "Short notice above Activity lists when private recovery stopped because earlier public records don't match it; a button to the Private queries setting follows. Home's homeTransparentStopLegacyDiscrepancy says the same at length."
+  },
+  "activityPrivateCheckStopOptOutUnfinished": "Turning off Private queries didn't finish.",
+  "@activityPrivateCheckStopOptOutUnfinished": {
+    "description": "Short notice above Activity lists when turning off Private queries did not finish; a button to the Private queries setting follows. Home's homeTransparentStopOptOutUnfinished says the same at length."
+  },
+  "activityPrivateCheckStopQuarantined": "Private recovery found conflicting records for this account.",
+  "@activityPrivateCheckStopQuarantined": {
+    "description": "Short notice above Activity lists when private recovery stopped on conflicting records; a button to the Private queries setting follows. Home's homeTransparentStopQuarantined says the same at length."
+  },
   "activityPublicLookupBody": "Veylor will ask the server for this one transaction to show what private lookups leave out.",
   "@activityPublicLookupBody": {
     "description": "Body of the dialog that confirms loading one transaction's details from the server."
@@ -569,6 +581,18 @@
   "activityReceiptCardFee": "Card fee",
   "@activityReceiptCardFee": {
     "description": "Label of a row on a transaction receipt: the fee for creating a gift card."
+  },
+  "activityReceiptCheckStoppedHelp": "Veylor stopped checking this transaction privately before it finished. The amount shown may change.",
+  "@activityReceiptCheckStoppedHelp": {
+    "description": "Help for a receipt whose private check stopped before it finished; the reason follows as its own paragraph."
+  },
+  "activityReceiptCheckingPrivately": "Checking privately",
+  "@activityReceiptCheckingPrivately": {
+    "description": "Value of the Details row on a receipt, and the title of its help sheet, while Private queries is still checking the transaction. Short."
+  },
+  "activityReceiptCheckingPrivatelyHelp": "A transaction can also involve your transparent funds. Veylor is still checking this one privately, and the check finishes on its own. The amount shown may change.",
+  "@activityReceiptCheckingPrivatelyHelp": {
+    "description": "Explains a receipt whose Details row says Private queries is still checking it."
   },
   "activityReceiptConfirmations": "Confirmations",
   "@activityReceiptConfirmations": {
@@ -599,6 +623,10 @@
   "activityReceiptDetailsIncompleteHelp": "Some details of this transaction, such as its recipients, memos, or fee, are not known yet. The amount shown may change.",
   "@activityReceiptDetailsIncompleteHelp": {
     "description": "Explains why a receipt is marked as having incomplete details."
+  },
+  "activityReceiptDetailsSettledHelp": "Private queries can't work out every detail of this transaction, so some stay unknown. The amount shown is how much this account's balance changed.",
+  "@activityReceiptDetailsSettledHelp": {
+    "description": "Help for a receipt whose details stay incomplete although nothing is still being scanned or checked privately."
   },
   "activityReceiptEstimatedNetworkFee": "Estimated network fee",
   "@activityReceiptEstimatedNetworkFee": {
@@ -643,6 +671,10 @@
   "activityReceiptUnattributedFeeHelp": "Total fee for this transaction. Your account's share of this fee is unknown.",
   "@activityReceiptUnattributedFeeHelp": {
     "description": "Tooltip explaining a network fee when the account's share of it is not known."
+  },
+  "activityRowCheckingPrivately": "Checking privately",
+  "@activityRowCheckingPrivately": {
+    "description": "Short label under the amount of an Activity row, in place of its date, while Private queries is still checking that transaction. Keep it as short as the date."
   },
   "activityRowToday": "Today, {time}",
   "@activityRowToday": {
@@ -706,9 +738,9 @@
       }
     }
   },
-  "activitySwapDepositedAsset": "Deposited {symbol}",
-  "@activitySwapDepositedAsset": {
-    "description": "Title of the sub-row of a completed swap that shows the deposited asset.",
+  "activitySwapDeliveredAsset": "Delivered {symbol}",
+  "@activitySwapDeliveredAsset": {
+    "description": "Title of the sub-row of a completed swap that sent ZEC: the asset delivered to the recipient.",
     "placeholders": {
       "symbol": {
         "type": "String",
@@ -857,6 +889,38 @@
   "activityToastHashCopiedMobile": "Transaction Hash Copied",
   "@activityToastHashCopiedMobile": {
     "description": "Toast on the mobile receipt after the transaction hash was copied."
+  },
+  "activityVaultDepositFailed": "Deposit failed",
+  "@activityVaultDepositFailed": {
+    "description": "Activity. Failed vault deposit title."
+  },
+  "activityVaultDepositReceipt": "Deposited to post-quantum vault",
+  "@activityVaultDepositReceipt": {
+    "description": "Activity. Completed internal deposit receipt title."
+  },
+  "activityVaultDeposited": "Deposited to vault",
+  "@activityVaultDeposited": {
+    "description": "Activity. Short completed deposit title in the activity list."
+  },
+  "activityVaultDepositing": "Depositing to vault...",
+  "@activityVaultDepositing": {
+    "description": "Activity. Pending vault deposit title."
+  },
+  "activityVaultWithdrawalFailed": "Withdrawal failed",
+  "@activityVaultWithdrawalFailed": {
+    "description": "Activity. Failed vault withdrawal title."
+  },
+  "activityVaultWithdrawalReceipt": "Withdrawn from post-quantum vault",
+  "@activityVaultWithdrawalReceipt": {
+    "description": "Activity. Completed internal withdrawal receipt title."
+  },
+  "activityVaultWithdrawing": "Withdrawing from vault...",
+  "@activityVaultWithdrawing": {
+    "description": "Activity. Pending vault withdrawal title."
+  },
+  "activityVaultWithdrawn": "Withdrawn from vault",
+  "@activityVaultWithdrawn": {
+    "description": "Activity. Short completed withdrawal title in the activity list."
   },
   "addressBookAddContact": "Add contact",
   "@addressBookAddContact": {
@@ -2962,30 +3026,6 @@
       }
     }
   },
-  "homeNu7FasterBody": "Average wait for first confirmation drops from ~75s to ~25s.",
-  "@homeNu7FasterBody": {
-    "description": "Body of the first NU7 announcement point; s means seconds."
-  },
-  "homeNu7FasterTitle": "~3× faster blocks",
-  "@homeNu7FasterTitle": {
-    "description": "Heading of the first NU7 announcement point: blocks arrive about three times as often."
-  },
-  "homeNu7GotIt": "Got it",
-  "@homeNu7GotIt": {
-    "description": "Button that dismisses the NU7 announcement."
-  },
-  "homeNu7ThroughputBody": "Network can handle 2.3x more shielded transactions per block.",
-  "@homeNu7ThroughputBody": {
-    "description": "Body of the second NU7 announcement point."
-  },
-  "homeNu7ThroughputTitle": "Higher shielded throughput",
-  "@homeNu7ThroughputTitle": {
-    "description": "Heading of the second NU7 announcement point. See the glossary entry for shielded."
-  },
-  "homeNu7Title": "NU7 Update is live.\nWhat does this mean?",
-  "@homeNu7Title": {
-    "description": "Two-line title of the announcement shown after the NU7 network upgrade activates."
-  },
   "homePasswordChangeUnverified": "We couldn't verify the previous password change. Try again or restart Veylor.",
   "@homePasswordChangeUnverified": {
     "description": "[security] Notice on desktop Home when the outcome of an earlier wallet password change could not be confirmed."
@@ -2993,6 +3033,15 @@
   "homePayInUsdc": "Pay in USDC",
   "@homePayInUsdc": {
     "description": "Screen-reader and tooltip label of the icon-only Pay button on desktop Home."
+  },
+  "homeQuantumSafeAvailable": "Available: {amount}",
+  "@homeQuantumSafeAvailable": {
+    "description": "Detail line of the Quantum-Safe row in the Home balance breakdown: available funds. The amount is privacy-masked when balances are hidden.",
+    "placeholders": {
+      "amount": {
+        "type": "String"
+      }
+    }
   },
   "homeReceive": "Receive",
   "@homeReceive": {
@@ -3026,9 +3075,17 @@
   "@homeSend": {
     "description": "Home action button that opens the send screen."
   },
+  "homeSetupBackupCaption": "You need it to restore this wallet",
+  "@homeSetupBackupCaption": {
+    "description": "[security] Desktop Home setup carousel card, backup reminder: one-line caption under the title."
+  },
   "homeSetupBackupMessage": "Back up your wallet. Keep your secret passphrase safe.",
   "@homeSetupBackupMessage": {
     "description": "[security] Card text in the desktop Home setup carousel reminding the user to back up their secret passphrase."
+  },
+  "homeSetupBackupTitle": "Back up your secret passphrase",
+  "@homeSetupBackupTitle": {
+    "description": "[security] Desktop Home setup carousel card, backup reminder: bold title. Opens the backup flow."
   },
   "homeSetupCarouselLabel": "Wallet setup",
   "@homeSetupCarouselLabel": {
@@ -3038,9 +3095,17 @@
   "@homeSetupCarouselName": {
     "description": "Lowercase name of the Home wallet-setup carousel, used in the screen-reader label of its page dots (Show wallet setup banner 1 of 2)."
   },
+  "homeSetupEducationCaption": "How it keeps your payments private",
+  "@homeSetupEducationCaption": {
+    "description": "Desktop Home setup carousel card, Zcash introduction: one-line caption under the title."
+  },
   "homeSetupEducationMessage": "Learn how Zcash protects your privacy and which address to use.",
   "@homeSetupEducationMessage": {
     "description": "Card text in the desktop Home setup carousel that opens the Zcash introduction."
+  },
+  "homeSetupEducationTitle": "Get to know Zcash",
+  "@homeSetupEducationTitle": {
+    "description": "Desktop Home setup carousel card, Zcash introduction: bold title. Opens the introduction."
   },
   "homeShield": "Shield",
   "@homeShield": {
@@ -3380,6 +3445,54 @@
   "@keystoneBirthdaySubtitle": {
     "description": "Subtitle under the wallet birthday heading explaining why the date is asked."
   },
+  "keystoneBonsaiAddressBody": "Veylor needs a public key from your Keystone to show your vault address.",
+  "@keystoneBonsaiAddressBody": {
+    "description": "Explanation inside the Receive folder when a Keystone address is unavailable."
+  },
+  "keystoneBonsaiAddressTitle": "Set up your address",
+  "@keystoneBonsaiAddressTitle": {
+    "description": "Short heading inside the post-quantum Receive folder."
+  },
+  "keystoneBonsaiKeysBody": "Scan this QR with your Keystone. Then scan the keys it shows.",
+  "@keystoneBonsaiKeysBody": {
+    "description": "Body of the Regtest dialog that asks Keystone for Quantum-Safe receiver keys."
+  },
+  "keystoneBonsaiKeysFailed": "Keystone's keys couldn't be saved. Scan the QR again.",
+  "@keystoneBonsaiKeysFailed": {
+    "description": "Error in the Regtest Quantum-Safe keys dialog when the scanned reply could not be stored."
+  },
+  "keystoneBonsaiKeysScan": "Scan keys",
+  "@keystoneBonsaiKeysScan": {
+    "description": "Button in the Regtest Quantum-Safe keys dialog that opens the camera to scan Keystone's reply."
+  },
+  "keystoneBonsaiKeysTitle": "Share Post-quantum keys",
+  "@keystoneBonsaiKeysTitle": {
+    "description": "Title of the Regtest dialog that asks Keystone for Quantum-Safe receiver keys."
+  },
+  "keystoneBonsaiOpenCamera": "Open camera",
+  "@keystoneBonsaiOpenCamera": {
+    "description": "Desktop public key request button to scan the Keystone response."
+  },
+  "keystoneBonsaiRequestTitle": "Share a public key",
+  "@keystoneBonsaiRequestTitle": {
+    "description": "Desktop dialog heading for the selected Keystone account."
+  },
+  "keystoneBonsaiScanRequest": "Point your Keystone camera at this QR code.",
+  "@keystoneBonsaiScanRequest": {
+    "description": "First step of the desktop public key request."
+  },
+  "keystoneBonsaiScanResponse": "Open this computer’s camera and scan the QR code on your Keystone.",
+  "@keystoneBonsaiScanResponse": {
+    "description": "Second step of the desktop public key request."
+  },
+  "keystoneBonsaiScanWithVizor": "Scan with Veylor",
+  "@keystoneBonsaiScanWithVizor": {
+    "description": "Second step heading in the desktop Keystone public key request."
+  },
+  "keystoneBonsaiShare": "Share public key",
+  "@keystoneBonsaiShare": {
+    "description": "Receive action in place of Copy address when Keystone has not shared its public key."
+  },
   "keystoneCameraDeniedTitle": "You've denied the Camera access",
   "@keystoneCameraDeniedTitle": {
     "description": "Title when camera access was denied."
@@ -3437,6 +3550,10 @@
   "keystoneConfirmSelection": "Confirm selection",
   "@keystoneConfirmSelection": {
     "description": "Button that confirms the chosen Keystone account and continues the import."
+  },
+  "keystoneEnlargeQr": "Enlarge QR",
+  "@keystoneEnlargeQr": {
+    "description": "Button below a Keystone signing request QR, opens a larger QR for the hardware wallet to scan."
   },
   "keystoneFirmwareBody": "Make sure your Keystone is on the latest Cypherpunk firmware. ",
   "@keystoneFirmwareBody": {
@@ -3627,6 +3744,20 @@
   "@ledgerAppUpdateRequiredTitle": {
     "description": "Title shown when the Zcash app on the Ledger must be updated before signing."
   },
+  "ledgerApproveShareAccountKeys": "Approve sharing your viewing key and Bonsai public key with Veylor.",
+  "@ledgerApproveShareAccountKeys": {
+    "description": "[security] Ledger account setup. Ask for both keys named in the combined device prompt."
+  },
+  "ledgerApproveShareAccountKeysForAccount": "Approve sharing the viewing key and Bonsai public key for Account #{number}.",
+  "@ledgerApproveShareAccountKeysForAccount": {
+    "description": "[security] Ledger account setup. Both keys in the device prompt belong to the displayed account number.",
+    "placeholders": {
+      "number": {
+        "type": "String",
+        "example": "1"
+      }
+    }
+  },
   "ledgerApproveShareViewingKey": "Approve sharing your viewing key with Veylor.",
   "@ledgerApproveShareViewingKey": {
     "description": "[security] Instruction to approve on the Ledger sharing the viewing key with Veylor."
@@ -3672,6 +3803,10 @@
   "ledgerBluetoothPermissionRequired": "Bluetooth permission is required to find your Ledger. Allow it in Settings, then try again.",
   "@ledgerBluetoothPermissionRequired": {
     "description": "Error in the mobile device sheet when the Bluetooth permission was not granted."
+  },
+  "ledgerBonsaiUpdateRequired": "Update the Zcash app on your Ledger to use post-quantum addresses. Then reconnect and try again.",
+  "@ledgerBonsaiUpdateRequired": {
+    "description": "Ledger address setup. The connected app cannot provide a Quantum-Safe public key."
   },
   "ledgerBtAccessAllowed": "Permission is allowed. Try again when ready.",
   "@ledgerBtAccessAllowed": {
@@ -4112,6 +4247,10 @@
   "ledgerFailureMsgReopenZcash": "Close and reopen the Zcash app.",
   "@ledgerFailureMsgReopenZcash": {
     "description": "Message asking the user to close and reopen the Zcash app on the Ledger."
+  },
+  "ledgerFailureMsgReviewRefused": "The transaction was declined or your Ledger could not verify it. Check the message on your Ledger before trying again.",
+  "@ledgerFailureMsgReviewRefused": {
+    "description": "Signing failure after a review-packet Deny on Ledger Zcash app 3.11.1 or newer; the response cannot distinguish user decline from device verification failure."
   },
   "ledgerFailureMsgSaplingRecipient": "Your Ledger can’t send to a Sapling address. Create a new request.",
   "@ledgerFailureMsgSaplingRecipient": {
@@ -4885,6 +5024,10 @@
   "@ledgerStatusStillSearching": {
     "description": "Status while the search continues."
   },
+  "ledgerStepApproveAccountKeys": "Approve key sharing",
+  "@ledgerStepApproveAccountKeys": {
+    "description": "Ledger account setup step for combined export of two keys."
+  },
   "ledgerStepApproveViewingKey": "Approve viewing key",
   "@ledgerStepApproveViewingKey": {
     "description": "[security] Procedure step label: the user approves sharing the viewing key on the Ledger device."
@@ -5122,18 +5265,6 @@
   "migrationAnalyzingSemanticsLabel": "Preparing private migration plan",
   "@migrationAnalyzingSemanticsLabel": {
     "description": "Screen-reader label of the progress ring shown while the private migration plan is computed."
-  },
-  "migrationAnnouncementBody": "Ironwood is the latest Zcash shielded pool.\nIt's the first formally verified pool with\ncutting edge cryptography.",
-  "@migrationAnnouncementBody": {
-    "description": "Body of the announcement modal about the new Ironwood pool, split over three lines."
-  },
-  "migrationAnnouncementReleaseNote": "Official Release Note",
-  "@migrationAnnouncementReleaseNote": {
-    "description": "Button in the announcement modal that opens the official release note."
-  },
-  "migrationAnnouncementStart": "Start Migration",
-  "@migrationAnnouncementStart": {
-    "description": "Button in the announcement modal that starts the migration."
   },
   "migrationBackAbout": "About Migration",
   "@migrationBackAbout": {
@@ -6039,18 +6170,6 @@
   "migrationMobileActionSubmittingScheduled": "Submitting scheduled transaction...",
   "@migrationMobileActionSubmittingScheduled": {
     "description": "Label of the action button while the late scheduled transaction is being submitted."
-  },
-  "migrationMobileAnnouncementBody": "Zcash’s latest shielded pool, bringing cutting-edge cryptography and formal verification.\n\nYour shielded balance needs a one-time migration to Ironwood.",
-  "@migrationMobileAnnouncementBody": {
-    "description": "Body of the bottom sheet announcing the Ironwood pool; two paragraphs separated by a blank line. The apostrophe is a curly one."
-  },
-  "migrationMobileAnnouncementOfficial": "Official announcement",
-  "@migrationMobileAnnouncementOfficial": {
-    "description": "Ghost button of the Ironwood announcement sheet that opens the official announcement in the browser."
-  },
-  "migrationMobileAnnouncementUpgrade": "Upgrade to Ironwood",
-  "@migrationMobileAnnouncementUpgrade": {
-    "description": "Primary button of the Ironwood announcement sheet that starts the migration flow."
   },
   "migrationMobileAttentionContinueTitle": "Continue your migration",
   "@migrationMobileAttentionContinueTitle": {
@@ -9317,6 +9436,16 @@
   "@paymentLinkAlmostReadyReceivedHeading": {
     "description": "Two-line heading shown while a received Gift Card is being prepared; the line break is intentional."
   },
+  "paymentLinkAlreadyClaimedToAccount": "This gift card was already claimed to {accountName}.",
+  "@paymentLinkAlreadyClaimedToAccount": {
+    "description": "Error shown when the user redeems a Gift Card that this wallet already claimed. {accountName} is the name of the account that received it.",
+    "placeholders": {
+      "accountName": {
+        "type": "String",
+        "example": "Savings"
+      }
+    }
+  },
   "paymentLinkAmountCurrencyDisabledSemantic": "Enter amount in {currency}. {reason}",
   "@paymentLinkAmountCurrencyDisabledSemantic": {
     "description": "Screen reader label of a disabled currency toggle on the Gift Card amount field; {currency} is USD and {reason} explains why it is unavailable.",
@@ -10972,6 +11101,10 @@
   "@paymentUriUnsupported": {
     "description": "Message shown when a payment request link or QR code asks for a feature Veylor does not support, such as several recipients."
   },
+  "poolQuantumSafe": "Post-quantum",
+  "@poolQuantumSafe": {
+    "description": "Address or funds type label for a Bonsai post-quantum transparent receiver; does not imply transaction privacy."
+  },
   "poolShielded": "Shielded",
   "@poolShielded": {
     "description": "Badge naming a shielded pool or address. See the glossary entry for shielded."
@@ -11107,6 +11240,145 @@
   "portfolioChartTotalShielded": "Total shielded",
   "@portfolioChartTotalShielded": {
     "description": "Row label in the holdings list for the sum of every shielded balance."
+  },
+  "postQuantumAvailable": "Available",
+  "@postQuantumAvailable": {
+    "description": "Vault deposit and withdrawal. Label above the spendable balance."
+  },
+  "postQuantumCheckingFee": "Checking the fee…",
+  "@postQuantumCheckingFee": {
+    "description": "Vault deposit and withdrawal. Fee estimate in progress."
+  },
+  "postQuantumConfirm": "Confirm",
+  "@postQuantumConfirm": {
+    "description": "Post-quantum flow: postQuantumConfirm. Figma-authored copy."
+  },
+  "postQuantumDepositFailed": "Deposit failed",
+  "@postQuantumDepositFailed": {
+    "description": "Status heading when a post-quantum vault deposit fails."
+  },
+  "postQuantumDepositFrom": "Deposit from",
+  "@postQuantumDepositFrom": {
+    "description": "Post-quantum vault: postQuantumDepositFrom. Figma-authored UI copy."
+  },
+  "postQuantumDeposited": "Deposited to\npost-quantum vault",
+  "@postQuantumDeposited": {
+    "description": "Success heading after a vault deposit is broadcast."
+  },
+  "postQuantumEntireBalance": "Entire balance",
+  "@postQuantumEntireBalance": {
+    "description": "Post-quantum vault: postQuantumEntireBalance. Figma-authored UI copy."
+  },
+  "postQuantumFeeShortfall": "Not enough ZEC to cover the amount and fee.",
+  "@postQuantumFeeShortfall": {
+    "description": "Vault deposit and withdrawal. Amount fits but the fee does not."
+  },
+  "postQuantumFeeUnavailable": "Couldn’t estimate the fee. Check your connection and try again.",
+  "@postQuantumFeeUnavailable": {
+    "description": "Vault deposit and withdrawal. Fee estimation failed."
+  },
+  "postQuantumFinishingSync": "Finishing sync…",
+  "@postQuantumFinishingSync": {
+    "description": "Vault deposit and withdrawal. Wallet is catching up."
+  },
+  "postQuantumFromPool": "From {pool}",
+  "@postQuantumFromPool": {
+    "description": "Source above the amount on a vault transfer review.",
+    "placeholders": {
+      "pool": {
+        "type": "String"
+      }
+    }
+  },
+  "postQuantumGetStarted": "Get Started",
+  "@postQuantumGetStarted": {
+    "description": "Post-quantum vault: postQuantumGetStarted. Figma-authored UI copy."
+  },
+  "postQuantumLive": "Post-quantum vault is live",
+  "@postQuantumLive": {
+    "description": "Post-quantum vault: postQuantumLive. Figma-authored UI copy."
+  },
+  "postQuantumLiveBody": "Your Zcash, quantum-resistant",
+  "@postQuantumLiveBody": {
+    "description": "Post-quantum vault: postQuantumLiveBody. Figma-authored UI copy."
+  },
+  "postQuantumNav": "Post-quantum",
+  "@postQuantumNav": {
+    "description": "Post-quantum vault: postQuantumNav. Figma-authored UI copy."
+  },
+  "postQuantumOpen": "Open vault",
+  "@postQuantumOpen": {
+    "description": "Post-quantum vault: postQuantumOpen. Figma-authored UI copy."
+  },
+  "postQuantumOpenShort": "Open",
+  "@postQuantumOpenShort": {
+    "description": "Compact Open action beside the Post-quantum balance on mobile Home. Opens the vault."
+  },
+  "postQuantumProtected": "Protected by Bonsai keys",
+  "@postQuantumProtected": {
+    "description": "Post-quantum vault: postQuantumProtected. Figma-authored UI copy."
+  },
+  "postQuantumProtectedTitle": "Protected against quantum computers",
+  "@postQuantumProtectedTitle": {
+    "description": "Post-quantum vault: postQuantumProtectedTitle. Figma-authored UI copy."
+  },
+  "postQuantumSignerLimit": "{device} can’t sign the full amount at once. Move up to {amount} now and the rest in a separate transaction.",
+  "@postQuantumSignerLimit": {
+    "description": "Vault deposit and withdrawal. Device signing limit. Amount includes the currency or a privacy mask.",
+    "placeholders": {
+      "device": {
+        "type": "String"
+      },
+      "amount": {
+        "type": "String"
+      }
+    }
+  },
+  "postQuantumToPool": "To {pool}",
+  "@postQuantumToPool": {
+    "description": "Destination in the vault amount card.",
+    "placeholders": {
+      "pool": {
+        "type": "String"
+      }
+    }
+  },
+  "postQuantumTransactionTooLarge": "This transaction is too large. Try a smaller amount.",
+  "@postQuantumTransactionTooLarge": {
+    "description": "Vault deposit and withdrawal. Transaction size limit."
+  },
+  "postQuantumUpgrade": "Zcash Bonsai Update",
+  "@postQuantumUpgrade": {
+    "description": "Post-quantum vault: postQuantumUpgrade. Figma-authored UI copy."
+  },
+  "postQuantumUseAmount": "Use {amount}",
+  "@postQuantumUseAmount": {
+    "description": "Vault deposit and withdrawal. Apply the suggested amount including currency or privacy mask.",
+    "placeholders": {
+      "amount": {
+        "type": "String"
+      }
+    }
+  },
+  "postQuantumVisible": "Assets in the post-quantum vault are not shielded, and are visible onchain",
+  "@postQuantumVisible": {
+    "description": "Post-quantum vault: postQuantumVisible. Figma-authored UI copy."
+  },
+  "postQuantumWithdrawFailed": "Withdrawal failed",
+  "@postQuantumWithdrawFailed": {
+    "description": "Status heading when a post-quantum vault withdrawal fails."
+  },
+  "postQuantumWithdrawMobileTitle": "Withdraw from post-quantum",
+  "@postQuantumWithdrawMobileTitle": {
+    "description": "Compact title on the mobile vault withdrawal page."
+  },
+  "postQuantumWithdrawTitle": "Withdraw from post-quantum vault",
+  "@postQuantumWithdrawTitle": {
+    "description": "Post-quantum flow: postQuantumWithdrawTitle. Figma-authored copy."
+  },
+  "postQuantumWithdrawn": "Withdrawn from\npost-quantum vault",
+  "@postQuantumWithdrawn": {
+    "description": "Success heading after a vault withdrawal is broadcast."
   },
   "privacyBalanceHiddenSaveFailed": "Balance hidden, but the setting couldn't be saved.",
   "@privacyBalanceHiddenSaveFailed": {
@@ -13712,9 +13984,171 @@
   "@profilePictureUpdateFailed": {
     "description": "Error in the profile picture picker when saving failed."
   },
+  "quantumSafeBeforeFeeBody": "Sending from the post-quantum vault later costs more, especially when combining multiple deposits.",
+  "@quantumSafeBeforeFeeBody": {
+    "description": "Move-in \"Before you move\" page of Quantum-Safe storage (Bonsai Regtest). Body of the second trade-off. Do not state a number; fees depend on the network."
+  },
+  "quantumSafeBeforeFeeTitle": "Higher fees due to bigger transactions",
+  "@quantumSafeBeforeFeeTitle": {
+    "description": "Move-in \"Before you move\" page of Quantum-Safe storage (Bonsai Regtest). Title of the second trade-off."
+  },
+  "quantumSafeBeforePublicBody": "Amounts and payments on a post-quantum address are visible to anyone, forever.",
+  "@quantumSafeBeforePublicBody": {
+    "description": "[security] Move-in \"Before you move\" page of Quantum-Safe storage (Bonsai Regtest). Body of the first trade-off."
+  },
+  "quantumSafeBeforePublicTitle": "Your funds become public",
+  "@quantumSafeBeforePublicTitle": {
+    "description": "[security] Move-in \"Before you move\" page of Quantum-Safe storage (Bonsai Regtest). Title of the first trade-off."
+  },
+  "quantumSafeBeforeTitle": "Before you deposit",
+  "@quantumSafeBeforeTitle": {
+    "description": "Move-in \"Before you move\" page of Quantum-Safe storage (Bonsai Regtest). Page title."
+  },
+  "quantumSafeBeforeUnderstand": "I understand that my funds will be visible to everyone, and that withdrawing assets from a post-quantum vault will be more costly.",
+  "@quantumSafeBeforeUnderstand": {
+    "description": "[security] Move-in \"Before you move\" page of Quantum-Safe storage (Bonsai Regtest). Acknowledgement the user must select before Continue opens Review."
+  },
+  "quantumSafeMoveInFailed": "Couldn't prepare the move. Try again later.",
+  "@quantumSafeMoveInFailed": {
+    "description": "Move-in Overview page of Quantum-Safe storage (Bonsai Regtest). Status when the move could not be quoted for another reason."
+  },
+  "quantumSafeMoveInSyncing": "Finishing sync… You can move funds when it's done.",
+  "@quantumSafeMoveInSyncing": {
+    "description": "Move-in Overview page of Quantum-Safe storage (Bonsai Regtest). Status while the wallet is syncing; Continue is disabled."
+  },
+  "quantumSafeMoveInTitle": "Deposit to post-quantum vault",
+  "@quantumSafeMoveInTitle": {
+    "description": "Move-in Overview page of Quantum-Safe storage (Bonsai Regtest). Page title."
+  },
+  "quantumSafeStorageHowItWorks": "How it works?",
+  "@quantumSafeStorageHowItWorks": {
+    "description": "Storage page (Settings › Quantum-Safe storage, Bonsai Regtest). Row and page title explaining Quantum-Safe storage."
+  },
+  "quantumSafeStorageMoveIn": "Deposit",
+  "@quantumSafeStorageMoveIn": {
+    "description": "Storage page (Settings › Quantum-Safe storage, Bonsai Regtest). Row and button that start moving transparent funds into storage."
+  },
+  "quantumSafeStorageMoveOut": "Withdraw",
+  "@quantumSafeStorageMoveOut": {
+    "description": "Storage page (Settings › Quantum-Safe storage, Bonsai Regtest). Disabled row: moving storage funds back to shielded (the intro paragraph names shielded). Keep short; it shares the row with the not-supported label."
+  },
+  "quantumSafeStorageTitle": "Post-quantum vault",
+  "@quantumSafeStorageTitle": {
+    "description": "Settings row, desktop sidebar item and page title of Quantum-Safe storage (Bonsai Regtest software accounts only)."
+  },
+  "quantumSafeStorageUnavailable": "The post-quantum vault isn't available for this account.",
+  "@quantumSafeStorageUnavailable": {
+    "description": "Storage page (Settings › Quantum-Safe storage, Bonsai Regtest). Shown when the page opens for an account or build without Quantum-Safe support."
+  },
+  "quantumVaultBeforeWalletsBody": "Some wallets and exchanges may not support post-quantum addresses.",
+  "@quantumVaultBeforeWalletsBody": {
+    "description": "Move-in \"Before you move\" page of the quantum vault (Bonsai Regtest). Body of the trade-off about other wallets."
+  },
+  "quantumVaultBeforeWalletsTitle": "Some wallets may not support it yet",
+  "@quantumVaultBeforeWalletsTitle": {
+    "description": "Move-in \"Before you move\" page of the quantum vault (Bonsai Regtest). Title of the trade-off about other wallets."
+  },
+  "quantumVaultCoins": "Coins",
+  "@quantumVaultCoins": {
+    "description": "Move-out review of the quantum vault (Bonsai Regtest). Row label: how many coins (notes) the move spends."
+  },
+  "quantumVaultConfirmMove": "Confirm & deposit",
+  "@quantumVaultConfirmMove": {
+    "description": "Move-in review of the quantum vault (Bonsai Regtest). Primary button that sends the move."
+  },
+  "quantumVaultConfirmMoveOut": "Confirm & withdraw",
+  "@quantumVaultConfirmMoveOut": {
+    "description": "Move-out review of the quantum vault (Bonsai Regtest). Primary button that sends the move out."
+  },
+  "quantumVaultDoneNotice": "Spendable after about 1 confirmation.",
+  "@quantumVaultDoneNotice": {
+    "description": "Move-in result of the quantum vault (Bonsai Regtest). Note under the completed move."
+  },
+  "quantumVaultDoneTitle": "Moved to your post-quantum vault",
+  "@quantumVaultDoneTitle": {
+    "description": "Move-in result of the quantum vault (Bonsai Regtest). Page title when the move succeeded."
+  },
+  "quantumVaultEmptyBody": "Holds your ZEC under hash-based keys designed to resist future quantum attacks.",
+  "@quantumVaultEmptyBody": {
+    "description": "Quantum vault first visit (Bonsai Regtest). First paragraph explaining what the vault is."
+  },
+  "quantumVaultEmptyProtected": "Built as secure, temporary storage so you can move your ZEC into a full post-quantum pool once it’s live.",
+  "@quantumVaultEmptyProtected": {
+    "description": "Quantum vault first visit (Bonsai Regtest). Second paragraph: the benefit."
+  },
+  "quantumVaultEmptyPublic": "Funds here are public.",
+  "@quantumVaultEmptyPublic": {
+    "description": "[security] Quantum vault first visit (Bonsai Regtest). Note that vault funds are public."
+  },
+  "quantumVaultEmptyTitle": "What’s a post-quantum vault?",
+  "@quantumVaultEmptyTitle": {
+    "description": "Quantum vault first visit (Bonsai Regtest). Heading above the explanation."
+  },
+  "quantumVaultFromShielded": "From shielded",
+  "@quantumVaultFromShielded": {
+    "description": "Move-in review of the quantum vault (Bonsai Regtest). Row label for the shielded part of a Move all."
+  },
+  "quantumVaultFromTransparent": "From transparent",
+  "@quantumVaultFromTransparent": {
+    "description": "Move-in review of the quantum vault (Bonsai Regtest). Row label for the transparent part of a Move all."
+  },
+  "quantumVaultInThisAccount": "In this account · {address}",
+  "@quantumVaultInThisAccount": {
+    "description": "Move-in review of the quantum vault (Bonsai Regtest). Line under the To value; address is a shortened tu1 address.",
+    "placeholders": {
+      "address": {
+        "type": "String"
+      }
+    }
+  },
+  "quantumVaultMoveFrom": "Move from",
+  "@quantumVaultMoveFrom": {
+    "description": "Move-in page of the quantum vault (Bonsai Regtest). Label left of the Shielded / Transparent switch."
+  },
+  "quantumVaultMoveOutTitle": "Review withdraw",
+  "@quantumVaultMoveOutTitle": {
+    "description": "Quantum vault (Bonsai Regtest). Secondary button on the vault page and title of the move-out review."
+  },
+  "quantumVaultProgressTitle": "Moving your funds",
+  "@quantumVaultProgressTitle": {
+    "description": "Move-in progress of the quantum vault (Bonsai Regtest). Page title while the move is being sent."
+  },
+  "quantumVaultReceiveNote": "ZEC sent to this address lands in your post-quantum vault, not your shielded balance.",
+  "@quantumVaultReceiveNote": {
+    "description": "Receive page, Transparent tab, Quantum-Safe option (Bonsai Regtest). Note under the address."
+  },
+  "quantumVaultReviewNote": "This can't be undone. Moving back to shielded later costs a higher fee.",
+  "@quantumVaultReviewNote": {
+    "description": "Move-in review of the quantum vault (Bonsai Regtest). Note above the buttons."
+  },
+  "quantumVaultReviewTitle": "Review deposit",
+  "@quantumVaultReviewTitle": {
+    "description": "Move-in and move-out review of the quantum vault (Bonsai Regtest). Page title."
+  },
+  "quantumVaultTransactions": "Transactions",
+  "@quantumVaultTransactions": {
+    "description": "Move-in review of the quantum vault (Bonsai Regtest). Row label: how many transactions the move sends."
+  },
+  "quantumVaultYouReceive": "You'll receive",
+  "@quantumVaultYouReceive": {
+    "description": "Move-out review of the quantum vault (Bonsai Regtest). Row label for the amount that arrives in the shielded balance after the fee."
+  },
   "receiveAboutAddressType": "About this address type",
   "@receiveAboutAddressType": {
     "description": "Accessibility label of the help button that explains shielded versus transparent addresses."
+  },
+  "receiveAboutPoolAddresses": "About {pool} addresses",
+  "@receiveAboutPoolAddresses": {
+    "description": "Receive overflow menu: receiveAboutPoolAddresses. Uses the selected address pool.",
+    "placeholders": {
+      "pool": {
+        "type": "String"
+      }
+    }
+  },
+  "receiveAboutPostQuantumVault": "About post-quantum vault",
+  "@receiveAboutPostQuantumVault": {
+    "description": "Receive overflow menu: opens the Post-quantum vault explanation."
   },
   "receiveAddressCouldNotLoad": "Address couldn't be loaded. Try again.",
   "@receiveAddressCouldNotLoad": {
@@ -13723,6 +14157,14 @@
   "receiveAddressLoadFailed": "We couldn't load your address. Try again in a moment.",
   "@receiveAddressLoadFailed": {
     "description": "Message shown in place of the QR code when the address could not be loaded."
+  },
+  "receiveBonsaiTransparent": "Post-quantum",
+  "@receiveBonsaiTransparent": {
+    "description": "Regtest receive option for a transparent address secured by Bonsai."
+  },
+  "receiveCopyPostQuantumAddress": "Copy post-quantum address",
+  "@receiveCopyPostQuantumAddress": {
+    "description": "Receive: accessibility label of Copy address when Post-quantum is selected."
   },
   "receiveCopyTransparentAddress": "Copy transparent address",
   "@receiveCopyTransparentAddress": {
@@ -13785,6 +14227,18 @@
   "@receiveInfoTransparentSubtitle": {
     "description": "[security] Subtitle of the transparent address explainer; its activity is public."
   },
+  "receiveLegacy": "Legacy",
+  "@receiveLegacy": {
+    "description": "Receive page. The legacy address option in the subordinate Legacy / Quantum-Safe selector within Transparent. Keep short."
+  },
+  "receivePrepareAddress": "Prepare address",
+  "@receivePrepareAddress": {
+    "description": "Button to start a user-approved Ledger address request."
+  },
+  "receivePrepareLedgerBody": "Update the Zcash app if needed, then connect your Ledger and approve sharing your public key.",
+  "@receivePrepareLedgerBody": {
+    "description": "Shown when the Ledger account has no saved receiving key."
+  },
   "receiveQrSaveFailed": "We couldn't save the QR image. Try another folder, or copy the request link instead.",
   "@receiveQrSaveFailed": {
     "description": "Error toast on the Receive screen when saving the payment-request QR image fails."
@@ -13801,6 +14255,10 @@
   "receiveQrUnavailable": "QR unavailable",
   "@receiveQrUnavailable": {
     "description": "Placeholder shown where a QR code would be when it cannot be drawn."
+  },
+  "receiveQuantumSafeLanding": "ZEC sent to this address lands in your post-quantum vault.",
+  "@receiveQuantumSafeLanding": {
+    "description": "Receive: receiveQuantumSafeLanding label or explanation."
   },
   "receiveRenewAddressError": "We couldn't refresh your shielded address. Try again, or use your current one.",
   "@receiveRenewAddressError": {
@@ -13859,6 +14317,18 @@
   "@receiveRequestMessageHint": {
     "description": "[security] Placeholder in the payment request message field: the message is readable by anyone who gets the link."
   },
+  "receiveRequestPoolZec": "Request {pool} {ticker}",
+  "@receiveRequestPoolZec": {
+    "description": "Receive overflow menu: receiveRequestPoolZec. Uses the selected address pool.",
+    "placeholders": {
+      "pool": {
+        "type": "String"
+      },
+      "ticker": {
+        "type": "String"
+      }
+    }
+  },
   "receiveRequestSaveQr": "Save QR image",
   "@receiveRequestSaveQr": {
     "description": "Button on the desktop payment request result that saves the QR code as an image file."
@@ -13883,6 +14353,10 @@
   "@receiveShareFailed": {
     "description": "Toast on the Receive screen when the system share sheet fails for an address."
   },
+  "receiveSharePostQuantumAddress": "Share post-quantum address",
+  "@receiveSharePostQuantumAddress": {
+    "description": "Mobile Receive address options: share the selected Post-quantum address through the system share sheet."
+  },
   "receiveShareShieldedAddress": "Share shielded address",
   "@receiveShareShieldedAddress": {
     "description": "Tooltip and accessibility label of the button that shares the shielded address."
@@ -13894,6 +14368,19 @@
   "receiveShieldedAddressLoadFailed": "Couldn’t load your shielded address. Try again in a moment.",
   "@receiveShieldedAddressLoadFailed": {
     "description": "Summary line of the inline Receive error when the shielded address could not be read; a technical details line follows."
+  },
+  "receiveShowPoolAddress": "Show {pool} address",
+  "@receiveShowPoolAddress": {
+    "description": "Receive overflow menu: receiveShowPoolAddress. Uses the selected address pool.",
+    "placeholders": {
+      "pool": {
+        "type": "String"
+      }
+    }
+  },
+  "receiveSyncingAddress": "Syncing your address…",
+  "@receiveSyncingAddress": {
+    "description": "A saved receiving key is awaiting wallet discovery."
   },
   "receiveTitle": "Receive {ticker}",
   "@receiveTitle": {
@@ -14008,6 +14495,10 @@
   "@sendCalculatingMax": {
     "description": "Message shown while the maximum sendable amount is still being calculated."
   },
+  "sendChangeRecipient": "Change recipient",
+  "@sendChangeRecipient": {
+    "description": "Button on the mobile Send amount screen that returns to recipient entry to edit the address or its transparent-input requirement."
+  },
   "sendContactPickerEmpty": "No Zcash contacts",
   "@sendContactPickerEmpty": {
     "description": "Empty-state title in the contact picker when the user has no Zcash contacts."
@@ -14056,6 +14547,28 @@
   "@sendErrorPartiallySent": {
     "description": "[security] Error when part of a multi-transaction send was already broadcast; the user must check Activity before retrying to avoid paying twice."
   },
+  "sendErrorQuantumSafeSignerLimit": "Your {device} can sign up to {coins} coins in one payment. This one needs {needed}. You can send up to {amount} now.",
+  "@sendErrorQuantumSafeSignerLimit": {
+    "description": "Send amount error when a Quantum-Safe payment spends more coins (notes) than the account's hardware wallet signs in one payment. {device} is the device name, {coins} how many coins it signs, {needed} how many this amount needs, and {amount} the most the account can send now, with its ticker.",
+    "placeholders": {
+      "device": {
+        "type": "String",
+        "example": "Keystone"
+      },
+      "coins": {
+        "type": "String",
+        "example": "8"
+      },
+      "needed": {
+        "type": "String",
+        "example": "9"
+      },
+      "amount": {
+        "type": "String",
+        "example": "0.79578 ZEC"
+      }
+    }
+  },
   "sendErrorRejectedTryAgain": "The network rejected this transaction. Try again.",
   "@sendErrorRejectedTryAgain": {
     "description": "Error when the network rejected the transaction while it was being prepared."
@@ -14063,6 +14576,10 @@
   "sendErrorRejectedTryLater": "The network rejected this transaction. Try again later.",
   "@sendErrorRejectedTryLater": {
     "description": "Error when the network rejected the transaction at broadcast time."
+  },
+  "sendErrorSaplingRecipientClosed": "Sapling addresses can’t receive new funds after the network upgrade. Ask the recipient for a unified address.",
+  "@sendErrorSaplingRecipientClosed": {
+    "description": "Error when a send to a Sapling address is refused because the network upgrade closed the Sapling pool to new funds. Retrying cannot help. 'Sapling' is a Zcash pool name."
   },
   "sendErrorSendFailed": "Send failed. Try again.",
   "@sendErrorSendFailed": {
@@ -14087,6 +14604,10 @@
   "sendFinishingSync": "Finishing wallet sync.",
   "@sendFinishingSync": {
     "description": "Notice on the mobile review step while the wallet is finishing its sync before the fee can be shown."
+  },
+  "sendFundingSource": "From",
+  "@sendFundingSource": {
+    "description": "Source label on the Post-quantum vault Send review."
   },
   "sendInsufficientBalanceIncludingFeeShielded": "Insufficient shielded balance including fee",
   "@sendInsufficientBalanceIncludingFeeShielded": {
@@ -14169,6 +14690,19 @@
   "sendKeystoneScanHoldSteady": "Hold the QR code steady in front of your camera",
   "@sendKeystoneScanHoldSteady": {
     "description": "Subtitle on the desktop Keystone scan screen."
+  },
+  "sendKeystoneScanLongReply": "Scanning takes about {minutes, plural, =1{1 minute} other{{minutes} minutes}} for {coins} coins. Hold your Keystone steady in front of the camera.",
+  "@sendKeystoneScanLongReply": {
+    "description": "Desktop Keystone scan screen, under the title, when the signed Quantum-Safe payment's QR takes a minute or more to scan. {minutes} is the estimated scan time and {coins} how many coins (notes) the payment spends.",
+    "placeholders": {
+      "minutes": {
+        "type": "int"
+      },
+      "coins": {
+        "type": "String",
+        "example": "8"
+      }
+    }
   },
   "sendKeystoneScanNow": "Scan now. Signature import unlocks after proofs are ready.",
   "@sendKeystoneScanNow": {
@@ -14546,9 +15080,33 @@
   "@sendPaymentRequestYourAccount": {
     "description": "Sub-label shown when the recipient address of a request belongs to one of the user's own accounts."
   },
+  "sendPostQuantumUnavailable": "Post-quantum transfers are unavailable.",
+  "@sendPostQuantumUnavailable": {
+    "description": "The active network or hardware account cannot make a Post-quantum payment."
+  },
   "sendQrScannerOpenFailed": "Couldn't open the QR scanner. Try again.",
   "@sendQrScannerOpenFailed": {
     "description": "Toast shown when the payment-request QR scanner could not be opened."
+  },
+  "sendQuantumSafeInsufficient": "Insufficient post-quantum balance",
+  "@sendQuantumSafeInsufficient": {
+    "description": "Send composer error when the selected Quantum-Safe funding route cannot cover a payment."
+  },
+  "sendQuantumSafeIronwoodRequired": "Choose a unified address with an Ironwood receiver to send Quantum-Safe funds.",
+  "@sendQuantumSafeIronwoodRequired": {
+    "description": "The selected recipient cannot receive a PQ transparent payment into Ironwood."
+  },
+  "sendQuantumSafeLedgerInsufficient": "Not enough spendable Quantum-Safe funds.",
+  "@sendQuantumSafeLedgerInsufficient": {
+    "description": "Ledger cannot add legacy transparent funds to this payment."
+  },
+  "sendQuantumSafeLedgerUpdate": "Update the Zcash Test app on your Ledger to a build that supports Ironwood shielding.",
+  "@sendQuantumSafeLedgerUpdate": {
+    "description": "The Ledger app rejected a shielded bundle command on Testnet."
+  },
+  "sendQuantumSafeMemoUnsupported": "Messages aren’t supported for this post-quantum transfer.",
+  "@sendQuantumSafeMemoUnsupported": {
+    "description": "Explains why a previously entered message cannot accompany a cross-pool PQ payment."
   },
   "sendRecentsSection": "Recents",
   "@sendRecentsSection": {
@@ -14662,6 +15220,29 @@
   "@sendReviewRequestedBy": {
     "description": "Row label on the review screen for the recipient of a payment request; the value is the address or contact that asked to be paid."
   },
+  "sendReviewSigningTime": "Signing time",
+  "@sendReviewSigningTime": {
+    "description": "Desktop send review card. Row label for how long the hardware wallet takes to sign this Quantum-Safe payment, including scanning its signed QR."
+  },
+  "sendReviewSigningTimeMinutes": "{minutes, plural, =1{About 1 min} other{About {minutes} min}}",
+  "@sendReviewSigningTimeMinutes": {
+    "description": "Desktop send review card. Signing time row value in whole minutes.",
+    "placeholders": {
+      "minutes": {
+        "type": "int"
+      }
+    }
+  },
+  "sendReviewSigningTimeSeconds": "About {seconds} s",
+  "@sendReviewSigningTimeSeconds": {
+    "description": "Desktop send review card. Signing time row value in seconds.",
+    "placeholders": {
+      "seconds": {
+        "type": "String",
+        "example": "45"
+      }
+    }
+  },
   "sendReviewTitle": "Review send",
   "@sendReviewTitle": {
     "description": "[security] Title of the review screen shown before the user approves an irreversible send."
@@ -14682,10 +15263,6 @@
   "@sendScanDowngradePastedMalformedRequest": {
     "description": "Toast shown after a pasted payment link is reduced to its address because the rest of the request is malformed or unsupported."
   },
-  "sendScanDowngradePastedMultipleRecipients": "Pasted the first recipient only — this request asks for more than one",
-  "@sendScanDowngradePastedMultipleRecipients": {
-    "description": "Toast shown after a pasted payment link is reduced to its first recipient because the link asks to pay several recipients."
-  },
   "sendScanDowngradePastedUnsupportedMemo": "Pasted the address only — the request's message couldn't be read",
   "@sendScanDowngradePastedUnsupportedMemo": {
     "description": "Toast shown after a pasted payment link is reduced to its address because the memo it carries cannot be read as text."
@@ -14694,13 +15271,13 @@
   "@sendScanDowngradeScannedMalformedRequest": {
     "description": "Message shown after a scanned QR payment request is reduced to its address because the rest of the request is malformed or unsupported."
   },
-  "sendScanDowngradeScannedMultipleRecipients": "Scanned the first recipient only — this request asks for more than one",
-  "@sendScanDowngradeScannedMultipleRecipients": {
-    "description": "Message shown after a scanned QR payment request is reduced to its first recipient because it asks to pay several recipients."
-  },
   "sendScanDowngradeScannedUnsupportedMemo": "Scanned the address only — the request's message couldn't be read",
   "@sendScanDowngradeScannedUnsupportedMemo": {
     "description": "Message shown after a scanned QR payment request is reduced to its address because the memo it carries cannot be read as text."
+  },
+  "sendScanMultipleRecipientsUnsupported": "Veylor doesn’t support payment requests with multiple recipients.",
+  "@sendScanMultipleRecipientsUnsupported": {
+    "description": "[security] Error when scanning or pasting a payment request that names multiple recipients in Send."
   },
   "sendScanNotZcashAddress": "This QR code isn't a Zcash address.",
   "@sendScanNotZcashAddress": {
@@ -14743,6 +15320,10 @@
   "@sendSpendableTooltipTitle": {
     "description": "[security] Bold first line of the tooltip next to Use Max explaining why spendable balance can be lower than total."
   },
+  "sendSpendableVaultTooltipBody": "Post-quantum funds need 6 confirmations before you can spend them, including change from your own payments.",
+  "@sendSpendableVaultTooltipBody": {
+    "description": "[security] Desktop Vault Send spendable balance tooltip. All Post-quantum outputs need the same confirmation depth."
+  },
   "sendStatusDonationFailed": "Donation failed",
   "@sendStatusDonationFailed": {
     "description": "Title on the status screen when a donation failed."
@@ -14762,6 +15343,40 @@
         "type": "String"
       }
     }
+  },
+  "sendStatusLedgerAlmostDone": "Almost done",
+  "@sendStatusLedgerAlmostDone": {
+    "description": "Time estimate during the last few seconds of signing."
+  },
+  "sendStatusLedgerKeepConnected": "Keep your Ledger connected",
+  "@sendStatusLedgerKeepConnected": {
+    "description": "Reminder to leave the Ledger connected while signing."
+  },
+  "sendStatusLedgerReviewAndHold": "Review the payment on your Ledger, then hold to sign",
+  "@sendStatusLedgerReviewAndHold": {
+    "description": "[security] Desktop send status panel while a Ledger shows a Quantum-Safe payment for review and waits for the user to hold to sign."
+  },
+  "sendStatusLedgerSigning": "Signing",
+  "@sendStatusLedgerSigning": {
+    "description": "Heading while the Ledger signs a payment."
+  },
+  "sendStatusLedgerSigningDetail": "Generating post-quantum signatures",
+  "@sendStatusLedgerSigningDetail": {
+    "description": "Subtitle describing the signatures the Ledger is generating."
+  },
+  "sendStatusLedgerTimeLeft": "About {seconds} seconds left",
+  "@sendStatusLedgerTimeLeft": {
+    "description": "Desktop send status panel, under the Ledger signing progress bar. Estimated seconds until the Ledger finishes signing.",
+    "placeholders": {
+      "seconds": {
+        "type": "String",
+        "example": "35"
+      }
+    }
+  },
+  "sendStatusLedgerTitle": "Send in progress",
+  "@sendStatusLedgerTitle": {
+    "description": "Desktop heading during a Ledger payment."
   },
   "sendStatusMobileConfirmSoon": "It will confirm on-chain shortly. Track it in Activity.",
   "@sendStatusMobileConfirmSoon": {
@@ -14858,6 +15473,14 @@
       }
     }
   },
+  "sendTransparentInputsHint": "Sending to an exchange? Enable this if its deposit instructions require funds from a transparent address.",
+  "@sendTransparentInputsHint": {
+    "description": "[security] Guidance below the Unshield and send checkbox for a validated ordinary P2PKH recipient. Always shown unchanged, whether checked or unchecked. Tell users to enable only if their exchange's deposit instructions require funds from a transparent address. Native TEX has no new UI."
+  },
+  "sendTransparentInputsRequired": "Unshield and send",
+  "@sendTransparentInputsRequired": {
+    "description": "[security] Checkbox label below a validated ordinary P2PKH recipient. Describes sending funds via a transparent address for exchanges that require it. Native TEX has no new UI."
+  },
   "sendUseMax": "Use Max",
   "@sendUseMax": {
     "description": "Button label that fills the amount field with the maximum spendable balance."
@@ -14874,6 +15497,14 @@
   "sendUseMaxSemanticsShort": "Use maximum spendable balance",
   "@sendUseMaxSemanticsShort": {
     "description": "Accessibility label of the Max button on the mobile amount step."
+  },
+  "sendVaultTexUnsupported": "For TEX, withdraw to Shielded first.",
+  "@sendVaultTexUnsupported": {
+    "description": "Vault Send cannot pay TEX directly. Withdraw to Shielded before using ordinary Send."
+  },
+  "sendVaultUnsupported": "This address can’t receive funds from the vault.",
+  "@sendVaultUnsupported": {
+    "description": "Valid recipient without an output supported by Post-quantum vault Send."
   },
   "sendVerifyAddressPreviousTransactions": "{count, plural, =1{1 previous transaction} other{{count} previous transactions}}",
   "@sendVerifyAddressPreviousTransactions": {
@@ -16158,6 +16789,22 @@
   "@settingsWinUpdateUnavailableTitle": {
     "description": "Title of the error dialog when updates are still unavailable after Tor was turned off."
   },
+  "sharedPaymentImageNoCode": "The shared image doesn't contain a QR code.",
+  "@sharedPaymentImageNoCode": {
+    "description": "Toast shown when an image shared into Vizor from another app holds no QR code."
+  },
+  "sharedPaymentImageSeveralCodes": "The shared image contains more than one QR code.",
+  "@sharedPaymentImageSeveralCodes": {
+    "description": "Toast shown when an image shared into Vizor from another app holds more than one QR code, so none of them is used."
+  },
+  "sharedPaymentImageUnreadable": "Veylor couldn't read the shared image.",
+  "@sharedPaymentImageUnreadable": {
+    "description": "Toast shown when an image shared into Vizor from another app cannot be read."
+  },
+  "sharedPaymentNoPayment": "Shared content doesn't include a Zcash address or payment link.",
+  "@sharedPaymentNoPayment": {
+    "description": "Toast shown when text shared into Vizor from another app holds no Zcash address or payment link."
+  },
   "sidebarAccountNameFallback": "Username",
   "@sidebarAccountNameFallback": {
     "description": "Sidebar account name shown before an account has loaded."
@@ -16693,6 +17340,10 @@
       }
     }
   },
+  "swapActivityStepSentAwaitingDetection": "Waiting for NEAR Intents to detect your deposit.",
+  "@swapActivityStepSentAwaitingDetection": {
+    "description": "Description of the first swap progress step after the user says they sent an external deposit that NEAR Intents has not seen yet."
+  },
   "swapActivityStepSourceDescription": "Confirm waiting for the source chain and provider to recognise the deposit",
   "@swapActivityStepSourceDescription": {
     "description": "Description of the first swap progress step: waiting for the source chain and provider to recognise the deposit."
@@ -16772,6 +17423,15 @@
   "swapActivityTooltipStatusDetail": "Details are based on the latest swap record and provider status.",
   "@swapActivityTooltipStatusDetail": {
     "description": "Tooltip of a status detail row without its own explanation."
+  },
+  "swapActivityUnusedAsset": "Unused {symbol}",
+  "@swapActivityUnusedAsset": {
+    "description": "Label of the amount a completed swap or payment did not use and returned to the wallet: a card under its record that opens the receipt, and a sub-row under it in Activity.",
+    "placeholders": {
+      "symbol": {
+        "type": "String"
+      }
+    }
   },
   "swapActivityYouPaid": "You paid",
   "@swapActivityYouPaid": {
@@ -16868,13 +17528,21 @@
   "@swapConfidentialLabel": {
     "description": "Name of the NEAR Intents confidential route: the settings toggle label and the badge on swap and Pay review and status screens."
   },
+  "swapConfidentialNoExplorerPay": "Confidential payments hide the link between deposit and payout, so NEAR Intents explorer links aren't available.",
+  "@swapConfidentialNoExplorerPay": {
+    "description": "Note at the bottom of a confidential payment's progress card, where a standard payment shows its View on NEAR Intents link: why NEAR Intents explorer links aren't offered. Name NEAR Intents: the deposit and payout still show in each chain's own explorer. Keep the tone polite. Up to three lines."
+  },
+  "swapConfidentialNoExplorerSwap": "Confidential swaps hide the link between deposit and payout, so NEAR Intents explorer links aren't available.",
+  "@swapConfidentialNoExplorerSwap": {
+    "description": "Note at the bottom of a confidential swap's progress card, where a standard swap shows its View on NEAR Intents link: why NEAR Intents explorer links aren't offered. Name NEAR Intents: the deposit and payout still show in each chain's own explorer. Keep the tone polite. Up to three lines."
+  },
   "swapConfidentialRouteTooltip": "Your deposit and payout can't be matched on NEAR Intents or found in its explorer. Both still show on their own chains.",
   "@swapConfidentialRouteTooltip": {
     "description": "Tooltip on the confidential route badge between the paying and receiving rows of a swap or Pay review or status screen."
   },
-  "swapConfidentialSettingDescription": "Your deposit and payout can't be tracked to each other.",
+  "swapConfidentialSettingDescription": "Hides the link between your deposit and payout on NEAR Intents.",
   "@swapConfidentialSettingDescription": {
-    "description": "Description under the Confidential toggle in the swap and Pay settings modal."
+    "description": "Description under the Confidential toggle in the swap and Pay settings modal: what the route hides, limited to NEAR Intents, since the deposit and payout still show on their own chains. The progress card explains the missing explorer link."
   },
   "swapContactAlreadyInAddressBook": "Already in your address book",
   "@swapContactAlreadyInAddressBook": {
@@ -16966,6 +17634,10 @@
   "@swapDepositTimeoutBody": {
     "description": "[security] Body on the desktop deposit screen after the deposit window ended; the deposit address must not be used any more. Contains a line break."
   },
+  "swapDepositTimeoutClaimedBody": "Your deposit wasn’t detected in time.\nIf it arrives late, NEAR may try to refund it to your refund address.",
+  "@swapDepositTimeoutClaimedBody": {
+    "description": "Body on the desktop deposit screen after the deposit window ended, when the user said they sent the deposit but NEAR Intents never detected it. Contains a line break."
+  },
   "swapDepositTitle": "Deposit tokens",
   "@swapDepositTitle": {
     "description": "Title of the desktop screen showing the one-time deposit address for a swap."
@@ -16998,9 +17670,9 @@
   "@swapFailureDepositNotIndexed": {
     "description": "Swap status panel: the provider has not seen the deposit transaction yet."
   },
-  "swapFailureDepositRejected": "Deposit transaction was rejected.\nCheck the address, memo, and tx hash.",
+  "swapFailureDepositRejected": "Couldn’t submit this transaction hash.\nCheck it and try again.",
   "@swapFailureDepositRejected": {
-    "description": "[security] Swap status panel: the provider rejected the submitted deposit transaction. Tells the user which deposit details to check."
+    "description": "[security] Swap status: the provider did not accept a deposit transaction hash (HTTP 400, invalid input). Asks the user to check the hash and try again."
   },
   "swapFailureDepositSubmitFailed": "Deposit status could not be submitted.\nTry again later.",
   "@swapFailureDepositSubmitFailed": {
@@ -17604,7 +18276,7 @@
   },
   "swapSupportCopyFailed": "Couldn’t copy the details. Try again.",
   "@swapSupportCopyFailed": {
-    "description": "Persistent inline message when copying support details fails."
+    "description": "Error when copying the deposit details from the swap support sheet fails: a toast on mobile, an inline line on desktop."
   },
   "swapSupportDetails": "Could you check this transaction and its refund status?\n\nProvider status: {status}\nDeposit address: {address}\nDeposit transaction: {txHash}\n{routeDetails}",
   "@swapSupportDetails": {
@@ -17624,9 +18296,21 @@
       }
     }
   },
+  "swapSupportDetailsCopied": "Deposit details copied",
+  "@swapSupportDetailsCopied": {
+    "description": "Toast after the swap support sheet copies the deposit details for an email."
+  },
   "swapSupportDirectHelp": "If you still need help, copy the deposit details and paste them into an email to the address below.",
   "@swapSupportDirectHelp": {
     "description": "Instructions for copying deposit details into a support email the user writes."
+  },
+  "swapSupportEmailCopied": "Support email copied",
+  "@swapSupportEmailCopied": {
+    "description": "Toast after the swap support sheet copies the support email address."
+  },
+  "swapSupportEmailCopyFailed": "Couldn’t copy the email address. Try again.",
+  "@swapSupportEmailCopyFailed": {
+    "description": "Error toast when copying the support email address from the swap support sheet fails."
   },
   "swapSupportExpiredBody": "Check the transaction in the wallet you sent from. If your deposit arrived late, NEAR may try to refund it to your refund address.",
   "@swapSupportExpiredBody": {
@@ -17668,6 +18352,18 @@
   "swapTimeoutBody": "Please, start another swap transaction.",
   "@swapTimeoutBody": {
     "description": "Body text on the swap timeout screen asking the user to start a new swap."
+  },
+  "swapTimeoutClaimedBody": "If it arrives late, NEAR may try to refund it to your refund address.",
+  "@swapTimeoutClaimedBody": {
+    "description": "Body on the mobile swap timeout screen when the user said they sent the deposit but NEAR Intents never detected it."
+  },
+  "swapTimeoutClaimedHeadline": "Your deposit wasn’t detected in time",
+  "@swapTimeoutClaimedHeadline": {
+    "description": "Serif headline on the mobile swap timeout screen when the user said they sent the deposit but NEAR Intents never detected it. Two lines at most."
+  },
+  "swapTimeoutGetHelp": "Get help",
+  "@swapTimeoutGetHelp": {
+    "description": "Link under the restart button on the swap timeout screen when the user said they sent the deposit; opens the support sheet with the deposit details and the support email."
   },
   "swapTimeoutHeadline": "This deposit address is no longer valid",
   "@swapTimeoutHeadline": {
@@ -17880,6 +18576,10 @@
   "txFeeInfoTitle": "Tx fee",
   "@txFeeInfoTitle": {
     "description": "Title of the transaction fee info sheet. Shared by: activity, swap, tx."
+  },
+  "unknownQuantumSafeAddress": "Unknown post-quantum address",
+  "@unknownQuantumSafeAddress": {
+    "description": "Unknown recipient title in the Send full-address verification dialog."
   },
   "updateFailedMessage": "Couldn't complete the update. Try again.",
   "@updateFailedMessage": {
@@ -18212,6 +18912,10 @@
       }
     }
   },
+  "votingEnlargeQr": "Enlarge QR",
+  "@votingEnlargeQr": {
+    "description": "Button opening the enlarged desktop Keystone voting request QR."
+  },
   "votingErrorChainCancelled": "Chain submission was cancelled.",
   "@votingErrorChainCancelled": {
     "description": "Error shown when a vote submission to the voting chain was cancelled."
@@ -18501,6 +19205,14 @@
   "@votingKeepVoting": {
     "description": "Dialog button that returns to the unanswered questions."
   },
+  "votingKeystoneAfterApproval": "After approval, scan the signed QR displayed on Keystone.",
+  "@votingKeystoneAfterApproval": {
+    "description": "Instruction beside the desktop Keystone voting request QR."
+  },
+  "votingKeystoneApproveTitle": "Approve with Keystone",
+  "@votingKeystoneApproveTitle": {
+    "description": "Heading of the desktop Keystone voting approval screen."
+  },
   "votingKeystoneMemoLabel": "Bundle {number} of {total} memo",
   "@votingKeystoneMemoLabel": {
     "description": "Label above the memo of one bundle on the Keystone signing panel.",
@@ -18589,6 +19301,10 @@
   "votingLedgerReconnect": "Reconnect your Ledger and try again.",
   "@votingLedgerReconnect": {
     "description": "Fallback body of the Ledger panel when the device has a problem and no detail is known."
+  },
+  "votingLedgerRequestRebuilt": "Your vote request was rebuilt for compatibility with the live vote. Review it again on your Ledger.",
+  "@votingLedgerRequestRebuilt": {
+    "description": "Shown during the new Ledger approval after an unsigned voting request was repaired."
   },
   "votingLoadFailedRetry": "Try again in a moment.",
   "@votingLoadFailedRetry": {
@@ -19223,6 +19939,10 @@
   "votingTokenHolderTitle": "Token holder voting",
   "@votingTokenHolderTitle": {
     "description": "Fallback name of a voting round shown when the round has no title."
+  },
+  "votingUseSignedBundles": "Skip and use signed bundles only",
+  "@votingUseSignedBundles": {
+    "description": "[security] Secondary desktop voting action that confirms dropping unsigned bundles and reduces voting power."
   },
   "votingViewLess": "View less",
   "@votingViewLess": {

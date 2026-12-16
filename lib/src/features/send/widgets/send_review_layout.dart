@@ -2,9 +2,11 @@ import 'package:flutter/widgets.dart';
 
 import '../../../core/formatting/address_display.dart';
 import '../../../core/l10n/l10n.dart';
+import '../../../core/layout/app_form_factor.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/widgets/app_icon.dart';
 import '../../../core/widgets/app_profile_picture.dart';
+import '../../../core/widgets/mobile/mobile_review_row.dart';
 import '../../../core/widgets/review_info_row.dart';
 import '../../../core/widgets/review_list_row.dart';
 import '../../../core/widgets/neon_page_title.dart';
@@ -113,12 +115,14 @@ class SendReviewInfoSection extends StatelessWidget {
   bool get _recipientBadgeIsShielded =>
       switch (_normalizedRecipientAddressType) {
         'unified' || 'sapling' => true,
-        'transparent' || 'tex' => false,
+        'transparent' || 'tex' || 'quantum_safe' => false,
         _ => isShieldedRecipient,
       };
 
   String _recipientBadgeText(AppLocalizations l10n) =>
-      _normalizedRecipientAddressType == 'tex'
+      _normalizedRecipientAddressType == 'quantum_safe'
+      ? l10n.poolQuantumSafe
+      : _normalizedRecipientAddressType == 'tex'
       ? 'TEX' // l10n-ignore: protocol name
       : _recipientBadgeIsShielded
       ? l10n.poolShielded
@@ -127,10 +131,19 @@ class SendReviewInfoSection extends StatelessWidget {
   bool get _recipientBadgeIsTex => _normalizedRecipientAddressType == 'tex';
 
   String? get _contactRecipientBottomLeftIconName =>
-      _recipientBadgeIsTex ? AppIcons.transparentBalance : null;
+      (_recipientBadgeIsTex ||
+          _normalizedRecipientAddressType == 'quantum_safe')
+      ? AppIcons.transparentBalance
+      : null;
 
-  String _contactRecipientBottomLeftText(String address) {
+  String _contactRecipientBottomLeftText(
+    String address,
+    AppLocalizations l10n,
+  ) {
     final displayAddress = truncatedAddress(address);
+    if (_normalizedRecipientAddressType == 'quantum_safe') {
+      return '${l10n.poolQuantumSafe} - $displayAddress';
+    }
     return _recipientBadgeIsTex
         ? 'TEX - $displayAddress' // l10n-ignore: protocol name and address
         : displayAddress;
@@ -218,7 +231,10 @@ class SendReviewInfoSection extends StatelessWidget {
           ),
           struckThrough: recipientStruckThrough,
           bottomLeftIconName: _contactRecipientBottomLeftIconName,
-          bottomLeftText: _contactRecipientBottomLeftText(address),
+          bottomLeftText: _contactRecipientBottomLeftText(
+            address,
+            context.l10n,
+          ),
           trailingActionLabel: context.l10n.commonShowFullAddress,
           onTrailingAction: onShowFullAddress,
         ),
@@ -238,10 +254,12 @@ class SendReviewContentColumn extends StatelessWidget {
   const SendReviewContentColumn({
     required this.title,
     required this.children,
+    this.titleStyle,
     super.key,
   });
 
   final String title;
+  final TextStyle? titleStyle;
 
   /// Screen sections (info block, wrap card, optional buttons stack),
   /// separated by 32px.
@@ -264,8 +282,16 @@ class SendReviewContentColumn extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             mainAxisSize: MainAxisSize.min,
             children: [
-              // The review's title is the neon page title.
-              NeonPageTitle(title, textAlign: TextAlign.center),
+              // The review's title is the neon page title, unless the caller
+              // sets its own style.
+              if (titleStyle case final style?)
+                Text(
+                  title,
+                  textAlign: TextAlign.center,
+                  style: style.copyWith(color: context.colors.text.accent),
+                )
+              else
+                NeonPageTitle(title, textAlign: TextAlign.center),
               for (final child in children) ...[
                 const SizedBox(height: _sectionGap),
                 child,
@@ -353,12 +379,16 @@ class ReviewMemoRows extends StatelessWidget {
   }
 }
 
-/// 32px round ZEC coin image leading the Amount row.
+/// Round ZEC coin leading the Amount row. Phone builds don't bundle
+/// `assets/icons/desktop/`, so a phone shows the coin its own reviews use.
 class ReviewZecCoinImage extends StatelessWidget {
   const ReviewZecCoinImage({super.key});
 
   @override
   Widget build(BuildContext context) {
+    if (kAppFormFactor == AppFormFactor.mobile) {
+      return const MobileReviewZecBadge();
+    }
     return ClipOval(
       child: Image.asset(
         'assets/icons/desktop/network_zec.png',

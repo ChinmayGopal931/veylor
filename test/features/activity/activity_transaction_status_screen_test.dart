@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:zcash_wallet/src/core/widgets/app_tooltip.dart';
 import 'package:go_router/go_router.dart';
 import 'package:zcash_wallet/src/app_bootstrap.dart';
 import 'package:zcash_wallet/src/core/config/rpc_endpoint_config.dart';
@@ -581,7 +582,7 @@ void main() {
     expect(find.text('From'), findsOneWidget);
     expect(find.text('Unknown sender'), findsOneWidget);
     // Our receiving output's address shows as the Amount sub-line.
-    expect(find.text('t1Z9N3o ... DgHXyo'), findsOneWidget);
+    expect(find.text(truncatedAddress(_receivingAddress)), findsOneWidget);
     expect(find.text('Thanks for lunch'), findsOneWidget);
     expect(find.text(_expectedTimestamp(_blockTime)), findsOneWidget);
     // Zero fee on an inbound transaction hides the network fee row.
@@ -725,8 +726,11 @@ void main() {
     );
 
     expect(find.text('Mom'), findsOneWidget);
-    expect(find.text('t1PV7ny ... GVSpEX'), findsOneWidget);
-    expect(find.text('u195091 ... 190591'), findsOneWidget);
+    expect(
+      find.text(truncatedAddress(_transparentSenderAddress)),
+      findsOneWidget,
+    );
+    expect(find.text(truncatedAddress(_recipientAddress)), findsOneWidget);
 
     await tester.tap(find.text('Show full address'));
     await tester.pump();
@@ -794,7 +798,10 @@ void main() {
     );
 
     expect(find.text('Savings'), findsOneWidget);
-    expect(find.text('t1PV7ny ... GVSpEX'), findsOneWidget);
+    expect(
+      find.text(truncatedAddress(_transparentSenderAddress)),
+      findsOneWidget,
+    );
   });
 
   testWidgets(
@@ -845,7 +852,7 @@ void main() {
     expect(find.byType(SendStatusContentView), findsOneWidget);
     expect(find.text('SENT SUCCESSFULLY'), findsOneWidget);
     expect(find.text('Completed'), findsOneWidget);
-    expect(find.text('u195091 ... 190591'), findsOneWidget);
+    expect(find.text(truncatedAddress(_recipientAddress)), findsOneWidget);
     expect(find.text('0.0001 ZEC'), findsOneWidget);
     expect(
       find.text(
@@ -1024,8 +1031,57 @@ void main() {
     );
 
     expect(find.text('Mom'), findsOneWidget);
-    expect(find.text('u195091 ... 190591'), findsOneWidget);
+    expect(find.text(truncatedAddress(_recipientAddress)), findsOneWidget);
   });
+
+  for (final hidden in [false, true]) {
+    for (final (kind, pool, title, from, to) in [
+      (
+        'vault_deposit',
+        'ironwood',
+        'Deposited to post-quantum vault',
+        'From shielded balance',
+        'Post-quantum vault',
+      ),
+      (
+        'vault_withdrawal',
+        'transparent',
+        'Withdrawn from post-quantum vault',
+        'From post-quantum vault',
+        'Transparent balance',
+      ),
+    ]) {
+      testWidgets('$kind receipt shows both balances, privacy $hidden', (
+        tester,
+      ) async {
+        await _pumpScreen(
+          tester,
+          privacyEnabled: hidden,
+          args: ActivityTransactionStatusArgs(
+            txidHex: _txidHex,
+            txKind: kind,
+            initialTransaction: _transaction(
+              txKind: kind,
+              activityPool: pool,
+              displayPool: kind == 'vault_deposit' ? 'quantum_safe' : pool,
+              fee: BigInt.from(203209),
+            ),
+            initialDetail: _detail(txKind: kind),
+          ),
+        );
+        // The receipt's title is drawn upper-cased.
+        expect(find.text(title.toUpperCase()), findsOneWidget);
+        expect(find.text(from), findsOneWidget);
+        expect(find.text(to), findsOneWidget);
+        expect(find.text('From transparent balance'), findsNothing);
+        final receipt = tester.widget<ShieldedReceiptView>(
+          find.byType(ShieldedReceiptView),
+        );
+        expect(receipt.amountText.contains('120'), !hidden);
+        expect(receipt.feeText!.contains('0.00203209'), !hidden);
+      });
+    }
+  }
 
   testWidgets('renders the redesigned receipt for a shielding transaction', (
     tester,
@@ -1476,6 +1532,68 @@ void main() {
     expect(find.text('Incomplete'), findsOneWidget);
   });
 
+  testWidgets('a receipt waiting on the private check says so', (tester) async {
+    await _pumpScreen(
+      tester,
+      privateQueriesEnabled: true,
+      args: ActivityTransactionStatusArgs(
+        txidHex: _txidHex,
+        txKind: 'received',
+        // Not read again yet: nothing known, as right after Private queries
+        // is turned on.
+        initialTransaction: _transaction(
+          txKind: 'received',
+          provisional: true,
+          awaitsPrivateCheck: true,
+          detailsComplete: false,
+          feeState: rust_sync.TransactionFeeState.unknown,
+        ),
+        initialDetail: _detail(txKind: 'received'),
+      ),
+    );
+
+    expect(find.text('Details'), findsOneWidget);
+    expect(
+      find.text(testL10n.activityReceiptCheckingPrivately),
+      findsOneWidget,
+    );
+    expect(find.text('Incomplete'), findsNothing);
+  });
+
+  testWidgets('a stopped private recovery keeps the incomplete row', (
+    tester,
+  ) async {
+    await _pumpScreen(
+      tester,
+      privateQueriesEnabled: true,
+      transparentStop: rust_sync.TransparentStopReason.stalled,
+      args: ActivityTransactionStatusArgs(
+        txidHex: _txidHex,
+        txKind: 'sent',
+        initialTransaction: _transaction(
+          txKind: 'sent',
+          provisional: true,
+          awaitsPrivateCheck: true,
+        ),
+        initialDetail: _detail(txKind: 'sent'),
+      ),
+    );
+
+    expect(find.text('Incomplete'), findsOneWidget);
+    expect(find.text(testL10n.activityReceiptCheckingPrivately), findsNothing);
+    // Its help says why.
+    expect(
+      find.byWidgetPredicate(
+        (widget) =>
+            widget is AppTooltip &&
+            (widget.message ?? '').endsWith(
+              testL10n.homeTransparentStopStalled,
+            ),
+      ),
+      findsOneWidget,
+    );
+  });
+
   testWidgets('an exact recovered send still marks missing recipient details', (
     tester,
   ) async {
@@ -1620,10 +1738,12 @@ rust_sync.TransactionInfo _transaction({
   rust_sync.TransactionFeeState feeState = rust_sync.TransactionFeeState.known,
   bool detailsComplete = true,
   bool provisional = false,
+  bool awaitsPrivateCheck = false,
   bool amountIncludesFee = false,
   BigInt? displayAmount,
   int accountBalanceDelta = 0,
   String displayPool = 'shielded',
+  String? activityPool,
 }) {
   return rust_sync.TransactionInfo(
     txidHex: txidHex,
@@ -1634,12 +1754,14 @@ rust_sync.TransactionInfo _transaction({
     feeState: feeState,
     detailsComplete: detailsComplete,
     provisional: provisional,
+    awaitsPrivateCheck: awaitsPrivateCheck,
     amountIncludesFee: amountIncludesFee,
     blockTime: _blockTime,
     isTransparent: displayPool == 'transparent',
     txKind: txKind,
     displayAmount: displayAmount ?? BigInt.from(12000000000),
     displayPool: displayPool,
+    activityPool: activityPool,
     createdTime: _blockTime,
   );
 }
@@ -1703,6 +1825,7 @@ Future<void> _pumpScreen(
   bool pricingEnabled = true,
   bool privacyEnabled = false,
   bool privateQueriesEnabled = false,
+  rust_sync.TransparentStopReason? transparentStop,
   Future<List<rust_sync.TransactionInfo>> Function(String, String)?
   historyLoader,
   Future<rust_sync.TransactionDetail?> Function(
@@ -1756,6 +1879,7 @@ Future<void> _pumpScreen(
               accountUuid: 'account-1',
               hasAccountScopedData: true,
               percentage: 1,
+              transparentStop: transparentStop,
             ),
           ),
         ),

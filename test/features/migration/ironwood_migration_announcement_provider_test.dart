@@ -57,12 +57,6 @@ void main() {
       await _settleCoreProviders(container);
 
       expect(
-        (await container.read(
-          ironwoodMigrationAnnouncementProvider.future,
-        )).visible,
-        isFalse,
-      );
-      expect(
         (await container.read(ironwoodPostMigrationStateProvider.future)).mode,
         isNot(IronwoodPostMigrationMode.required),
       );
@@ -157,6 +151,38 @@ void main() {
     },
   );
 
+  test('uses the fee at the migration target height', () async {
+    const activation = 3_500_000;
+    Future<bool> canStart(int tip, int balance) async {
+      final container = _container(
+        ironwoodActiveAtTip: true,
+        nu7ActivationHeight: activation,
+        syncState: SyncState(
+          accountUuid: _accountUuid,
+          hasAccountScopedData: true,
+          isSyncComplete: true,
+          scannedHeight: tip,
+          chainTipHeight: tip,
+          orchardBalance: BigInt.from(balance),
+          spendableBalance: BigInt.from(balance),
+          totalBalance: BigInt.from(balance),
+        ),
+      );
+      addTearDown(container.dispose);
+      await _settleCoreProviders(container);
+      final state = await container.read(
+        ironwoodPostMigrationStateProvider.future,
+      );
+      return state.mode == IronwoodPostMigrationMode.required;
+    }
+
+    expect(await canStart(activation - 2, 1_094_999), isFalse);
+    expect(await canStart(activation - 2, 1_095_000), isTrue);
+    expect(await canStart(activation - 1, 1_018_999), isFalse);
+    expect(await canStart(activation - 1, 1_019_000), isTrue);
+    expect(await canStart(activation, 1_019_000), isTrue);
+  });
+
   test('completion surfaces a settled migration receipt once', () async {
     final completionStore = _FakeCompletionStore();
     final container = _container(
@@ -250,9 +276,7 @@ void main() {
     );
     addTearDown(container.dispose);
 
-    final state = await container.read(
-      ironwoodMigrationAnnouncementProvider.future,
-    );
+    final state = await container.read(ironwoodHomeMigrationCtaProvider.future);
 
     expect(state.visible, isFalse);
 
@@ -263,58 +287,6 @@ void main() {
         ironwoodActiveAtTip: false,
       ),
     );
-  });
-
-  test('stays hidden before Ironwood is active', () async {
-    final migrationStatusCalls = <String>[];
-    final container = _container(
-      ironwoodActiveAtTip: false,
-      migrationStatusCalls: migrationStatusCalls,
-    );
-    addTearDown(container.dispose);
-
-    await _settleCoreProviders(container);
-    final state = await container.read(
-      ironwoodMigrationAnnouncementProvider.future,
-    );
-
-    expect(state.visible, isFalse);
-    expect(migrationStatusCalls, isEmpty);
-  });
-
-  test('shows when Ironwood is active and migration status is ready', () async {
-    final migrationStatusCalls = <String>[];
-    final container = _container(
-      ironwoodActiveAtTip: true,
-      migrationStatusCalls: migrationStatusCalls,
-    );
-    addTearDown(container.dispose);
-
-    await _settleCoreProviders(container);
-    final state = await container.read(
-      ironwoodMigrationAnnouncementProvider.future,
-    );
-
-    expect(state.visible, isTrue);
-    expect(state.network, 'main');
-    expect(state.accountUuid, _accountUuid);
-    expect(state.status?.phase, kIronwoodMigrationReadyPhase);
-    expect(migrationStatusCalls, ['$_dbPath|main|$_accountUuid']);
-  });
-
-  test('gives way to the NU7 announcement once the tip reaches NU7', () async {
-    Future<bool> visibleWith(int nu7ActivationHeight) async {
-      final container = _container(nu7ActivationHeight: nu7ActivationHeight);
-      addTearDown(container.dispose);
-      await _settleCoreProviders(container);
-      return (await container.read(
-        ironwoodMigrationAnnouncementProvider.future,
-      )).visible;
-    }
-
-    // The ready state's tip is 3,500,000.
-    expect(await visibleWith(3_500_001), isTrue);
-    expect(await visibleWith(3_500_000), isFalse);
   });
 
   test('shows Ledger the same migration UI as a software account', () async {
@@ -344,9 +316,6 @@ void main() {
       await container.read(ironwoodPostMigrationStateProvider.future);
 
       return [
-        (await container.read(
-          ironwoodMigrationAnnouncementProvider.future,
-        )).visible,
         (await container.read(ironwoodHomeMigrationCtaProvider.future)).visible,
         (await container.read(
           ironwoodMigrationRouteCtaProvider.future,
@@ -362,64 +331,17 @@ void main() {
     expect(ledger.first, isTrue);
   });
 
-  test('stays hidden when the migration state is not ready', () async {
-    final container = _container(
-      ironwoodActiveAtTip: true,
-      migrationPhase: 'complete',
-    );
+  test('home CTA shows start when migration is ready', () async {
+    final container = _container(ironwoodActiveAtTip: true);
     addTearDown(container.dispose);
 
     await _settleCoreProviders(container);
-    final state = await container.read(
-      ironwoodMigrationAnnouncementProvider.future,
-    );
+    final state = await container.read(ironwoodHomeMigrationCtaProvider.future);
 
-    expect(state.visible, isFalse);
+    expect(state.mode, IronwoodHomeMigrationCtaMode.start);
+    expect(state.visible, isTrue);
+    expect(state.buttonLabel(testL10n), 'Migrate to Ironwood Pool');
   });
-
-  test('seen account and network suppress the ready modal', () async {
-    final migrationStatusCalls = <String>[];
-    final announcementStore = _FakeAnnouncementStore(
-      seenKeys: {_seenKey('main', _accountUuid)},
-    );
-    final container = _container(
-      ironwoodActiveAtTip: true,
-      announcementStore: announcementStore,
-      migrationStatusCalls: migrationStatusCalls,
-    );
-    addTearDown(container.dispose);
-
-    await _settleCoreProviders(container);
-    final state = await container.read(
-      ironwoodMigrationAnnouncementProvider.future,
-    );
-
-    expect(state.visible, isFalse);
-    expect(migrationStatusCalls, isEmpty);
-  });
-
-  test(
-    'home CTA shows start even after the announcement has been seen',
-    () async {
-      final announcementStore = _FakeAnnouncementStore(
-        seenKeys: {_seenKey('main', _accountUuid)},
-      );
-      final container = _container(
-        ironwoodActiveAtTip: true,
-        announcementStore: announcementStore,
-      );
-      addTearDown(container.dispose);
-
-      await _settleCoreProviders(container);
-      final state = await container.read(
-        ironwoodHomeMigrationCtaProvider.future,
-      );
-
-      expect(state.mode, IronwoodHomeMigrationCtaMode.start);
-      expect(state.visible, isTrue);
-      expect(state.buttonLabel(testL10n), 'Migrate to Ironwood Pool');
-    },
-  );
 
   test('home CTA resumes an active run while syncing', () async {
     final container = _container(
@@ -1080,6 +1002,128 @@ void main() {
     },
   );
 
+  test(
+    'Home shares a pending status read and retries after an error',
+    () async {
+      final reads = <Completer<rust_sync.MigrationStatus>>[];
+      final container = _container(
+        getMigrationStatus:
+            ({required dbPath, required network, required accountUuid}) {
+              final read = Completer<rust_sync.MigrationStatus>();
+              reads.add(read);
+              return read.future;
+            },
+      );
+      addTearDown(container.dispose);
+      await _settleCoreProviders(container);
+
+      final home = container.read(ironwoodPostMigrationStateProvider.future);
+      await container.pump();
+      final cta = container.read(ironwoodHomeMigrationCtaProvider.future);
+      await container.pump();
+      expect(reads, hasLength(1));
+
+      reads.single.completeError(StateError('status read failed'));
+      await home;
+      await cta;
+      final retry = container.refresh(
+        ironwoodPostMigrationStateProvider.future,
+      );
+      await container.pump();
+      expect(reads, hasLength(2));
+      final status = _migrationStatus(kIronwoodMigrationReadyPhase);
+      reads.last.complete(status);
+      expect((await retry).status, same(status));
+
+      final next = container.refresh(ironwoodPostMigrationStateProvider.future);
+      await container.pump();
+      expect(reads, hasLength(3));
+      final running = _migrationStatus(
+        kIronwoodMigrationWaitingDenomConfirmationsPhase,
+      );
+      reads.last.complete(running);
+      expect((await next).status, same(running));
+    },
+  );
+
+  test(
+    'Home ignores a pre-mutation read that finishes after refresh',
+    () async {
+      final beforeStart = Completer<rust_sync.MigrationStatus>();
+      final afterStart = _migrationStatus(
+        kIronwoodMigrationWaitingDenomConfirmationsPhase,
+      );
+      var calls = 0;
+      final container = _container(
+        getMigrationStatus:
+            ({required dbPath, required network, required accountUuid}) {
+              calls++;
+              return calls == 1 ? beforeStart.future : Future.value(afterStart);
+            },
+      );
+      addTearDown(container.dispose);
+      await _settleCoreProviders(container);
+      final cta = ironwoodHomeMigrationCtaProvider;
+      final subscription = container.listen(cta, (_, _) {});
+      addTearDown(subscription.close);
+      await container.pump();
+      expect(calls, 1);
+      container.invalidate(ironwoodPostMigrationStateProvider);
+      expect((await container.read(cta.future)).status, same(afterStart));
+      expect(calls, 2);
+      beforeStart.complete(_migrationStatus(kIronwoodMigrationReadyPhase));
+      await container.pump();
+      expect((await container.read(cta.future)).status, same(afterStart));
+      expect(calls, 2);
+    },
+  );
+
+  test(
+    'pending Home reads are scoped to wallet, network and account',
+    () async {
+      var path = _dbPath;
+      var networkName = 'main';
+      var account = _accountUuid;
+      final reads = <(String, String, String)>[];
+      final pending = Completer<rust_sync.MigrationStatus>();
+      final container = ProviderContainer(
+        overrides: [
+          appBootstrapProvider.overrideWithValue(_bootstrap()),
+          walletDbPathGetterProvider.overrideWithValue(() async => path),
+          ironwoodMigrationInputsProvider.overrideWith(
+            (_) => _migrationInputs(accountUuid: account, network: networkName),
+          ),
+          orchardMigrationStatusGetterProvider.overrideWithValue(({
+            required dbPath,
+            required network,
+            required accountUuid,
+          }) {
+            reads.add((dbPath, network, accountUuid));
+            return pending.future;
+          }),
+        ],
+      );
+      addTearDown(container.dispose);
+      final initial = container.read(ironwoodPostMigrationStateProvider.future);
+      await container.pump();
+      for (final other in [
+        ('/tmp/other.db', 'main', _accountUuid),
+        (_dbPath, 'test', _accountUuid),
+        (_dbPath, 'main', 'another-account'),
+      ]) {
+        (path, networkName, account) = other;
+        container.invalidate(ironwoodMigrationInputsProvider);
+        container.invalidate(ironwoodPostMigrationStateProvider);
+        container.read(ironwoodPostMigrationStateProvider.future);
+        await container.pump();
+        expect(reads.last, other);
+      }
+      expect(reads, hasLength(4));
+      pending.complete(_migrationStatus(kIronwoodMigrationReadyPhase));
+      await initial;
+    },
+  );
+
   test('home presentation cache is scoped to account and network', () async {
     const secondAccountUuid = '550e8400-e29b-41d4-a716-446655440001';
     var inputs = _migrationInputs(accountUuid: _accountUuid);
@@ -1258,7 +1302,6 @@ ProviderContainer _container({
   String migrationPhase = kIronwoodMigrationReadyPhase,
   String? migrationActiveRunId,
   ChainUpgradeStatusGetter? getChainUpgradeStatus,
-  _FakeAnnouncementStore? announcementStore,
   _FakeCompletionStore? completionStore,
   List<String>? migrationStatusCalls,
   List<int> migrationTargetValues = const [],
@@ -1308,9 +1351,6 @@ ProviderContainer _container({
       ),
       syncProvider.overrideWith(
         () => FakeSyncNotifier(syncState ?? _readySyncState()),
-      ),
-      ironwoodMigrationAnnouncementStoreProvider.overrideWithValue(
-        announcementStore ?? _FakeAnnouncementStore(),
       ),
       walletDbPathGetterProvider.overrideWithValue(() async => _dbPath),
       orchardMigrationStatusGetterProvider.overrideWithValue(
@@ -1400,11 +1440,12 @@ SyncState _syncingReadyState() {
 
 IronwoodMigrationInputs _migrationInputs({
   required String accountUuid,
+  String network = 'main',
   bool isSyncing = false,
 }) {
   return IronwoodMigrationInputs(
     ironwoodActiveAtTip: true,
-    network: 'main',
+    network: network,
     accountUuid: accountUuid,
     accountName: 'Account 1',
     profilePictureId: '1',
@@ -1495,31 +1536,6 @@ class _FakeIronwoodActivationStore implements IronwoodActivationStore {
     _activeNetworks.add(network);
   }
 }
-
-class _FakeAnnouncementStore implements IronwoodMigrationAnnouncementStore {
-  _FakeAnnouncementStore({Set<String>? seenKeys})
-    : _seenKeys = seenKeys ?? <String>{};
-
-  final Set<String> _seenKeys;
-
-  @override
-  Future<bool> isSeen({
-    required String network,
-    required String accountUuid,
-  }) async {
-    return _seenKeys.contains(_seenKey(network, accountUuid));
-  }
-
-  @override
-  Future<void> markSeen({
-    required String network,
-    required String accountUuid,
-  }) async {
-    _seenKeys.add(_seenKey(network, accountUuid));
-  }
-}
-
-String _seenKey(String network, String accountUuid) => '$network|$accountUuid';
 
 class _FakeCompletionStore implements IronwoodMigrationCompletionStore {
   _FakeCompletionStore({Set<String>? seenKeys, this.seesEverything = false})

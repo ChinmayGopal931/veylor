@@ -10,7 +10,7 @@ import '../../../../core/widgets/mobile/mobile_surface_card.dart';
 import '../../../../core/widgets/review_info_row.dart';
 import '../../../address_book/models/address_book_contact.dart';
 import '../../../swap/domain/swap_quote.dart';
-import '../../../swap/models/swap_address_formatting.dart';
+import '../../../../core/formatting/address_display.dart';
 import '../../../swap/models/swap_quote_text.dart';
 import '../../../swap/widgets/swap_asset_icon.dart';
 
@@ -52,12 +52,7 @@ class _MobilePayReviewContentState extends State<MobilePayReviewContent> {
     final colors = context.colors;
     final quote = widget.quote;
     final contact = widget.recipientContact;
-    final compactRecipient = compactSwapAddress(
-      widget.recipientAddress,
-      prefixLength: 6,
-      suffixLength: 5,
-      separator: ' ... ',
-    );
+    final compactRecipient = truncatedAddress(widget.recipientAddress);
 
     return Column(
       key: const ValueKey('mobile_pay_review_content'),
@@ -95,6 +90,9 @@ class _MobilePayReviewContentState extends State<MobilePayReviewContent> {
                 key: const ValueKey('mobile_pay_review_recipient_row'),
                 label: context.l10n.commonTo,
                 value: contact?.label ?? compactRecipient,
+                // An address headline shrinks to fit a narrow phone rather
+                // than losing its tail.
+                valueFit: contact == null ? BoxFit.scaleDown : null,
                 leading: contact == null
                     ? const ReviewInfoIconCircle(iconName: AppIcons.wallet)
                     : AppProfilePicture(
@@ -244,6 +242,7 @@ class MobilePayReviewActions extends StatelessWidget {
     required this.starting,
     this.inactive = false,
     required this.startBlockedReason,
+    this.waitLabel,
     required this.onConfirm,
     required this.onRefreshQuote,
     required this.onCancel,
@@ -254,19 +253,20 @@ class MobilePayReviewActions extends StatelessWidget {
   final bool starting;
   final bool inactive;
   final String? startBlockedReason;
+  final String? waitLabel;
   final VoidCallback onConfirm;
   final VoidCallback onRefreshQuote;
   final VoidCallback onCancel;
 
   @override
   Widget build(BuildContext context) {
-    final blocked = startBlockedReason != null;
+    final blocked = (startBlockedReason != null || waitLabel != null);
     final primaryLabel = inactive
         ? context.l10n.payReviewReturnToPay
         : expired
         ? context.l10n.payReviewRefreshQuote
         : blocked
-        ? context.l10n.commonNotEnoughZec
+        ? waitLabel ?? context.l10n.commonNotEnoughZec
         : starting
         ? context.l10n.commonPayingButton
         : context.l10n.payReviewConfirmPay;

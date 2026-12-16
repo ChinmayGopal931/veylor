@@ -1,10 +1,20 @@
-import '../../../../core/l10n/l10n.dart';
-import '../../../../core/navigation/mobile_sidebar_exit.dart';
 import 'dart:async';
+
+import '../../models/send_funding.dart';
+import '../../../ledger/ledger_bonsai.dart';
+import '../../../ledger/services/ledger_device_selection.dart';
+import '../../../ledger/widgets/ledger_bonsai_progress_panel.dart';
+import '../../../ledger/widgets/mobile_ledger_signing_surface.dart';
+import '../../../../providers/pending_activity_evidence_provider.dart';
+import '../../../../rust/api/ledger.dart' show LedgerBonsaiPaymentStep;
 
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import '../../../quantum_safe/quantum_safe_navigation.dart';
+import '../../../../core/l10n/l10n.dart';
+import '../../../../core/theme/app_theme.dart';
+import '../../../../core/navigation/mobile_sidebar_exit.dart';
 import '../../../../providers/spendable_wait_provider.dart';
 import '../../../../providers/sync_provider.dart';
 
@@ -19,6 +29,9 @@ import 'mobile_send_screen.dart' show MobileSaplingParamsSheet;
 enum _MobileSendStatusPhase { sending, pendingBroadcast, succeeded, failed }
 
 const _statusSubtitleWidth = 223.0;
+// The vault receipt centers its badge 163.5 below the nav in the 701-high
+// content area. Keep that anchor while the title and action count change.
+const _vaultBadgeCenter = 163.5 / 701;
 
 typedef MobileSendBroadcastRunner =
     Future<SendBroadcastOutcome> Function({
@@ -37,10 +50,12 @@ class MobileSendStatusScreen extends ConsumerStatefulWidget {
     this.keystone,
     this.ledger,
     this.broadcastRunner,
+    this.ledgerReview = false,
     super.key,
   });
 
   final SendReviewArgs args;
+  final bool ledgerReview;
   final KeystoneBroadcastArgs? keystone;
   final LedgerBroadcastArgs? ledger;
 
@@ -54,6 +69,10 @@ class MobileSendStatusScreen extends ConsumerStatefulWidget {
 
 class _MobileSendStatusScreenState
     extends ConsumerState<MobileSendStatusScreen> {
+  bool get _isVaultMove =>
+      widget.args.flowKind == SendFlowKind.quantumSafeMoveIn ||
+      widget.args.flowKind == SendFlowKind.quantumSafeMoveOut;
+
   bool get _isDonation => widget.args.flowKind == SendFlowKind.donation;
   var _phase = _MobileSendStatusPhase.sending;
   var _proposalConsumed = false;
@@ -77,12 +96,14 @@ class _MobileSendStatusScreenState
   /// from `ref` after the element is gone.
   late final SendStatusTerminalNotifier _sendStatusTerminal;
   late final SyncNotifier _syncNotifier;
+  late final LedgerPaymentSession _ledgerPayment;
 
   @override
   void initState() {
     super.initState();
     _sendStatusTerminal = ref.read(sendStatusTerminalProvider.notifier);
     _syncNotifier = ref.read(syncProvider.notifier);
+    _ledgerPayment = ref.read(ledgerPaymentSessionProvider);
     _proposalConsumed = widget.keystone != null || widget.ledger != null;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) unawaited(_startBroadcast());
@@ -95,7 +116,7 @@ class _MobileSendStatusScreenState
     // owns the proposal, so release it here.
     final broadcastOwnsProposal =
         _phase == _MobileSendStatusPhase.sending && _broadcast != null;
-    if (!broadcastOwnsProposal) {
+    if (!broadcastOwnsProposal && !_ledgerPayment.owns(widget.args)) {
       unawaited(_discardProposalIfNeeded('MobileSendStatus(dispose)'));
     }
     _sendStatusTerminal.resetAfterNavigation(
@@ -171,7 +192,17 @@ class _MobileSendStatusScreenState
     _broadcast = broadcast;
     final outcome = await broadcast;
     _proposalConsumed = outcome.proposalConsumed;
-    if (outcome.phase == SendBroadcastPhase.aborted || !mounted) return;
+    if (!mounted) return;
+    if (outcome.phase == SendBroadcastPhase.aborted) {
+      if (widget.ledgerReview &&
+          outcome.proposalConsumed &&
+          outcome.reviewReturn != null &&
+          ModalRoute.of(context)?.isCurrent == true &&
+          context.canPop()) {
+        context.pop(outcome.reviewReturn);
+      }
+      return;
+    }
 
     setState(() {
       _canRetryBroadcast = outcome.canRetryBroadcast;
@@ -200,6 +231,27 @@ class _MobileSendStatusScreenState
     // A retained signed batch still owns recovery; keep incoming payment
     // links parked until it completes or the user explicitly leaves.
     if (_canRetryBroadcast) return;
+    final txid = outcome.txid;
+    if (outcome.pendingLedgerPayment &&
+        txid != null &&
+        txid.isNotEmpty &&
+        _phase == _MobileSendStatusPhase.pendingBroadcast) {
+      final payment = (widget.args.proposalAccountUuid, activityTxidKey(txid));
+      ref.listenManual(ledgerPaymentObserved(payment), (_, observed) {
+        if (!observed ||
+            !mounted ||
+            _phase != _MobileSendStatusPhase.pendingBroadcast) {
+          return;
+        }
+        setState(() {
+          _phase = _MobileSendStatusPhase.succeeded;
+          _statusMessage = null;
+          unawaited(AppHaptics.sendSuccess());
+        });
+        _sendStatusTerminal.markTerminal();
+      }, fireImmediately: true);
+      return;
+    }
     if (_phase == _MobileSendStatusPhase.succeeded ||
         _phase == _MobileSendStatusPhase.failed) {
       if (_phase == _MobileSendStatusPhase.failed) {
@@ -227,12 +279,28 @@ class _MobileSendStatusScreenState
 
   void _handleBack() {
     if (_phase == _MobileSendStatusPhase.sending) return;
+    if (_isVaultMove) {
+      exitSendFlow(context, widget.args.flowKind);
+      return;
+    }
     if (_isDonation) {
       context.go('/settings');
       return;
     }
+    if (widget.ledgerReview) {
+      if (widget.args.fromVault) {
+        returnToQuantumSafeStorage(context);
+      } else {
+        exitSendFlow(context, widget.args.flowKind);
+      }
+      return;
+    }
     if (context.canPop()) {
       context.pop();
+      return;
+    }
+    if (widget.args.fromVault) {
+      returnToQuantumSafeStorage(context);
       return;
     }
     context.go('/home');
@@ -269,7 +337,12 @@ class _MobileSendStatusScreenState
       _MobileSendStatusPhase.pendingBroadcast =>
         context.l10n.sendStatusMobileQueued,
       _MobileSendStatusPhase.succeeded => context.l10n.sendStatusMobileSent,
-      _MobileSendStatusPhase.failed => context.l10n.commonSendFailed,
+      _MobileSendStatusPhase.failed => switch (widget.args.flowKind) {
+        SendFlowKind.quantumSafeMoveIn => context.l10n.postQuantumDepositFailed,
+        SendFlowKind.quantumSafeMoveOut =>
+          context.l10n.postQuantumWithdrawFailed,
+        _ => context.l10n.commonSendFailed,
+      },
     };
   }
 
@@ -280,8 +353,14 @@ class _MobileSendStatusScreenState
   /// the send lands.
   String? get _sendAgainSubtitle {
     // The paying account, which the user may have switched away from.
+    if (widget.args.flowKind != SendFlowKind.send) return null;
+    final pool = widget.args.fundingPool;
+    final funding = pool == null
+        ? SendFunding.shielded
+        : SendFunding.values.where((f) => f.pool == pool).firstOrNull;
+    if (funding == null) return null;
     final spendable = ref.watch(
-      spendableWaitProvider(widget.args.proposalAccountUuid),
+      waitForFunding(widget.args.proposalAccountUuid, funding),
     );
     final wait = spendable?.waitFor(BigInt.one, includesFee: false);
     if (spendable == null ||
@@ -311,7 +390,8 @@ class _MobileSendStatusScreenState
       _MobileSendStatusPhase.succeeded =>
         _sendAgainSubtitle ?? context.l10n.sendStatusMobileConfirmSoon,
       _MobileSendStatusPhase.failed =>
-        _canRetryBroadcast
+        (_canRetryBroadcast ||
+                (widget.ledgerReview && _errorHold == null && _error != null))
             ? (_error ?? context.l10n.sendStatusRetryAfterSync)
             : _errorHold == NetworkUpgradeHold.hold
             ? networkUpgradeHoldText(context.l10n)
@@ -319,57 +399,162 @@ class _MobileSendStatusScreenState
     };
   }
 
+  String get _exitLabel => _isVaultMove
+      ? context.l10n.commonBack
+      : _isDonation
+      ? context.l10n.sendStatusMobileReturnToSettings
+      : context.l10n.commonReturnHome;
+
   String? get _buttonLabel {
     return switch (_phase) {
       _MobileSendStatusPhase.sending => null,
       _MobileSendStatusPhase.pendingBroadcast ||
       _MobileSendStatusPhase.succeeded => context.l10n.commonDone,
       _MobileSendStatusPhase.failed =>
-        _canRetryBroadcast
-            ? context.l10n.commonRetry
-            : _isDonation
-            ? context.l10n.sendStatusMobileReturnToSettings
-            : context.l10n.commonReturnHome,
+        _canRetryBroadcast ? context.l10n.commonRetry : _exitLabel,
     };
   }
 
   @override
   Widget build(BuildContext context) {
+    final progress = ref.watch(ledgerBonsaiPaymentProgressProvider);
+    final activeStep =
+        _phase == _MobileSendStatusPhase.sending &&
+            progress?.sendFlowId == widget.args.sendFlowId
+        ? progress?.step
+        : null;
+    final step =
+        activeStep ??
+        (widget.ledgerReview && _phase == _MobileSendStatusPhase.sending
+            ? LedgerBonsaiPaymentStep.sending
+            : null);
+    final title = switch (step) {
+      LedgerBonsaiPaymentStep.sending =>
+        context.l10n.ledgerSigningTitlePreparing,
+      LedgerBonsaiPaymentStep.awaitingApproval =>
+        context.l10n.ledgerSigningTitleReviewing,
+      LedgerBonsaiPaymentStep.signing => context.l10n.sendStatusLedgerSigning,
+      _ => _title,
+    };
+    final body = switch (step) {
+      LedgerBonsaiPaymentStep.awaitingApproval =>
+        context.l10n.sendStatusLedgerReviewAndHold,
+      LedgerBonsaiPaymentStep.signing =>
+        context.l10n.sendStatusLedgerKeepConnected,
+      LedgerBonsaiPaymentStep.sending
+          when activeStep != null && progress?.isSyncing == true =>
+        context.l10n.syncCatchingUp,
+      LedgerBonsaiPaymentStep.sending => context.l10n.ledgerSigningMsgPreparing,
+      _ => _subtitle,
+    };
+    if (widget.ledgerReview &&
+        _phase == _MobileSendStatusPhase.sending &&
+        step != LedgerBonsaiPaymentStep.broadcasting) {
+      final picker = ref.watch(ledgerDeviceSelectionProvider);
+      final account = widget.args.proposalAccountUuid;
+      final cancel =
+          picker != null &&
+              picker.accountUuid == account &&
+              !picker.useBonsaiPicker
+          ? picker.cancel
+          : null;
+      return MobileSidebarExitScope(
+        canNavigate: false,
+        child: MobileLedgerSigningSurface(
+          title: context.l10n.sendSignConfirmTransaction,
+          canLeave: cancel != null,
+          onBack: () => cancel?.call(),
+          child: LedgerBonsaiSigningModal(
+            accountUuid: account,
+            progress: activeStep == null ? null : progress,
+            onCancel: cancel,
+          ),
+        ),
+      );
+    }
     return MobileSidebarExitScope(
       canNavigate: _routePopAllowed,
       canSwitchAccount: _routePopAllowed,
       onExit: () => _discardProposalIfNeeded('MobileSendStatus(sidebar)'),
-      child: MobileTransactionProgressScreen(
-        phase: _presentationPhase,
-        title: _title,
-        body: _subtitle,
-        bodyMaxWidth: _phase == _MobileSendStatusPhase.pendingBroadcast
-            ? null
-            : _isDonation && _phase == _MobileSendStatusPhase.succeeded
-            ? 260
-            : _statusSubtitleWidth,
-        canPop: _routePopAllowed && !_isDonation,
-        onPopBlocked: _handleBack,
-        titleKey: ValueKey('mobile_send_status_${_phase.name}'),
-        progressIconKey: const ValueKey('mobile_send_status_icon_loader'),
-        successIconKey: const ValueKey('mobile_send_status_icon_success'),
-        failureIconKey: const ValueKey('mobile_send_status_icon_failed'),
-        successRippleKey: const ValueKey('mobile_send_status_success_ripple'),
-        successBadge: _isDonation ? const DonationHeartBadge(size: 112) : null,
-        primaryActionKey: const ValueKey('mobile_send_status_button'),
-        primaryActionLabel: _buttonLabel,
-        onPrimaryAction: _buttonLabel == null
-            ? null
-            : _canRetryBroadcast
-            ? () => unawaited(_startBroadcast())
-            : _handleBack,
-        secondaryActionLabel: _canRetryBroadcast
-            ? (_isDonation
-                  ? context.l10n.sendStatusMobileReturnToSettings
-                  : context.l10n.commonReturnHome)
-            : null,
-        onSecondaryAction: _canRetryBroadcast ? _handleBack : null,
-      ),
+      child: _phase == _MobileSendStatusPhase.succeeded && _isVaultMove
+          ? buildMobileVaultSuccess(
+              context,
+              withdrawing:
+                  widget.args.flowKind == SendFlowKind.quantumSafeMoveOut,
+              onDone: _handleBack,
+              onActivity: () => context.go('/activity'),
+            )
+          : MobileTransactionProgressScreen(
+              phase: _presentationPhase,
+              badgeCenterFraction: _isVaultMove ? _vaultBadgeCenter : null,
+              title: title,
+              body: body,
+              bodyMaxWidth: _phase == _MobileSendStatusPhase.pendingBroadcast
+                  ? null
+                  : _isDonation && _phase == _MobileSendStatusPhase.succeeded
+                  ? 260
+                  : _statusSubtitleWidth,
+              canPop:
+                  _routePopAllowed &&
+                  !_isDonation &&
+                  !_isVaultMove &&
+                  !widget.ledgerReview,
+              onPopBlocked: _handleBack,
+              titleKey: ValueKey('mobile_send_status_${_phase.name}'),
+              progressIconKey: const ValueKey('mobile_send_status_icon_loader'),
+              successIconKey: const ValueKey('mobile_send_status_icon_success'),
+              failureIconKey: const ValueKey('mobile_send_status_icon_failed'),
+              successRippleKey: const ValueKey(
+                'mobile_send_status_success_ripple',
+              ),
+              successBadge: _isDonation
+                  ? const DonationHeartBadge(size: 112)
+                  : null,
+              primaryActionKey: const ValueKey('mobile_send_status_button'),
+              primaryActionLabel: _buttonLabel,
+              onPrimaryAction: _buttonLabel == null
+                  ? null
+                  : _canRetryBroadcast
+                  ? () => unawaited(_startBroadcast())
+                  : _handleBack,
+              secondaryActionLabel: _canRetryBroadcast ? _exitLabel : null,
+              onSecondaryAction: _canRetryBroadcast ? _handleBack : null,
+            ),
     );
   }
 }
+
+MobileTransactionProgressScreen buildMobileVaultSuccess(
+  BuildContext context, {
+  required bool withdrawing,
+  required VoidCallback onDone,
+  required VoidCallback onActivity,
+}) => MobileTransactionProgressScreen(
+  badgeCenterFraction: _vaultBadgeCenter,
+  phase: MobileTransactionProgressPhase.succeeded,
+  title: withdrawing
+      ? context.l10n.postQuantumWithdrawn
+      : context.l10n.postQuantumDeposited,
+  titleStyle: AppTypography.displayLarge.copyWith(
+    fontSize: 36,
+    height: 1,
+    letterSpacing: -1.35,
+  ),
+  body: context.l10n.paySubmittedSucceededBody,
+  bodyMaxWidth: null,
+  canPop: false,
+  onPopBlocked: onDone,
+  titleKey: const ValueKey('mobile_send_status_succeeded'),
+  successBadge: MobileTransactionProgressBadge(
+    phase: MobileTransactionProgressPhase.succeeded,
+    successCircleColor: context.colors.icon.success,
+    successRippleOpacity: .2,
+    successIconKey: const ValueKey('mobile_send_status_icon_success'),
+    successRippleKey: const ValueKey('mobile_send_status_success_ripple'),
+  ),
+  primaryActionKey: const ValueKey('mobile_send_status_button'),
+  primaryActionLabel: context.l10n.commonDone,
+  onPrimaryAction: onDone,
+  secondaryActionLabel: context.l10n.paySubmittedGoToActivity,
+  onSecondaryAction: onActivity,
+);

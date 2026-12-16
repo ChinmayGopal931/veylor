@@ -105,8 +105,48 @@ with Gift creation; education completion never marks a seed backed up.
 
 A separate mobile reminder that asks new users to back up later is still being
 built (Tony Yoon’s version). Integrate it at `TODO(backup-reminder)` in
-`mobile_home_screen.dart`, beside the NU7 announcement host, and record its
+`mobile_home_screen.dart`, when Home is the visible route, and record its
 rules here when it lands.
+
+## Gift Card Birthday Verification
+
+New mainnet Gift Cards retain the `getGiftCardBirthday` result through
+`giftCardFundingBirthdayGetterProvider`; the height-only
+`getGiftCardBirthdayHeight` wrapper must not be used for funding persistence.
+Automatic and public presets require agreement rather than ordinary
+`getLatestBlockHeight` or
+best-effort account-creation birthday. Prefer fresh agreement within five blocks
+from distinct operators. Only when independent
+operators are unavailable may two explicit regions of one operator agree;
+global aliases and duplicate URLs do not count as different regions. Positive
+operator conflicts cannot be bypassed by regional fallback, even after aging.
+Candidate order uses recent health/current server plus rotation, with fair
+per-request scheduling. Gift-specific settings allow 30 seconds direct / 60 on
+Tor, with request caps of 10 / 20 seconds. Ordinary Automatic settings stay
+unchanged. Regional fallback opens after half the budget or exhausted independent
+work; preserve in-flight requests and deadlines across that transition. Drain
+received replies before fallback and refresh expired receipts while peers are
+pending, without timestamp renewal or unbounded stale-response retries.
+Use the lower tip minus ten blocks, clamped to Rust's Ironwood activation, and
+exclude tips more than ten blocks behind actual wallet scanning. Review may
+prefetch a one-minute route-scoped proof; individual observations stay within
+five seconds when compared. Proofs retain their independent/regional evidence.
+All funding signers and batch creation retain a creation context with the epoch
+and actual agreeing tip (never reverse-derived from the clamped birthday).
+Revalidate cancellation and the latest scanned-height floor after verification,
+through account generation/fee estimation, inside the storage queue after reads
+and encoding, and at the native secure-store write edge after encryption and
+keyring waits. Guards protect first secret persistence only; never block recovery
+metadata for an already submitted transaction. Public presets never fall back to
+a singleton.
+Custom is a separate user-trust policy (including a preset URL entered as
+Custom): at actual creation, read only the pinned configured URL and use its
+raw positive-u32 tip. Do not prefetch, reuse public agreement, subtract lookback,
+apply activation/scanned-height floors, probe peers, retry another URL or change
+endpoints on failure. Keep Tor routing and lifecycle revocation. The explicitly
+enabled regtest lane retains its controlled single-node behavior. See
+`docs/automatic-rpc-endpoints.md` for lifecycle, budgets, region metadata and
+cache rules.
 
 ## Mobile Screen Privacy
 
@@ -577,8 +617,9 @@ Before changing a Ledger send, Gift Card, shielding, swap, or voting flow, read
 the device can review only **4 external shielded outputs across both pools**;
 internal change is excluded. Numeric limits live in `rust/src/wallet/ledger/limits.rs`.
 Keep account-key verification before PCZT transmission. Apps before 3.10.0
-reject the NU7 branch and an Orchard spend into Ironwood; `LedgerAppSupport`
-carries what the connected app can sign, and the serializer refuses the rest.
+reject the NU7 branch and an Orchard spend into Ironwood, and apps before 3.12.0
+reject the NU8 branch; `LedgerAppSupport` carries what the connected app can
+sign, and the serializer refuses the rest.
 
 ## Signing Cancellation
 
@@ -701,7 +742,10 @@ development; breaking them is a correctness or data-loss regression):
    `decrypt_and_store_transaction` — the same path sync uses when it
    discovers one of our sent txs on-chain. Correctness is preserved
    (spent notes get marked spent via nullifier matching) at the cost of
-   some PCZT-only display metadata. Only if both paths fail do we
+   some PCZT-only display metadata. The fallback also records that this
+   wallet built the transaction (`record_creation_of_fallback_round`);
+   under Private queries every hardware TEX pair takes the fallback, and
+   without that record its status lookup fails the sync. Only if both paths fail do we
    return an error, and the error message must tell the user the tx is
    on the network and not to retry.
 
@@ -784,6 +828,28 @@ flow), payment-link claims (`import_wallet`), and Gift Card observers keep the
 exact height; testnet and regtest are unchanged. Code that queries lightwalletd from a restored birthday must use the
 rounded value, never the exact requested height. The weekly
 `update-mainnet-chain-tables.yml` workflow appends checkpoints.
+
+## Rust Bridge Generation and Secret Inputs
+
+- Always generate with `scripts/generate-rust-bridge.sh` and codegen **2.11.1**.
+  The wrapper applies and checks secret-input guards that bare codegen omits.
+  Only one-shot generation, `--check`, and `--help` are supported; do not bypass
+  failures with bare codegen or alternate configs/output paths.
+- When adding a secret-bearing async API or changing a factory signature,
+  update `scripts/rust_bridge_secret_inputs.json`, the AST rules in
+  `tools/rust-bridge-guard`, and regression tests together. Review the adapter
+  when upgrading FRB or changing generation settings.
+- After interrupted generation, run the wrapper with `--check` before building.
+  It recovers pending output changes. If recovery reports conflicting edits,
+  preserve the journal/backups and reconcile the named files before retrying.
+
+Validate bridge-tooling changes with:
+
+```bash
+scripts/generate-rust-bridge.sh --check
+python3 -m unittest discover -s scripts -p 'test_rust_bridge*.py'
+cargo test --locked --manifest-path rust/Cargo.toml --test async_secret_inputs
+```
 
 ## Rust API Design Constraint
 
@@ -874,6 +940,17 @@ Hardware-wallet PCZT QR codes prioritize scan reliability over Figma parity.
 Use black-on-white square modules with an explicit quiet zone. Do not apply
 decorative QR treatments to codes that Keystone devices need to scan.
 
+Signing request QRs use `KeystonePcztQrStage`'s whole-physical-pixel renderer
+and four-module white quiet zone by default. Pair a renderer change with
+`KeystoneQrSizing` so the wider border and pitch rounding do not shrink the
+existing data pattern. Desktop flows use `KeystoneSigningQr` for sizing and
+shared playback in normal/focus views. Desktop scan help starts collapsed and
+expands in the request body when selected; do not float it beside the QR.
+Mobile requests reserve at least three
+physical pixels per module where space permits, scroll details and QR together,
+and dock actions. Disable scroll-edge fades on these request scroll areas so
+they cannot cover QR modules or the white quiet zone. Shield particles and the final QR share `KeystoneQrGrid`.
+
 The receive-address QR of a Keystone account is one of those codes: the device
 scans it to verify rotating addresses. `ReceiveQrSurface(scanOptimized: true)`
 draws it black-on-white with square modules in every theme and keeps the pool
@@ -885,7 +962,7 @@ Ledger accounts keep the decorative dot style.
 
 Constrained in `rust/Cargo.toml` and resolved in `rust/Cargo.lock`. Key crates: `zcash_client_backend` 0.22.0, `zcash_client_sqlite` 0.20.2, `orchard` 0.13.1, `sapling-crypto` 0.7.0. These must stay compatible — check librustzcash releases before bumping.
 
-The zakura wallet crates come from their crates.io releases. Veylor patches only the vendored backend and, until its branch is pushed, zecswap-core (see "Pinned zecSwap and a local stand-in" under Private USD). A release that adds a wallet migration makes the database unreadable to builds with an older release.
+The zakura wallet crates come from their crates.io releases: Common 7.0.0 (NU8 at mainnet 3,685,000 and testnet 4,726,000) and the 0.2.0-rc.3 wallet libraries. Veylor patches only the vendored backend (see "Pinned zecSwap and a local stand-in" under Private USD). A release that adds a wallet migration makes the database unreadable to builds with an older release.
 
 `tonic` 0.14 with `tls-ring` + `tls-webpki-roots` features for gRPC TLS. `rustls` 0.23+ requires explicit crypto provider — `tls-ring` provides this.
 

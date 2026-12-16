@@ -1,14 +1,39 @@
+import '../features/send/services/quantum_safe_operation_lifecycle.dart';
 import 'dart:async';
+import '../core/zcash/quantum_safe_tip_retry.dart';
+import 'sync_provider.dart';
+import 'post_quantum_activation_provider.dart';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../main.dart' show log;
 import '../app_bootstrap.dart';
 import '../core/config/network_config.dart';
+import '../features/quantum_safe/quantum_safe_hardware.dart';
 import '../core/storage/wallet_paths.dart';
-import '../rust/api/sync.dart' as rust_sync;
+import '../features/quantum_safe/post_quantum_native.dart' as rust_sync;
 import '../rust/api/wallet.dart' as rust_wallet;
+import '../features/quantum_safe/post_quantum_native.dart' as pq_native;
 import 'account_provider.dart';
+import 'app_security_provider.dart';
+import 'rpc_endpoint_provider.dart';
+import 'quantum_safe_discovery_provider.dart';
+
+/// Whether the active account can receive Quantum-Safe funds; see
+/// [quantumSafeAccountSupported].
+final quantumSafeReceiveAvailableProvider = Provider<bool>((ref) {
+  final account = ref.watch(
+    accountProvider.select((s) => s.value?.activeAccount),
+  );
+  return ref.watch(postQuantumActiveProvider) &&
+      quantumSafeAccountSupported(
+        account,
+        ref.watch(bonsaiHardwareEnabledProvider),
+        networkName: ref.watch(
+          rpcEndpointProvider.select((endpoint) => endpoint.networkName),
+        ),
+      );
+});
 
 final receiveAddressServiceProvider = Provider<ReceiveAddressService>((ref) {
   return ReceiveAddressService(ref);
@@ -32,6 +57,14 @@ enum ReceiveAddressRequest {
   const ReceiveAddressRequest(this.wireName);
 
   final String wireName;
+}
+
+class HardwareAddressSyncPending implements Exception {
+  const HardwareAddressSyncPending();
+}
+
+class HardwareAddressPreparationRequired implements Exception {
+  const HardwareAddressPreparationRequired();
 }
 
 class ReceiveAddressService {
@@ -89,6 +122,86 @@ class ReceiveAddressService {
 
     _transparentAddressCache[accountUuid] = transparentAddress;
     return transparentAddress;
+  }
+
+  /// Read the Rust-owned display slot before doing any preparation. Existing
+  /// addresses do not depend on spendability or the current foreground scan.
+  Future<String?> readCachedBonsaiReceiveAddress(String accountUuid) =>
+      _ref.read(quantumSafeOperationLifecycleProvider).run(() async {
+        final ledger =
+            _ref.read(accountProvider).value?.activeAccount?.isLedger == true;
+        final path = await _ref.read(quantumSafeWalletDbPathProvider)();
+        final address = await pq_native.getCachedBonsaiReceiveAddress(
+          dbPath: path,
+          network: _network,
+          accountUuid: accountUuid,
+        );
+        if (ledger &&
+            address == null &&
+            await rust_wallet.hasHardwareReceiveKey(
+              dbPath: path,
+              accountUuid: accountUuid,
+            )) {
+          throw const HardwareAddressSyncPending();
+        }
+        return address;
+      });
+
+  Future<String> loadBonsaiReceiveAddress(String accountUuid) async {
+    pq_native.ensurePostQuantumBackendAvailable();
+    final cached = await readCachedBonsaiReceiveAddress(accountUuid);
+    if (cached != null) return cached;
+    if (_ref.read(accountProvider).value?.activeAccount?.isLedger == true) {
+      throw const HardwareAddressPreparationRequired();
+    }
+    return prepareBonsaiReceiveAddress(accountUuid);
+  }
+
+  /// Transactional callers still prepare against authoritative discovery.
+  Future<String> prepareBonsaiReceiveAddress(
+    String accountUuid, {
+    HardwareKeyPolicy policy = HardwareKeyPolicy.storedOnly,
+  }) {
+    pq_native.ensurePostQuantumBackendAvailable();
+    var nextPolicy = policy;
+    return retryAfterQuantumSafeTipRace(
+      () async {
+        await _ref
+            .read(syncProvider.notifier)
+            .waitForAuthoritativeSpendable(
+              accountUuid: accountUuid,
+              requireScanComplete: true,
+            );
+        return _ref.read(quantumSafeOperationLifecycleProvider).run(() {
+          final current = nextPolicy;
+          nextPolicy = HardwareKeyPolicy.storedOnly;
+          return _loadBonsaiReceiveAddress(accountUuid, current);
+        });
+      },
+      catchUp: () => _ref
+          .read(syncProvider.notifier)
+          .catchUpToTip(accountUuid: accountUuid),
+    );
+  }
+
+  Future<String> _loadBonsaiReceiveAddress(
+    String accountUuid,
+    HardwareKeyPolicy policy,
+  ) async {
+    await _ref
+        .read(quantumSafeDiscoveryProvider)
+        .refresh(accountUuid, policy: policy);
+    final address = await pq_native.getBonsaiReceiveAddress(
+      dbPath: await _ref.read(quantumSafeWalletDbPathProvider)(),
+      network: _network,
+      accountUuid: accountUuid,
+    );
+    if (address == null &&
+        _ref.read(accountProvider).value?.activeAccount?.isKeystone == true) {
+      throw const KeystoneBonsaiKeysNeeded();
+    }
+    if (address == null) throw StateError('Bonsai key refill is incomplete.');
+    return address;
   }
 
   Future<String> renewShieldedAddress({required String accountUuid}) async {
@@ -173,5 +286,142 @@ class ReceiveAddressService {
         message.contains('databaselocked') ||
         message.contains('sqlite_busy') ||
         message.contains('sqlite_locked');
+  }
+}
+
+/// Address display is independent of the spendable-balance state. The native
+/// slot is reconciled by PQ discovery; these notifications only read that slot.
+/// After a failure, sync notifications retry preparation instead, because sync
+/// never fills a Keystone account's slot before the device shares its keys.
+final bonsaiReceiveAddressProvider = NotifierProvider.autoDispose
+    .family<BonsaiReceiveAddressNotifier, AsyncValue<String>, String>(
+      BonsaiReceiveAddressNotifier.new,
+    );
+
+class BonsaiReceiveAddressNotifier extends Notifier<AsyncValue<String>> {
+  BonsaiReceiveAddressNotifier(this.accountUuid);
+  final String accountUuid;
+  int _generation = 0;
+  bool _reading = false;
+  bool _pendingRead = false;
+  bool _retryPreparation = false;
+
+  @override
+  AsyncValue<String> build() {
+    final account = ref.watch(
+      accountProvider.select(
+        (s) => (s.value?.activeAccountUuid, s.value?.activeAccount?.isLedger),
+      ),
+    );
+    final locked = ref.watch(
+      appSecurityProvider.select((s) => s.requiresUnlock),
+    );
+    // Rebuild to discard pending reads when the active network changes.
+    ref.watch(rpcEndpointProvider.select((s) => s.networkName));
+    final generation = ++_generation;
+    _reading = false;
+    _pendingRead = false;
+    _retryPreparation = false;
+    ref.onDispose(() => _generation++);
+    if (locked ||
+        account.$1 != accountUuid ||
+        !ref.watch(quantumSafeReceiveAvailableProvider)) {
+      return const AsyncLoading();
+    }
+    try {
+      pq_native.ensurePostQuantumBackendAvailable();
+    } catch (error, stack) {
+      return AsyncError(error, stack);
+    }
+    ref.listen(syncProvider.select((s) => s.value?.isSyncComplete), (
+      _,
+      complete,
+    ) {
+      if (complete == true) {
+        unawaited(
+          _reload(generation, prepare: state.hasError && account.$2 != true),
+        );
+      }
+    });
+    ref.listen(syncFollowupProvider, (_, _) {
+      unawaited(
+        _reload(generation, prepare: state.hasError && account.$2 != true),
+      );
+    });
+    ref.listen(quantumSafeDiscoveryRevisionProvider, (_, _) {
+      unawaited(_reload(generation, prepare: false));
+    });
+    // A service can fail before returning a Future. Publish the initial state
+    // before any reload path can inspect it, including its error handler.
+    unawaited(Future<void>.microtask(() => _reload(generation, prepare: true)));
+    return const AsyncLoading();
+  }
+
+  /// Only an explicit tap can ask the device again. A failed cache read
+  /// must stay a cache read even if the account has no address yet.
+  Future<void> retryAddress() async {
+    final error = state.error;
+    if (_reading || error == null || error is HardwareAddressSyncPending) {
+      return;
+    }
+    if (error is! HardwareAddressPreparationRequired && !_retryPreparation) {
+      ref.invalidateSelf();
+      return;
+    }
+    state = const AsyncLoading();
+    await _reload(_generation, prepare: true, userInitiated: true);
+  }
+
+  Future<void> _reload(
+    int generation, {
+    required bool prepare,
+    bool userInitiated = false,
+  }) async {
+    if (!ref.mounted || generation != _generation) return;
+    if (_reading) {
+      _pendingRead = true;
+      return;
+    }
+    _reading = true;
+    try {
+      final service = ref.read(receiveAddressServiceProvider);
+      final address = userInitiated
+          ? await service.prepareBonsaiReceiveAddress(
+              accountUuid,
+              policy: HardwareKeyPolicy.userInitiated,
+            )
+          : prepare
+          ? await service.loadBonsaiReceiveAddress(accountUuid)
+          : await service.readCachedBonsaiReceiveAddress(accountUuid);
+      if (!ref.mounted || generation != _generation) return;
+      // A successful miss means Rust no longer recognizes the SDK key. This
+      // differs from a transient read failure, which preserves the last success.
+      // After a failure the slot was never filled, so the error stays.
+      if (address != null) {
+        state = AsyncData(address);
+      } else if (!state.hasError) {
+        state = ref.read(accountProvider).value?.activeAccount?.isLedger == true
+            ? AsyncError(
+                const HardwareAddressPreparationRequired(),
+                StackTrace.current,
+              )
+            : const AsyncLoading();
+      }
+    } catch (e, stack) {
+      if (ref.mounted &&
+          generation == _generation &&
+          (!state.hasValue || e is HardwareAddressSyncPending)) {
+        _retryPreparation = userInitiated;
+        state = AsyncError(e, stack);
+      }
+    } finally {
+      if (generation == _generation) {
+        _reading = false;
+        if (_pendingRead) {
+          _pendingRead = false;
+          unawaited(_reload(generation, prepare: false));
+        }
+      }
+    }
   }
 }

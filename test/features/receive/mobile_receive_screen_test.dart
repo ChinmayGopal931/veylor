@@ -1,6 +1,9 @@
 @Tags(['mobile'])
 library;
 
+import 'package:zcash_wallet/src/providers/quantum_safe_discovery_provider.dart';
+
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart' show RenderParagraph;
 import 'package:flutter/services.dart';
@@ -9,6 +12,9 @@ import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:zcash_wallet/src/app_bootstrap.dart';
+import 'package:zcash_wallet/src/features/ledger/ledger_capability.dart';
+import 'package:zcash_wallet/src/features/quantum_safe/quantum_safe_navigation.dart';
+import '../../support/app_test_fonts.dart';
 import 'package:zcash_wallet/src/core/config/rpc_endpoint_config.dart';
 import 'package:zcash_wallet/src/core/layout/mobile/mobile_top_nav.dart';
 import 'package:zcash_wallet/src/core/profile_pictures.dart';
@@ -65,6 +71,20 @@ const _keystoneAccountState = AccountState(
   activeAddress: _shielded,
 );
 
+const _ledgerAccountState = AccountState(
+  accounts: [
+    AccountInfo(
+      uuid: 'account-1',
+      name: 'Ledger Vault',
+      order: 0,
+      isHardware: true,
+      hardwareSignerKind: HardwareSignerKind.ledger,
+    ),
+  ],
+  activeAccountUuid: 'account-1',
+  activeAddress: _shielded,
+);
+
 AppBootstrapState _bootstrap(AccountState accountState) => AppBootstrapState(
   initialLocation: '/receive',
   initialAccountState: accountState,
@@ -78,10 +98,23 @@ AppBootstrapState _bootstrap(AccountState accountState) => AppBootstrapState(
   passwordRotationRecoveryFailed: false,
 );
 
+const _pq = 'turegtest1qx8f9d2k7m2pq4vz6wl0n3h5s8t2c7r9y4e6u1a3j5g7b9d2k7m2xa0';
+
+class _BonsaiAddress extends BonsaiReceiveAddressNotifier {
+  _BonsaiAddress(super.accountUuid);
+  @override
+  AsyncValue<String> build() => const AsyncData(_pq);
+}
+
 class _FakeReceiveAddressService implements ReceiveAddressService {
   var renewals = 0;
   var transparentLoads = 0;
   var transparentAddress = _transparent;
+  String? cachedTransparentAddress;
+
+  @override
+  String? getCachedTransparentAddress(String accountUuid) =>
+      cachedTransparentAddress;
 
   @override
   Future<String> loadShieldedAddress({
@@ -107,12 +140,45 @@ class _FakeReceiveAddressService implements ReceiveAddressService {
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
+class _RetryAddress extends BonsaiReceiveAddressNotifier {
+  _RetryAddress(this.load) : super('account-1');
+  final AsyncValue<String> Function() load;
+  @override
+  AsyncValue<String> build() => load();
+}
+
+class _PendingReceiveAddressService extends _FakeReceiveAddressService {
+  final shielded = Completer<String>();
+  final transparent = Completer<String>();
+
+  @override
+  Future<String> loadShieldedAddress({
+    required String accountUuid,
+    String? currentShieldedAddress,
+  }) => shielded.future;
+
+  @override
+  Future<String> loadTransparentReceiveAddress({required String accountUuid}) {
+    transparentLoads++;
+    return transparent.future;
+  }
+}
+
 /// The QR placeholder spinner animates indefinitely, so pumpAndSettle
 /// would time out; settle with bounded pumps instead.
 Future<void> _settle(WidgetTester tester) async {
   await tester.pump();
   await tester.pump(const Duration(milliseconds: 300));
   await tester.pump(const Duration(milliseconds: 300));
+}
+
+/// Scrolls [finder] into view before tapping it: Receive scrolls on a short
+/// phone.
+Future<void> _tapInView(WidgetTester tester, Finder finder) async {
+  await tester.ensureVisible(finder);
+  await _settle(tester);
+  await tester.tap(finder);
+  await _settle(tester);
 }
 
 Future<void> _pumpReceive(
@@ -156,6 +222,10 @@ Widget _app(
             builder: (_, _) => const MobileReceiveScreen(),
           ),
           GoRoute(
+            path: kQuantumSafeHowItWorksRoute,
+            builder: (_, _) => const Text('Vault help'),
+          ),
+          GoRoute(
             path: kReceiveRequestPath,
             builder: (_, state) =>
                 MobileReceiveRequestScreen(address: state.extra! as String),
@@ -180,6 +250,481 @@ final _priceProvider = NotifierProvider<_PriceNotifier, double?>(
 
 void main() {
   registerReceiveQrBitmapTests();
+  for (final pool in ['shielded', 'post-quantum', 'legacy']) {
+    testWidgets('NU8 share and help follow the selected $pool address', (
+      tester,
+    ) async {
+      await loadAppTestFonts();
+      const channel = MethodChannel('dev.fluttercommunity.plus/share');
+      final messenger = tester.binding.defaultBinaryMessenger;
+      final shared = <String>[];
+      messenger.setMockMethodCallHandler(channel, (call) async {
+        expect(call.method, 'share');
+        shared.add(call.arguments['text'] as String);
+        return 'shared';
+      });
+      addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+      await _pumpReceive(
+        tester,
+        _FakeReceiveAddressService(),
+        extraOverrides: [
+          quantumSafeReceiveAvailableProvider.overrideWithValue(true),
+          bonsaiReceiveAddressProvider.overrideWith2(_BonsaiAddress.new),
+        ],
+      );
+      if (pool != 'shielded') {
+        await tester.tap(find.text('Transparent'));
+        await _settle(tester);
+      }
+      if (pool == 'legacy') {
+        await tester.tap(find.text('Legacy'));
+        await _settle(tester);
+      }
+      await tester.tap(find.byKey(const ValueKey('mobile_receive_share')));
+      await _settle(tester);
+      expect(shared, [
+        switch (pool) {
+          'shielded' => _shielded,
+          'legacy' => _transparent,
+          _ => _pq,
+        },
+      ]);
+      await tester.tap(
+        find.descendant(
+          of: find.byKey(const ValueKey('mobile_receive_address_summary')),
+          matching: find.bySemanticsLabel('About this address type'),
+        ),
+      );
+      await _settle(tester);
+      await _settle(tester);
+      expect(
+        find.text(switch (pool) {
+          'shielded' => 'SHIELDED ADDRESS',
+          'legacy' => 'TRANSPARENT ADDRESS',
+          _ => 'Vault help',
+        }),
+        findsOneWidget,
+      );
+    });
+  }
+
+  testWidgets('Transparent switches Legacy and Post-quantum on its frame', (
+    tester,
+  ) async {
+    await loadAppTestFonts();
+    await _pumpReceive(
+      tester,
+      _FakeReceiveAddressService(),
+      extraOverrides: [
+        quantumSafeReceiveAvailableProvider.overrideWithValue(true),
+        bonsaiReceiveAddressProvider.overrideWith2(_BonsaiAddress.new),
+      ],
+    );
+    final kinds = find.byKey(const ValueKey('receive_transparent_kind_tabs'));
+    expect(kinds, findsNothing);
+    await tester.tap(find.text('Transparent'));
+    await _settle(tester);
+
+    // Set into the frame's bottom edge, where Shielded has its renew control.
+    final frame = tester.getRect(find.byType(ReceiveQrFrame));
+    final switcher = tester.getRect(kinds);
+    expect(switcher.center.dx, moreOrLessEquals(frame.center.dx, epsilon: 0.5));
+    expect(switcher.center.dy, moreOrLessEquals(frame.bottom, epsilon: 1));
+    ReceiveQrSurface surface() =>
+        tester.widget<ReceiveQrSurface>(find.byType(ReceiveQrSurface));
+    expect(surface().address, _pq);
+    expect(surface().quantumSafe, isTrue);
+    expect(find.bySemanticsLabel('Copy post-quantum address'), findsOneWidget);
+    final note = find.ancestor(
+      of: find.textContaining('lands in your post'),
+      matching: find.byType(AnimatedOpacity),
+    );
+    expect(tester.widget<AnimatedOpacity>(note).opacity, 1);
+    final copy = find.byKey(const ValueKey('mobile_receive_copy'));
+    final copyRect = tester.getRect(copy);
+
+    await tester.tap(
+      find.byKey(const ValueKey('receive_transparent_kind_legacy')),
+    );
+    await _settle(tester);
+    expect(surface().address, _transparent);
+    expect(surface().quantumSafe, isFalse);
+    expect(find.bySemanticsLabel('Copy transparent address'), findsOneWidget);
+    // The note fades but keeps its room, so the actions hold still.
+    expect(tester.widget<AnimatedOpacity>(note).opacity, 0);
+    expect(tester.getRect(copy), copyRect);
+  });
+
+  testWidgets('cached addresses remain copyable while both reads are pending', (
+    tester,
+  ) async {
+    final copied = <String>[];
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
+      if (call.method == 'Clipboard.setData') {
+        copied.add((call.arguments as Map)['text'] as String);
+      }
+      return null;
+    });
+    addTearDown(
+      () => messenger.setMockMethodCallHandler(SystemChannels.platform, null),
+    );
+    final service = _PendingReceiveAddressService()
+      ..cachedTransparentAddress = _transparent;
+    await _pumpReceive(tester, service);
+    expect(
+      service.transparentLoads,
+      1,
+      reason: 'Legacy prefetch does not wait for Shielded',
+    );
+    final copy = find.byKey(const ValueKey('mobile_receive_copy'));
+    final copyState = tester.state(copy);
+    expect(tester.widget<AppButton>(copy).onPressed, isNotNull);
+    await tester.tap(copy);
+    await tester.pump();
+    expect(copied.last, _shielded);
+    await tester.tap(find.text('Transparent'));
+    await tester.pump();
+    expect(tester.state(copy), same(copyState));
+    expect(tester.widget<AppButton>(copy).onPressed, isNotNull);
+    await tester.tap(copy);
+    await tester.pump();
+    expect(copied.last, _transparent);
+    service.transparent.complete(_freshTransparent);
+    service.shielded.complete(_shielded);
+    await _settle(tester);
+    await tester.tap(copy);
+    await tester.pump();
+    expect(copied.last, _freshTransparent);
+  });
+
+  testWidgets('an uncached selected address cannot be copied until ready', (
+    tester,
+  ) async {
+    final service = _PendingReceiveAddressService();
+    await _pumpReceive(tester, service);
+    await tester.tap(find.text('Transparent'));
+    await tester.pump();
+    final copy = find.byKey(const ValueKey('mobile_receive_copy'));
+    expect(tester.widget<AppButton>(copy).onPressed, isNull);
+    service.transparent.complete(_freshTransparent);
+    service.shielded.complete(_shielded);
+    await _settle(tester);
+    expect(tester.widget<AppButton>(copy).onPressed, isNotNull);
+    expect(
+      tester
+          .widget<ReceiveAddressLine>(find.byType(ReceiveAddressLine))
+          .address,
+      _freshTransparent,
+    );
+  });
+
+  testWidgets('failed entry refreshes retain cached receive addresses', (
+    tester,
+  ) async {
+    final service = _PendingReceiveAddressService()
+      ..cachedTransparentAddress = _transparent;
+    await _pumpReceive(tester, service);
+    service.shielded.completeError(StateError('offline'));
+    service.transparent.completeError(StateError('offline'));
+    await tester.pump();
+    final copy = find.byKey(const ValueKey('mobile_receive_copy'));
+    expect(tester.widget<AppButton>(copy).onPressed, isNotNull);
+    expect(
+      tester
+          .widget<ReceiveAddressLine>(find.byType(ReceiveAddressLine))
+          .address,
+      _shielded,
+    );
+    await tester.tap(find.text('Transparent'));
+    await tester.pump();
+    expect(tester.widget<AppButton>(copy).onPressed, isNotNull);
+    expect(
+      tester
+          .widget<ReceiveAddressLine>(find.byType(ReceiveAddressLine))
+          .address,
+      _transparent,
+    );
+  });
+
+  for (final pending in [false, true]) {
+    testWidgets(
+      'Ledger PQ receive distinguishes sync from first setup (pending=$pending)',
+      (tester) async {
+        await loadAppTestFonts();
+        await _pumpReceive(
+          tester,
+          _FakeReceiveAddressService(),
+          accountState: _ledgerAccountState,
+          extraOverrides: [
+            quantumSafeReceiveAvailableProvider.overrideWithValue(true),
+            bonsaiReceiveAddressProvider.overrideWith2(
+              (id) => _RetryAddress(
+                () => AsyncError(
+                  pending
+                      ? const HardwareAddressSyncPending()
+                      : const HardwareAddressPreparationRequired(),
+                  StackTrace.current,
+                ),
+              ),
+            ),
+          ],
+        );
+        tester.view.physicalSize = const Size(375, 812);
+        await _settle(tester);
+        final message = find.text(
+          pending
+              ? testL10n.receiveSyncingAddress
+              : testL10n.receivePrepareLedgerBody,
+        );
+        expect(message, findsNothing);
+        await tester.tap(find.text('Transparent'));
+        await _settle(tester);
+        expect(message, findsOneWidget);
+        if (!pending) {
+          final prepare = find.byKey(
+            const ValueKey('receive_prepare_ledger_address'),
+          );
+          // The device's step spans the actions column in Copy's place.
+          expect(tester.getSize(prepare), const Size(300, 44));
+          expect(tester.widget<AppButton>(prepare).leading, isNull);
+          expect(
+            find.byWidgetPredicate(
+              (w) => w is AppIcon && w.name == AppIcons.ledger && w.size == 36,
+            ),
+            findsOneWidget,
+          );
+          expect(
+            find.byKey(const ValueKey('mobile_receive_share')),
+            findsNothing,
+          );
+          expect(
+            find.byKey(const ValueKey('mobile_receive_request')),
+            findsNothing,
+          );
+        }
+        expect(find.text(testL10n.keystoneBonsaiAddressBody), findsNothing);
+        expect(find.text(testL10n.commonRetry), findsNothing);
+        expect(
+          find
+              .byKey(const ValueKey('receive_prepare_ledger_address'))
+              .hitTestable(),
+          pending ? findsNothing : findsOneWidget,
+        );
+        expect(find.text(testL10n.keystoneBonsaiKeysTitle), findsNothing);
+        expect(find.text(testL10n.receiveAddressLoadFailed), findsNothing);
+        await tester.tap(
+          find.byKey(const ValueKey('receive_transparent_kind_legacy')),
+        );
+        await _settle(tester);
+        expect(message, findsNothing);
+      },
+    );
+  }
+  testWidgets('Ledger Receive offers retry after an app update', (
+    tester,
+  ) async {
+    await loadAppTestFonts();
+    await _pumpReceive(
+      tester,
+      _FakeReceiveAddressService(),
+      accountState: _ledgerAccountState,
+      extraOverrides: [
+        quantumSafeReceiveAvailableProvider.overrideWithValue(true),
+        bonsaiReceiveAddressProvider.overrideWith2(
+          (id) => _RetryAddress(
+            () => AsyncError(
+              const LedgerBonsaiUpdateRequired(),
+              StackTrace.current,
+            ),
+          ),
+        ),
+      ],
+    );
+    tester.view.physicalSize = const Size(375, 812);
+    await tester.tap(find.text('Transparent'));
+    await _settle(tester);
+    expect(find.text(testL10n.ledgerBonsaiUpdateRequired), findsOneWidget);
+    expect(
+      find
+          .byKey(const ValueKey('receive_quantum_safe_ledger_retry'))
+          .hitTestable(),
+      findsOneWidget,
+    );
+    expect(find.byKey(const ValueKey('mobile_receive_copy')), findsNothing);
+  });
+
+  testWidgets(
+    'Ledger Retry reads the cached address again after a read error',
+    (tester) async {
+      var ready = false;
+      await _pumpReceive(
+        tester,
+        _FakeReceiveAddressService(),
+        accountState: _ledgerAccountState,
+        extraOverrides: [
+          quantumSafeReceiveAvailableProvider.overrideWithValue(true),
+          bonsaiReceiveAddressProvider.overrideWith2(
+            (id) => _RetryAddress(
+              () => ready
+                  ? const AsyncData(_pq)
+                  : AsyncError(
+                      StateError('address unavailable'),
+                      StackTrace.current,
+                    ),
+            ),
+          ),
+        ],
+      );
+      await tester.tap(find.text('Transparent'));
+      await _settle(tester);
+      expect(
+        find
+            .byKey(const ValueKey('receive_quantum_safe_ledger_retry'))
+            .hitTestable(),
+        findsOneWidget,
+      );
+      expect(find.text(testL10n.receiveAddressLoadFailed), findsOneWidget);
+      expect(find.text(testL10n.receivePrepareAddress), findsNothing);
+      ready = true;
+      await tester.tap(
+        find.byKey(const ValueKey('receive_quantum_safe_ledger_retry')),
+      );
+      await _settle(tester);
+      expect(find.byKey(const ValueKey('mobile_receive_copy')), findsOneWidget);
+      expect(find.text(testL10n.receiveAddressLoadFailed), findsNothing);
+    },
+  );
+  for (final size in [const Size(320, 568), const Size(393, 852)]) {
+    testWidgets('Keystone shares its key in place of Copy on $size', (
+      tester,
+    ) async {
+      await loadAppTestFonts();
+      var ready = false;
+      await _pumpReceive(
+        tester,
+        _FakeReceiveAddressService(),
+        accountState: _keystoneAccountState,
+        extraOverrides: [
+          quantumSafeReceiveAvailableProvider.overrideWithValue(true),
+          bonsaiReceiveAddressProvider.overrideWith2(
+            (id) => _RetryAddress(
+              () => ready
+                  ? const AsyncData('turegtest1recovered')
+                  : AsyncError(
+                      const KeystoneBonsaiKeysNeeded(),
+                      StackTrace.current,
+                    ),
+            ),
+          ),
+        ],
+      );
+      tester.view.physicalSize = size;
+      await _settle(tester);
+      // A short phone scrolls Receive, so these look past the viewport.
+      Finder byKey(String key) =>
+          find.byKey(ValueKey(key), skipOffstage: false);
+      Finder text(String data) => find.text(data, skipOffstage: false);
+      final copy = byKey('mobile_receive_copy');
+      final share = text(testL10n.keystoneBonsaiShare);
+      // Copy's place under the address, wherever the page has scrolled.
+      double slot() =>
+          tester.getRect(copy).top -
+          tester.getRect(byKey('mobile_receive_address_summary')).top;
+      await tester.ensureVisible(copy);
+      await _settle(tester);
+      expect(copy.hitTestable(), findsOneWidget);
+      expect(tester.getRect(copy).bottom, lessThanOrEqualTo(size.height));
+      final shieldedSlot = slot();
+      expect(share, findsNothing);
+      await _tapInView(tester, text('Transparent'));
+      await tester.ensureVisible(share);
+      await _settle(tester);
+      expect(share.hitTestable(), findsOneWidget);
+      final button = find.ancestor(of: share, matching: find.byType(AppButton));
+      final actions = tester.getRect(byKey('mobile_receive_actions'));
+      // The key request spans the actions column, which a 320pt phone's
+      // margins narrow from 300, centred in it.
+      expect(tester.getSize(button), Size(actions.width, 44));
+      expect(tester.getCenter(button).dx, actions.center.dx);
+      expect(text(testL10n.keystoneBonsaiAddressTitle), findsOneWidget);
+      expect(byKey('mobile_receive_share'), findsNothing);
+      expect(copy, findsNothing);
+      expect(text(testL10n.commonRetry), findsNothing);
+      expect(text(testL10n.receiveAddressLoadFailed), findsNothing);
+      await _tapInView(tester, byKey('receive_transparent_kind_legacy'));
+      expect(share, findsNothing);
+      expect(byKey('mobile_receive_share'), findsOneWidget);
+      expect(slot(), shieldedSlot);
+      await _tapInView(tester, byKey('receive_transparent_kind_quantum_safe'));
+      ready = true;
+      ProviderScope.containerOf(
+        tester.element(share),
+        listen: false,
+      ).invalidate(bonsaiReceiveAddressProvider('account-1'));
+      await _settle(tester);
+      expect(share, findsNothing);
+      expect(slot(), shieldedSlot);
+    });
+  }
+  testWidgets('PQ errors stay on the PQ tab and retry reloads its address', (
+    tester,
+  ) async {
+    var attempts = 0;
+    await _pumpReceive(
+      tester,
+      _FakeReceiveAddressService(),
+      extraOverrides: [
+        quantumSafeReceiveAvailableProvider.overrideWithValue(true),
+        bonsaiReceiveAddressProvider('account-1').overrideWith(
+          () => _RetryAddress(
+            () => ++attempts == 1
+                ? AsyncError(StateError('offline'), StackTrace.current)
+                : const AsyncData('turegtest1recovered'),
+          ),
+        ),
+      ],
+    );
+    final error = find.text(testL10n.receiveAddressLoadFailed);
+    final retry = find.text(testL10n.commonRetry);
+    expect(find.bySemanticsLabel('Copy shielded address'), findsOneWidget);
+    expect(error, findsNothing);
+    expect(retry, findsNothing);
+    await tester.tap(find.text('Transparent'));
+    await _settle(tester);
+    expect(error, findsOneWidget);
+    await tester.tap(
+      find.byKey(const ValueKey('receive_transparent_kind_legacy')),
+    );
+    await _settle(tester);
+    expect(error, findsNothing);
+    expect(retry, findsNothing);
+    expect(
+      tester
+          .widget<ReceiveAddressLine>(find.byType(ReceiveAddressLine))
+          .address,
+      _transparent,
+    );
+    await tester.tap(
+      find.byKey(const ValueKey('receive_transparent_kind_quantum_safe')),
+    );
+    await _settle(tester);
+    expect(error, findsOneWidget);
+    await tester.ensureVisible(retry);
+    await tester.tap(retry);
+    await _settle(tester);
+    expect(attempts, 2);
+    expect(error, findsNothing);
+    expect(retry, findsNothing);
+    expect(
+      tester
+          .widget<ReceiveAddressLine>(find.byType(ReceiveAddressLine))
+          .address,
+      'turegtest1recovered',
+    );
+  });
+
   testWidgets('shows the shielded pool by default with share and copy', (
     tester,
   ) async {
@@ -240,37 +785,26 @@ void main() {
     expect(helpIcon.color, AppThemeData.dark.colors.icon.muted);
   });
 
-  testWidgets('the address hands over with the cards, never doubled', (
+  testWidgets('the selected address stays visible while the cards slide', (
     tester,
   ) async {
     await _pumpReceive(tester, _FakeReceiveAddressService());
-
-    final line = find.byType(ReceiveAddressLine);
-    double opacity() => tester
-        .widget<Opacity>(
-          find.ancestor(of: line, matching: find.byType(Opacity)).first,
-        )
-        .opacity;
-    Finder lineFor(String pool) =>
-        find.byKey(ValueKey('mobile_receive_address_line_$pool'));
-
     await tester.tap(find.text('Transparent'));
     await tester.pump();
-    // Early in the switch the shielded address is fading out with the cards.
-    await tester.pump(const Duration(milliseconds: 33));
-    expect(line, findsOneWidget);
-    expect(lineFor('shielded'), findsOneWidget);
-    expect(opacity(), inExclusiveRange(0, 0.5));
-    // Then the transparent address fades in as the cards settle.
-    await tester.pump(const Duration(milliseconds: 33));
-    expect(line, findsOneWidget);
-    expect(lineFor('transparent'), findsOneWidget);
-    expect(opacity(), inExclusiveRange(0.2, 0.9));
-
-    await _settle(tester);
-    expect(line, findsOneWidget);
-    expect(lineFor('transparent'), findsOneWidget);
-    expect(opacity(), 1);
+    for (final elapsed in [33, 33, 300]) {
+      await tester.pump(Duration(milliseconds: elapsed));
+      final line = find.byType(ReceiveAddressLine);
+      expect(line, findsOneWidget);
+      expect(
+        find.byKey(const ValueKey('mobile_receive_address_line_transparent')),
+        findsOneWidget,
+      );
+      expect(
+        find.ancestor(of: line, matching: find.byType(Opacity)),
+        findsNothing,
+      );
+      expect(tester.widget<ReceiveAddressLine>(line).address, _transparent);
+    }
   });
 
   testWidgets('switching to transparent swaps labels and address', (

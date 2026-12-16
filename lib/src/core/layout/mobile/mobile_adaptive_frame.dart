@@ -11,7 +11,7 @@ import '../../../providers/network_privacy_provider.dart';
 import '../../../providers/sync_display_progress_provider.dart';
 import '../../../providers/sync_provider.dart';
 import '../../../services/native_mobile_navigation_geometry.dart';
-import '../../config/swap_feature_config.dart';
+import '../../config/swap_navigation_config.dart';
 import '../../l10n/l10n.dart';
 import '../../navigation/external_action_guard_provider.dart';
 import '../../navigation/mobile_destinations.dart';
@@ -160,7 +160,7 @@ class _MobileAdaptiveFrameState extends ConsumerState<MobileAdaptiveFrame>
         hasMobileWalletSidebar(path) &&
         account != null &&
         !ref.watch(appSecurityProvider).requiresUnlock;
-    final swapEnabled = ref.watch(swapFeatureEnabledProvider);
+    final swapEnabled = ref.watch(swapNavigationVisibleProvider);
     final media = MediaQuery.of(context);
     final layout = MobileWindowLayout.resolve(
       media: media,

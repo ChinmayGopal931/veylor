@@ -13,6 +13,7 @@ use tonic::transport::Channel;
 use zcash_client_backend::data_api::transparent_ledger::{
     TransparentLedgerMode, TransparentLedgerWrite,
 };
+use zcash_client_backend::proto::compact_formats::CompactBlock;
 use zcash_client_backend::proto::service::{
     compact_tx_streamer_client::CompactTxStreamerClient, BlockId, LightdInfo, RawTransaction,
     SendResponse, TxFilter,
@@ -38,7 +39,8 @@ pub(crate) struct CapturingLwd {
     /// The transport `client` uses, for calls that layer services over it.
     pub(crate) channel: Channel,
     pub(crate) url: String,
-    requests: Arc<Mutex<Vec<String>>>,
+    requests: Arc<Mutex<Vec<(String, std::net::SocketAddr)>>>,
+    utxos: Arc<Mutex<zcash_client_backend::proto::service::GetAddressUtxosReplyList>>,
     response_gates: Arc<Mutex<std::collections::HashMap<&'static str, Arc<tokio::sync::Notify>>>>,
     server: tokio::task::JoinHandle<()>,
 }
@@ -67,6 +69,7 @@ impl CapturingLwd {
         on_request: impl Fn(&str) + Send + Sync + 'static,
     ) -> Self {
         Self::start_inner(
+            WalletNetwork::Main,
             history_tx,
             tip_height,
             on_request,
@@ -90,6 +93,7 @@ impl CapturingLwd {
             .map(|(txid, bytes, height)| (txid, (bytes, height)))
             .collect();
         Self::start_inner(
+            WalletNetwork::Main,
             Vec::new(),
             tip_height,
             on_request,
@@ -101,9 +105,17 @@ impl CapturingLwd {
         .await
     }
 
-    /// A real successful broadcast response for durable operation recovery tests.
+    /// A real successful broadcast response for durable operation recovery tests
+    /// on mainnet.
     pub(crate) async fn start_for_broadcast(tip_height: u64) -> Self {
+        Self::start_for_broadcast_on(WalletNetwork::Main, tip_height).await
+    }
+
+    /// A real successful broadcast response for durable operation recovery tests
+    /// on `network`.
+    pub(crate) async fn start_for_broadcast_on(network: WalletNetwork, tip_height: u64) -> Self {
         Self::start_inner(
+            network,
             Vec::new(),
             tip_height,
             |_| {},
@@ -123,6 +135,7 @@ impl CapturingLwd {
     ) -> (Self, Arc<tokio::sync::Notify>) {
         let gate = Arc::new(tokio::sync::Notify::new());
         let lwd = Self::start_inner(
+            WalletNetwork::Main,
             Vec::new(),
             tip_height,
             |_| {},
@@ -140,6 +153,7 @@ impl CapturingLwd {
     /// through that block sees no reorg and a whole sync can complete.
     pub(crate) async fn start_at_tip(tip_height: u64, tip_hash: [u8; 32]) -> Self {
         Self::start_inner(
+            WalletNetwork::Main,
             Vec::new(),
             tip_height,
             |_| {},
@@ -153,6 +167,7 @@ impl CapturingLwd {
 
     #[allow(clippy::too_many_arguments)]
     async fn start_inner(
+        network: WalletNetwork,
         history_tx: Vec<u8>,
         tip_height: u64,
         on_request: impl Fn(&str) + Send + Sync + 'static,
@@ -161,7 +176,134 @@ impl CapturingLwd {
         served: Served,
         tip_hash: Vec<u8>,
     ) -> Self {
+        Self::start_inner_config(
+            network,
+            history_tx,
+            tip_height,
+            on_request,
+            accept_broadcast,
+            send_gate,
+            served,
+            tip_hash,
+            false,
+        )
+        .await
+    }
+
+    pub(crate) async fn start_for_bonsai(tip_height: u64) -> Self {
+        Self::start_for_bonsai_at_tip(tip_height, [0; 32]).await
+    }
+
+    #[cfg(feature = "bonsai-hardware")]
+    pub(crate) async fn start_for_bonsai_receipt(history_tx: Vec<u8>, tip_height: u64) -> Self {
+        Self::start_inner_config(
+            WalletNetwork::Regtest,
+            history_tx,
+            tip_height,
+            |_| {},
+            true,
+            None,
+            Served::default(),
+            vec![0; 32],
+            true,
+        )
+        .await
+    }
+
+    pub(crate) async fn start_for_bonsai_at_tip(tip_height: u64, tip_hash: [u8; 32]) -> Self {
+        Self::start_inner_config(
+            WalletNetwork::Regtest,
+            Vec::new(),
+            tip_height,
+            |_| {},
+            true,
+            None,
+            Served::default(),
+            tip_hash.to_vec(),
+            true,
+        )
+        .await
+    }
+
+    /// Like [`Self::start_for_bonsai`], but runs `on_request` with each request
+    /// path before answering, as [`Self::start_with`] does.
+    pub(crate) async fn start_for_bonsai_with(
+        tip_height: u64,
+        on_request: impl Fn(&str) + Send + Sync + 'static,
+    ) -> Self {
+        Self::start_inner_config(
+            WalletNetwork::Regtest,
+            Vec::new(),
+            tip_height,
+            on_request,
+            true,
+            None,
+            Served::default(),
+            vec![0; 32],
+            true,
+        )
+        .await
+    }
+
+    pub(crate) async fn start_for_bonsai_rejecting_at_tip(
+        tip_height: u64,
+        tip_hash: [u8; 32],
+    ) -> Self {
+        Self::start_inner_config(
+            WalletNetwork::Regtest,
+            Vec::new(),
+            tip_height,
+            |_| {},
+            false,
+            None,
+            Served::default(),
+            tip_hash.to_vec(),
+            true,
+        )
+        .await
+    }
+
+    pub(crate) async fn start_for_bonsai_serving(
+        tip_height: u64,
+        served: Vec<([u8; 32], Vec<u8>, u64)>,
+    ) -> Self {
+        let served = Arc::new(
+            served
+                .into_iter()
+                .map(|(id, raw, h)| (id, (raw, h)))
+                .collect(),
+        );
+        Self::start_inner_config(
+            WalletNetwork::Regtest,
+            vec![],
+            tip_height,
+            |_| {},
+            true,
+            None,
+            served,
+            vec![0; 32],
+            true,
+        )
+        .await
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    async fn start_inner_config(
+        network: WalletNetwork,
+        history_tx: Vec<u8>,
+        tip_height: u64,
+        on_request: impl Fn(&str) + Send + Sync + 'static,
+        accept_broadcast: bool,
+        send_gate: Option<Arc<tokio::sync::Notify>>,
+        served: Served,
+        tip_hash: Vec<u8>,
+        pq: bool,
+    ) -> Self {
         let requests = Arc::new(Mutex::new(Vec::new()));
+        let utxos = Arc::new(Mutex::new(
+            zcash_client_backend::proto::service::GetAddressUtxosReplyList::default(),
+        ));
+        let served_utxos = utxos.clone();
         let response_gates = Arc::new(Mutex::new(std::collections::HashMap::<
             &'static str,
             Arc<tokio::sync::Notify>,
@@ -173,8 +315,9 @@ impl CapturingLwd {
         let endpoint = listener.local_addr().unwrap();
         let server = tokio::spawn(async move {
             loop {
-                let (stream, _) = listener.accept().await.unwrap();
+                let (stream, peer) = listener.accept().await.unwrap();
                 let recorded = recorded.clone();
+                let utxos = served_utxos.clone();
                 let response_gates = server_gates.clone();
                 let on_request = on_request.clone();
                 let history_tx = history_tx.clone();
@@ -182,10 +325,10 @@ impl CapturingLwd {
                 let served = served.clone();
                 let tip_hash = tip_hash.clone();
                 tokio::spawn(async move {
-                    let service =
-                        service_fn(move |request: hyper::Request<hyper::body::Incoming>| {
+                    let service = service_fn(
+                        move |request: hyper::Request<hyper::body::Incoming>| {
                             let path = request.uri().path().to_owned();
-                            recorded.lock().unwrap().push(path.clone());
+                            recorded.lock().unwrap().push((path.clone(), peer));
                             on_request(&path);
                             let response_gate = response_gates
                                 .lock()
@@ -194,6 +337,7 @@ impl CapturingLwd {
                                 .find(|(rpc, _)| path.ends_with(**rpc))
                                 .map(|(_, gate)| gate.clone());
                             let history_tx = history_tx.clone();
+                            let utxos = utxos.clone();
                             let send_gate = send_gate.clone();
                             let served = served.clone();
                             let tip_hash = tip_hash.clone();
@@ -235,22 +379,72 @@ impl CapturingLwd {
                                 }
                                 let grpc = hyper::Response::builder()
                                     .header("content-type", "application/grpc");
-                                let response = if path.ends_with("/GetTaddressTxids")
+                                let response = if (path.ends_with("/GetTaddressTxids")
+                                    || (pq && path.ends_with("/GetTaddressTransactions")))
                                     && !history_tx.is_empty()
                                 {
                                     let message = RawTransaction {
                                         data: history_tx,
-                                        height: 150,
+                                        height: if pq { tip_height } else { 150 },
                                     };
                                     grpc.header("grpc-status", "0")
                                         .body(Full::new(grpc_frame(&message)))
-                                } else if path.ends_with("/GetLightdInfo") {
+                                } else if path.ends_with("/GetLightdInfo") && pq {
+                                    // The Bonsai fixtures speak for the Bonsai regtest chain.
                                     grpc.header("grpc-status", "0").body(Full::new(grpc_frame(
                                         &LightdInfo {
-                                            chain_name: "main".to_string(),
+                                            chain_name: "regtest".to_string(),
+                                            pq_transparent_support: true,
                                             ..Default::default()
                                         },
                                     )))
+                                } else if path.ends_with("/GetLightdInfo") {
+                                    let chain_name = match network {
+                                        WalletNetwork::Main => "main",
+                                        WalletNetwork::Test => "test",
+                                        WalletNetwork::Regtest => "regtest",
+                                    };
+                                    let consensus_branch_id = u32::try_from(tip_height)
+                                        .ok()
+                                        .filter(|&height| height > 0)
+                                        .map(|height| {
+                                            let branch = zcash_protocol::consensus::BranchId::for_height(
+                                                &network,
+                                                zcash_protocol::consensus::BlockHeight::from_u32(
+                                                    height,
+                                                ),
+                                            );
+                                            format!("{:08x}", u32::from(branch))
+                                        })
+                                        .unwrap_or_default();
+                                    grpc.header("grpc-status", "0").body(Full::new(grpc_frame(
+                                        &LightdInfo {
+                                            chain_name: chain_name.to_string(),
+                                            block_height: tip_height,
+                                            consensus_branch_id,
+                                            pq_transparent_support: pq,
+                                            ..Default::default()
+                                        },
+                                    )))
+                                } else if path.ends_with("/GetAddressUtxosStream") && pq {
+                                    let mut frames = vec![];
+                                    for row in &utxos.lock().unwrap().address_utxos {
+                                        frames.extend_from_slice(&grpc_frame(row));
+                                    }
+                                    grpc.header("grpc-status", "0")
+                                        .body(Full::new(Bytes::from(frames)))
+                                } else if path.ends_with("/GetAddressUtxos") && pq {
+                                    grpc.header("grpc-status", "0")
+                                        .body(Full::new(grpc_frame(&*utxos.lock().unwrap())))
+                                } else if path.ends_with("/GetBlock") && pq {
+                                    // PQ discovery checks the tip hash after each key's read.
+                                    let message = CompactBlock {
+                                        height: tip_height,
+                                        hash: tip_hash,
+                                        ..Default::default()
+                                    };
+                                    grpc.header("grpc-status", "0")
+                                        .body(Full::new(grpc_frame(&message)))
                                 } else if path.ends_with("/GetLatestBlock") {
                                     let message = BlockId {
                                         height: tip_height,
@@ -265,6 +459,14 @@ impl CapturingLwd {
                                             error_message: String::new(),
                                         },
                                     )))
+                                } else if path.ends_with("/SendTransaction") && pq {
+                                    // The Bonsai index refuses the way a node rejects a transaction.
+                                    grpc.header("grpc-status", "0").body(Full::new(grpc_frame(
+                                        &SendResponse {
+                                            error_code: -26,
+                                            error_message: "bad-txns-inputs-spent".into(),
+                                        },
+                                    )))
                                 } else if path.ends_with("/GetTransaction") {
                                     grpc.header("grpc-status", "5")
                                         .header("grpc-message", "not found")
@@ -275,7 +477,8 @@ impl CapturingLwd {
                                 };
                                 Ok::<_, std::convert::Infallible>(response.unwrap())
                             }
-                        });
+                        },
+                    );
                     let _ = hyper::server::conn::http2::Builder::new(
                         hyper_util::rt::TokioExecutor::new(),
                     )
@@ -296,13 +499,36 @@ impl CapturingLwd {
             channel,
             url,
             requests,
+            utxos,
             response_gates,
             server,
         }
     }
 
+    pub(crate) fn set_utxos(
+        &self,
+        replies: Vec<zcash_client_backend::proto::service::GetAddressUtxosReply>,
+    ) {
+        self.utxos.lock().unwrap().address_utxos = replies;
+    }
+
     pub(crate) fn requests(&self) -> Vec<String> {
-        self.requests.lock().unwrap().clone()
+        self.requests
+            .lock()
+            .unwrap()
+            .iter()
+            .map(|(path, _)| path.clone())
+            .collect()
+    }
+
+    #[cfg(feature = "bonsai-hardware")]
+    pub(crate) fn peers_for(&self, rpc: &str) -> Vec<std::net::SocketAddr> {
+        self.requests
+            .lock()
+            .unwrap()
+            .iter()
+            .filter_map(|(path, peer)| path.ends_with(rpc).then_some(*peer))
+            .collect()
     }
 
     /// How many recorded requests called `rpc`, such as `"/GetTransaction"`.
@@ -344,7 +570,7 @@ impl Drop for CapturingLwd {
     }
 }
 
-fn grpc_frame(message: &impl Message) -> Bytes {
+pub(crate) fn grpc_frame(message: &impl Message) -> Bytes {
     let message = message.encode_to_vec();
     let mut frame = vec![0];
     frame.extend_from_slice(&(message.len() as u32).to_be_bytes());

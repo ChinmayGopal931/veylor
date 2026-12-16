@@ -9,9 +9,13 @@ import 'package:zcash_wallet/src/core/widgets/review_buttons_stack.dart';
 import 'package:zcash_wallet/src/core/widgets/review_info_row.dart';
 import 'package:zcash_wallet/src/core/widgets/review_list_row.dart';
 import 'package:zcash_wallet/src/core/widgets/review_wrap_card.dart';
+import 'package:zcash_wallet/src/features/send/screens/keystone_send_scan_screen.dart';
 import 'package:zcash_wallet/src/features/send/widgets/send_review_content_view.dart';
 import 'package:zcash_wallet/src/features/send/widgets/send_review_layout.dart';
 import 'package:zcash_wallet/src/core/l10n/app_language.dart';
+import 'package:zcash_wallet/src/rust/api/sync.dart' as rust_sync;
+
+import '../../support/test_l10n.dart';
 
 const _address =
     'u1950915183f0fed838d6d2dd92d6f4111ed3c6dd4e3eb19a3702b'
@@ -85,6 +89,34 @@ void main() {
     expect(find.text('Transparent'), findsOneWidget);
     expect(find.text('Shielded'), findsNothing);
   });
+
+  for (final (type, label) in [
+    ('quantum_safe', 'Post-quantum'),
+    ('transparent', 'Transparent'),
+    ('unified', 'Shielded'),
+  ]) {
+    testWidgets('review labels the selected $type receiver', (tester) async {
+      await _pump(
+        tester,
+        SendReviewContentView(
+          amountText: '1 ZEC',
+          recipient: const SendReviewAddressRecipient(address: _address),
+          recipientAddressType: type,
+          feeText: '0.001 ZEC',
+          onConfirm: () {},
+          onCancel: () {},
+        ),
+      );
+      expect(find.text(label), findsOneWidget);
+      for (final other in [
+        'Post-quantum',
+        'Transparent',
+        'Shielded',
+      ].where((v) => v != label)) {
+        expect(find.text(other), findsNothing);
+      }
+    });
+  }
 
   testWidgets('address variant can render the TEX badge', (tester) async {
     await _pump(
@@ -227,6 +259,38 @@ void main() {
     expect(find.text('Message'), findsNothing);
     expect(find.byType(ReviewWrapDivider), findsNothing);
     expect(find.text('Tx fee'), findsOneWidget);
+  });
+
+  testWidgets('shows how long a Keystone takes over a Quantum-Safe payment', (
+    tester,
+  ) async {
+    const eightCoins = rust_sync.ApiKeystoneSigningTime(
+      coins: 8,
+      signSeconds: 120,
+      scanSeconds: 183,
+    );
+    expect(keystoneSigningTimeText(testL10n, eightCoins), 'About 5 min');
+    await _pump(
+      tester,
+      SendReviewContentView(
+        amountText: '0.1 ZEC',
+        recipient: const SendReviewAddressRecipient(address: _address),
+        feeText: '0.00053 ZEC',
+        signingTimeText: keystoneSigningTimeText(
+          testL10n,
+          const rust_sync.ApiKeystoneSigningTime(
+            coins: 1,
+            signSeconds: 15,
+            scanSeconds: 24,
+          ),
+        ),
+        onConfirm: () {},
+        onCancel: () {},
+      ),
+    );
+
+    expect(find.text('Signing time'), findsOneWidget);
+    expect(find.text('About 39 s'), findsOneWidget);
   });
 
   testWidgets('memo expand affordance fires its callback', (tester) async {

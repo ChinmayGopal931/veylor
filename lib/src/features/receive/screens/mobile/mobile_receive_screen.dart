@@ -8,6 +8,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:share_plus/share_plus.dart';
 
+import '../../../keystone/widgets/keystone_bonsai_keys_dialog.dart';
+import '../../../../providers/quantum_safe_discovery_provider.dart';
 import '../../../../../main.dart' show log;
 import '../../../../core/feedback/app_haptics.dart';
 import '../../../../core/l10n/l10n.dart';
@@ -19,12 +21,18 @@ import '../../../../core/theme/app_theme.dart';
 import '../../../../core/widgets/app_button.dart';
 import '../../../../core/widgets/app_icon.dart';
 import '../../../../core/widgets/app_toast.dart';
+import '../../../../core/widgets/mobile/neon_switch_tabs.dart';
+import '../../../../core/widgets/untranslated_details.dart';
 import '../../../../providers/account_provider.dart';
 import '../../../../providers/receive_address_provider.dart';
 import '../../../../providers/sync_provider.dart';
+import '../../../quantum_safe/quantum_safe_navigation.dart';
+import '../../widgets/ledger_receive_prompt.dart';
 import '../../widgets/mobile/receive_address_info_sheet.dart';
 import '../../widgets/mobile/receive_qr_frame.dart';
 import '../../widgets/receive_address_widgets.dart';
+import '../../widgets/receive_selection_motion.dart';
+import '../../widgets/transparent_receive_selector.dart';
 import 'mobile_receive_request_screen.dart';
 
 bool _shouldRefreshTransparentAddressAfterSyncUpdate(
@@ -42,17 +50,21 @@ bool _shouldRefreshTransparentAddressAfterSyncUpdate(
 /// Mobile receive screen — Figma `Receive` (4514:110524) in the neon look:
 /// pool tabs, the QR in a lit frame with the renew control set into its
 /// bottom edge, the account as a red caption over the compact address line,
-/// and share/copy actions, composed from the shared receive widgets.
+/// and share/copy actions, composed from the shared receive widgets. Where
+/// the post-quantum vault can receive, Transparent's Legacy / Post-quantum
+/// switch sits on its code's frame where Shielded has the renew control.
 class MobileReceiveScreen extends ConsumerStatefulWidget {
   /// Route-local cap; the shell still limits ordinary mobile pages to 440.
   static const maximumWideWidth = 640.0;
 
   const MobileReceiveScreen({
     this.initialType = ReceiveAddressType.shielded,
+    this.initialTransparentKind = TransparentReceiveKind.quantumSafe,
     super.key,
   });
 
   final ReceiveAddressType initialType;
+  final TransparentReceiveKind initialTransparentKind;
 
   @override
   ConsumerState<MobileReceiveScreen> createState() =>
@@ -67,11 +79,34 @@ class _MobileReceiveScreenState extends ConsumerState<MobileReceiveScreen> {
   String? _shieldedAddress;
   String? _transparentAddress;
   bool _renewing = false;
+  String? _activeAccountUuid;
+  int _addressGeneration = 0;
+  TransparentReceiveKind _transparentKind = TransparentReceiveKind.quantumSafe;
+  bool get _supportsQuantumSafe =>
+      ref.read(quantumSafeReceiveAvailableProvider);
+  bool get _usesQuantumSafe =>
+      _supportsQuantumSafe &&
+      _transparentKind == TransparentReceiveKind.quantumSafe;
+  AsyncValue<String> get _quantumAddress {
+    final account = ref.read(accountProvider).value?.activeAccountUuid;
+    return _usesQuantumSafe && account != null
+        ? ref.read(bonsaiReceiveAddressProvider(account))
+        : const AsyncLoading();
+  }
+
+  String get _transparentReceiver => _usesQuantumSafe
+      ? _quantumAddress.value ?? ''
+      : _transparentAddress ?? '';
+  bool get _quantumLoading =>
+      _usesQuantumSafe &&
+      _quantumAddress.isLoading &&
+      !_quantumAddress.hasValue;
 
   @override
   void initState() {
     super.initState();
     _selectedType = widget.initialType;
+    _transparentKind = widget.initialTransparentKind;
     _pageController = PageController(initialPage: _selectedType.index);
     unawaited(_loadAddresses());
   }
@@ -85,8 +120,23 @@ class _MobileReceiveScreenState extends ConsumerState<MobileReceiveScreen> {
   Future<void> _loadAddresses() async {
     final accountState = ref.read(accountProvider).value;
     final accountUuid = accountState?.activeAccountUuid;
+    final generation = ++_addressGeneration;
+    _activeAccountUuid = accountUuid;
+    setState(() {
+      _renewing = false;
+      _shieldedAddress = accountState?.activeAddress;
+      _transparentAddress = accountUuid == null
+          ? null
+          : ref
+                .read(receiveAddressServiceProvider)
+                .getCachedTransparentAddress(accountUuid);
+    });
+    bool current() =>
+        mounted &&
+        generation == _addressGeneration &&
+        ref.read(accountProvider).value?.activeAccountUuid == accountUuid;
     if (accountUuid == null) {
-      if (!mounted) return;
+      if (!current()) return;
       setState(() {
         _shieldedAddress = '';
         _transparentAddress = '';
@@ -95,28 +145,33 @@ class _MobileReceiveScreenState extends ConsumerState<MobileReceiveScreen> {
     }
 
     final service = ref.read(receiveAddressServiceProvider);
+    Future<void> preloadTransparent() async {
+      try {
+        final transparent = await service.loadTransparentReceiveAddress(
+          accountUuid: accountUuid,
+        );
+        if (!current()) return;
+        setState(() => _transparentAddress = transparent);
+      } catch (e) {
+        log('MobileReceive: ERROR loading transparent address: $e');
+        if (!current()) return;
+        setState(() => _transparentAddress ??= '');
+      }
+    }
+
+    // A slow Shielded read must not delay the public address prefetch.
+    unawaited(preloadTransparent());
     try {
       final shielded = await service.loadShieldedAddress(
         accountUuid: accountUuid,
         currentShieldedAddress: accountState?.activeAddress,
       );
-      if (!mounted) return;
+      if (!current()) return;
       setState(() => _shieldedAddress = shielded);
     } catch (e) {
       log('MobileReceive: ERROR loading shielded address: $e');
-      if (!mounted) return;
-      setState(() => _shieldedAddress = '');
-    }
-    try {
-      final transparent = await service.loadTransparentReceiveAddress(
-        accountUuid: accountUuid,
-      );
-      if (!mounted) return;
-      setState(() => _transparentAddress = transparent);
-    } catch (e) {
-      log('MobileReceive: ERROR loading transparent address: $e');
-      if (!mounted) return;
-      setState(() => _transparentAddress = '');
+      if (!current()) return;
+      setState(() => _shieldedAddress ??= '');
     }
   }
 
@@ -140,16 +195,20 @@ class _MobileReceiveScreenState extends ConsumerState<MobileReceiveScreen> {
     }
   }
 
-  String get _selectedAddress => switch (_selectedType) {
-    ReceiveAddressType.shielded => _shieldedAddress ?? '',
-    ReceiveAddressType.transparent => _transparentAddress ?? '',
-  };
+  String get _selectedAddress => _addressFor(_selectedType);
 
   bool get _isShielded => _selectedType == ReceiveAddressType.shielded;
 
+  /// Transparent's receiver is the vault's or the legacy one, as chosen.
   String _addressFor(ReceiveAddressType type) => switch (type) {
     ReceiveAddressType.shielded => _shieldedAddress ?? '',
-    ReceiveAddressType.transparent => _transparentAddress ?? '',
+    ReceiveAddressType.transparent => _transparentReceiver,
+  };
+
+  bool _loadingFor(ReceiveAddressType type) => switch (type) {
+    ReceiveAddressType.shielded => _shieldedAddress == null,
+    ReceiveAddressType.transparent =>
+      _usesQuantumSafe ? _quantumLoading : _transparentAddress == null,
   };
 
   void _selectType(ReceiveAddressType type) {
@@ -162,11 +221,17 @@ class _MobileReceiveScreenState extends ConsumerState<MobileReceiveScreen> {
       unawaited(
         _pageController.animateToPage(
           type.index,
-          duration: _MobileReceiveMotion.switchDuration,
-          curve: _MobileReceiveMotion.switchCurve,
+          duration: ReceiveSelectionMotion.duration,
+          curve: ReceiveSelectionMotion.curve,
         ),
       );
     }
+  }
+
+  void _selectTransparentKind(TransparentReceiveKind kind) {
+    if (_transparentKind == kind) return;
+    unawaited(AppHaptics.selection());
+    setState(() => _transparentKind = kind);
   }
 
   double get _page {
@@ -193,22 +258,18 @@ class _MobileReceiveScreenState extends ConsumerState<MobileReceiveScreen> {
     ),
   );
 
-  // The address follows the pager like the chip, so it moves with the cards
-  // instead of swapping at the tap.
   Widget _buildAddressSummary({
     required String accountName,
+    required bool reserveNote,
     bool adaptive = false,
-  }) => AnimatedBuilder(
-    animation: _pageController,
-    builder: (context, _) => _ReceiveAddressSummary(
-      adaptive: adaptive,
-      accountName: accountName,
-      position: _page,
-      selectedType: _selectedType,
-      addressFor: _addressFor,
-      onShowHelp: () =>
-          unawaited(showReceiveAddressInfoSheet(context, _selectedType)),
-    ),
+  }) => _ReceiveAddressSummary(
+    adaptive: adaptive,
+    accountName: accountName,
+    type: _selectedType,
+    address: _selectedAddress,
+    quantumSafe: !_isShielded && _usesQuantumSafe,
+    reserveNote: reserveNote,
+    onShowHelp: _showAbout,
   );
 
   void _handlePageChanged(int page) {
@@ -224,19 +285,24 @@ class _MobileReceiveScreenState extends ConsumerState<MobileReceiveScreen> {
     if (_renewing) return;
     final accountUuid = ref.read(accountProvider).value?.activeAccountUuid;
     if (accountUuid == null) return;
+    final generation = _addressGeneration;
+    bool current() =>
+        mounted &&
+        generation == _addressGeneration &&
+        ref.read(accountProvider).value?.activeAccountUuid == accountUuid;
     setState(() => _renewing = true);
     try {
       final address = await ref
           .read(receiveAddressServiceProvider)
           .renewShieldedAddress(accountUuid: accountUuid);
-      if (!mounted) return;
+      if (!current()) return;
       setState(() => _shieldedAddress = address);
     } catch (e) {
       log('MobileReceive: ERROR renewing shielded address: $e');
-      if (!mounted) return;
+      if (!mounted || !current()) return;
       showAppToast(context, context.l10n.receiveRenewAddressError);
     } finally {
-      if (mounted) setState(() => _renewing = false);
+      if (current()) setState(() => _renewing = false);
     }
   }
 
@@ -249,10 +315,24 @@ class _MobileReceiveScreenState extends ConsumerState<MobileReceiveScreen> {
     showAppToast(context, context.l10n.commonAddressCopied);
   }
 
-  void _shareAddress() {
+  /// [anchor] is the share button, which places the share sheet's popover on
+  /// iPad.
+  Future<void> _shareAddress(BuildContext anchor) async {
     final address = _selectedAddress;
     if (address.isEmpty) return;
-    unawaited(SharePlus.instance.share(ShareParams(text: address)));
+    final box = anchor.findRenderObject() as RenderBox?;
+    try {
+      await SharePlus.instance.share(
+        ShareParams(
+          text: address,
+          sharePositionOrigin: box == null
+              ? null
+              : box.localToGlobal(Offset.zero) & box.size,
+        ),
+      );
+    } catch (_) {
+      if (mounted) showAppToast(context, context.l10n.receiveShareFailed);
+    }
   }
 
   void _openRequest() {
@@ -261,6 +341,14 @@ class _MobileReceiveScreenState extends ConsumerState<MobileReceiveScreen> {
     final address = _selectedAddress;
     if (address.isEmpty) return;
     unawaited(openReceiveRequest(context, address: address));
+  }
+
+  void _showAbout() {
+    if (!_isShielded && _usesQuantumSafe) {
+      unawaited(context.push(kQuantumSafeHowItWorksRoute));
+    } else {
+      unawaited(showReceiveAddressInfoSheet(context, _selectedType));
+    }
   }
 
   @override
@@ -278,23 +366,94 @@ class _MobileReceiveScreenState extends ConsumerState<MobileReceiveScreen> {
       }
     });
 
-    final colors = context.colors;
+    ref.listen(accountProvider, (_, next) {
+      if (next.value?.activeAccountUuid != _activeAccountUuid) {
+        _transparentKind = TransparentReceiveKind.quantumSafe;
+        unawaited(_loadAddresses());
+      }
+    });
+    final supportsQuantumSafe = ref.watch(quantumSafeReceiveAvailableProvider);
+    final account = ref.watch(accountProvider).value?.activeAccountUuid;
+    final quantumAddress = supportsQuantumSafe && account != null
+        ? ref.watch(bonsaiReceiveAddressProvider(account))
+        : const AsyncValue<String>.loading();
     final activeAccount = ref.watch(accountProvider).value?.activeAccount;
     final accountName = activeAccount?.name ?? '';
     final scanOptimizedQr = activeAccount?.isKeystone ?? false;
+
+    final quantumError = account != null && _usesQuantumSafe
+        ? quantumAddress.error
+        : null;
+    final ledgerPrompt =
+        account != null &&
+            quantumError != null &&
+            activeAccount?.isLedger == true
+        ? LedgerReceivePrompt(
+            error: quantumError,
+            onPrepare: () => unawaited(
+              ref
+                  .read(bonsaiReceiveAddressProvider(account).notifier)
+                  .retryAddress(),
+            ),
+          )
+        : null;
+    final needsKeys = quantumError is KeystoneBonsaiKeysNeeded;
+    // Until a hardware wallet provides the vault's address, its prompt takes
+    // the code's place and its step takes the actions'.
+    final transparentSetup = needsKeys
+        ? const _KeystoneAddressSetup()
+        : ledgerPrompt;
+    final quantumSelected = !_isShielded && _usesQuantumSafe;
+    final setup = !quantumSelected
+        ? null
+        : ledgerPrompt != null
+        ? ledgerPrompt.action(context)
+        : needsKeys && account != null
+        ? KeystoneKeyRequestButton.receive(accountUuid: account)
+        : null;
+    // The QR plate already shows the address load error.
+    final retry =
+        account != null &&
+            quantumSelected &&
+            quantumError != null &&
+            !needsKeys &&
+            ledgerPrompt == null
+        ? _ReceiveQuantumRetry(
+            details: quantumError.toString(),
+            onRetry: () =>
+                ref.invalidate(bonsaiReceiveAddressProvider(account)),
+          )
+        : null;
+
+    final colors = context.colors;
     final l10n = context.l10n;
     final copyLabel = _isShielded
         ? l10n.commonCopyShieldedAddress
+        : _usesQuantumSafe
+        ? l10n.receiveCopyPostQuantumAddress
         : l10n.receiveCopyTransparentAddress;
     final shareLabel = _isShielded
         ? l10n.receiveShareShieldedAddress
+        : _usesQuantumSafe
+        ? l10n.receiveSharePostQuantumAddress
         : l10n.receiveShareTransparentAddress;
+    final qrPager = _buildQrPager(
+      scanOptimizedQr: scanOptimizedQr,
+      supportsQuantumSafe: supportsQuantumSafe,
+      quantumAddress: quantumAddress.value ?? '',
+      transparentSetup: transparentSetup,
+    );
 
     if (MobileWindowPolicyScope.of(context).usesWideLayout) {
       return _buildWide(
         context,
         accountName: accountName,
-        scanOptimizedQr: scanOptimizedQr,
+        qrPager: qrPager,
+        reserveNote: supportsQuantumSafe,
+        setup: setup,
+        retry: retry,
+        copyLabel: copyLabel,
+        shareLabel: shareLabel,
       );
     }
 
@@ -323,91 +482,108 @@ class _MobileReceiveScreenState extends ConsumerState<MobileReceiveScreen> {
                       child: _buildTabs(width: _MobileReceiveMetrics.tabsWidth),
                     ),
                     const SizedBox(height: _MobileReceiveMetrics.tabsToQrGap),
-                    Center(
-                      child: _buildQrPager(scanOptimizedQr: scanOptimizedQr),
-                    ),
+                    Center(child: qrPager),
                     const SizedBox(
                       height: _MobileReceiveMetrics.qrToAddressGap,
                     ),
                     Center(
-                      child: _buildAddressSummary(accountName: accountName),
+                      child: _buildAddressSummary(
+                        accountName: accountName,
+                        reserveNote: supportsQuantumSafe,
+                      ),
                     ),
+                    if (retry != null) ...[
+                      const SizedBox(height: AppSpacing.s),
+                      retry,
+                    ],
                     const SizedBox(height: AppSpacing.base),
                     Center(
                       child: SizedBox(
+                        key: const ValueKey('mobile_receive_actions'),
                         width: _MobileReceiveMetrics.buttonStackWidth,
-                        child: Column(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Row(
+                        child:
+                            setup ??
+                            Column(
+                              mainAxisSize: MainAxisSize.min,
                               children: [
-                                Expanded(
-                                  child: AppButton(
-                                    key: const ValueKey('mobile_receive_copy'),
-                                    expand: true,
-                                    constrainContent: true,
-                                    height: _MobileReceiveMetrics.buttonHeight,
-                                    variant: _isShielded
-                                        ? AppButtonVariant.primary
-                                        : AppButtonVariant.secondary,
-                                    onPressed: _selectedAddress.isEmpty
-                                        ? null
-                                        : () => unawaited(_copyAddress()),
-                                    leading: const AppIcon(
-                                      AppIcons.copy,
-                                      size:
-                                          _MobileReceiveMetrics.buttonIconSize,
-                                    ),
-                                    child: Text(
-                                      l10n.commonCopyAddress,
-                                      semanticsLabel: copyLabel,
-                                      style: AppTypography.labelMedium,
-                                    ),
-                                  ),
-                                ),
-                                const SizedBox(width: AppSpacing.xs),
-                                // Sharing is familiar as an icon; the request
-                                // gets its own visible label on the row below.
-                                SizedBox(
-                                  width: _MobileReceiveMetrics.buttonHeight,
-                                  height: _MobileReceiveMetrics.buttonHeight,
-                                  child: Semantics(
-                                    button: true,
-                                    label: shareLabel,
-                                    child: AppButton(
-                                      key: const ValueKey(
-                                        'mobile_receive_share',
+                                Row(
+                                  children: [
+                                    Expanded(
+                                      child: AppButton(
+                                        key: const ValueKey(
+                                          'mobile_receive_copy',
+                                        ),
+                                        expand: true,
+                                        constrainContent: true,
+                                        height:
+                                            _MobileReceiveMetrics.buttonHeight,
+                                        variant: _isShielded
+                                            ? AppButtonVariant.primary
+                                            : AppButtonVariant.secondary,
+                                        onPressed: _selectedAddress.isEmpty
+                                            ? null
+                                            : () => unawaited(_copyAddress()),
+                                        leading: const AppIcon(
+                                          AppIcons.copy,
+                                          size: _MobileReceiveMetrics
+                                              .buttonIconSize,
+                                        ),
+                                        child: Text(
+                                          l10n.commonCopyAddress,
+                                          semanticsLabel: copyLabel,
+                                          style: AppTypography.labelMedium,
+                                        ),
                                       ),
-                                      minWidth:
-                                          _MobileReceiveMetrics.buttonHeight,
+                                    ),
+                                    const SizedBox(width: AppSpacing.xs),
+                                    // Sharing is familiar as an icon; the
+                                    // request gets its own visible label on
+                                    // the row below.
+                                    SizedBox(
+                                      width: _MobileReceiveMetrics.buttonHeight,
                                       height:
                                           _MobileReceiveMetrics.buttonHeight,
-                                      contentPadding: EdgeInsets.zero,
-                                      variant: AppButtonVariant.secondary,
-                                      onPressed: _selectedAddress.isEmpty
-                                          ? null
-                                          : _shareAddress,
-                                      child: const AppIcon(
-                                        AppIcons.share,
-                                        size: _MobileReceiveMetrics
-                                            .buttonIconSize,
+                                      child: Semantics(
+                                        button: true,
+                                        label: shareLabel,
+                                        child: Builder(
+                                          builder: (anchor) => AppButton(
+                                            key: const ValueKey(
+                                              'mobile_receive_share',
+                                            ),
+                                            minWidth: _MobileReceiveMetrics
+                                                .buttonHeight,
+                                            height: _MobileReceiveMetrics
+                                                .buttonHeight,
+                                            contentPadding: EdgeInsets.zero,
+                                            variant: AppButtonVariant.secondary,
+                                            onPressed: _selectedAddress.isEmpty
+                                                ? null
+                                                : () => unawaited(
+                                                    _shareAddress(anchor),
+                                                  ),
+                                            child: const AppIcon(
+                                              AppIcons.share,
+                                              size: _MobileReceiveMetrics
+                                                  .buttonIconSize,
+                                            ),
+                                          ),
+                                        ),
                                       ),
                                     ),
+                                  ],
+                                ),
+                                const SizedBox(height: AppSpacing.s),
+                                _RequestTextButton(
+                                  key: const ValueKey('mobile_receive_request'),
+                                  label: context.l10n.receiveRequestButton(
+                                    kZcashDefaultCurrencyTicker,
                                   ),
+                                  enabled: _selectedAddress.isNotEmpty,
+                                  onTap: _openRequest,
                                 ),
                               ],
                             ),
-                            const SizedBox(height: AppSpacing.s),
-                            _RequestTextButton(
-                              key: const ValueKey('mobile_receive_request'),
-                              label: context.l10n.receiveRequestButton(
-                                kZcashDefaultCurrencyTicker,
-                              ),
-                              enabled: _selectedAddress.isNotEmpty,
-                              onTap: _openRequest,
-                            ),
-                          ],
-                        ),
                       ),
                     ),
                   ],
@@ -420,7 +596,46 @@ class _MobileReceiveScreenState extends ConsumerState<MobileReceiveScreen> {
     );
   }
 
-  Widget _buildQrPager({required bool scanOptimizedQr}) => SizedBox(
+  /// A pool's code, or what stands in for it.
+  Widget _buildPlate(
+    ReceiveAddressType type, {
+    required bool scanOptimizedQr,
+    required bool supportsQuantumSafe,
+    required String quantumAddress,
+    required Widget? transparentSetup,
+  }) {
+    if (type == ReceiveAddressType.transparent) {
+      if (transparentSetup != null) {
+        return _ReceiveSetupPlate(child: transparentSetup);
+      }
+      if (supportsQuantumSafe) {
+        return _TransparentCodes(
+          legacyAddress: _transparentAddress ?? '',
+          quantumAddress: quantumAddress,
+          quantumSafe: _usesQuantumSafe,
+          loading: _loadingFor(type),
+          scanOptimizedQr: scanOptimizedQr,
+        );
+      }
+    }
+    return ReceiveQrSurface(
+      address: _addressFor(type),
+      size: _MobileReceiveMetrics.qrSize,
+      paddingX: _MobileReceiveMetrics.qrPaddingX,
+      paddingY: _MobileReceiveMetrics.qrPaddingY,
+      type: type,
+      badgeSize: _MobileReceiveMetrics.qrBadgeSize,
+      scanOptimized: scanOptimizedQr,
+      loading: _loadingFor(type),
+    );
+  }
+
+  Widget _buildQrPager({
+    required bool scanOptimizedQr,
+    required bool supportsQuantumSafe,
+    required String quantumAddress,
+    required Widget? transparentSetup,
+  }) => SizedBox(
     key: _qrPagerKey,
     width: _MobileReceiveMetrics.qrFrameWidth,
     height:
@@ -453,10 +668,23 @@ class _MobileReceiveScreenState extends ConsumerState<MobileReceiveScreen> {
                 _ReceiveQrPage(
                   key: ValueKey('mobile_receive_qr_${type.name}'),
                   type: type,
-                  address: _addressFor(type),
+                  plate: _buildPlate(
+                    type,
+                    scanOptimizedQr: scanOptimizedQr,
+                    supportsQuantumSafe: supportsQuantumSafe,
+                    quantumAddress: quantumAddress,
+                    transparentSetup: transparentSetup,
+                  ),
                   renewing: _renewing,
-                  scanOptimizedQr: scanOptimizedQr,
                   onRenew: () => unawaited(_renewShieldedAddress()),
+                  kindSwitch:
+                      type == ReceiveAddressType.transparent &&
+                          supportsQuantumSafe
+                      ? _TransparentKindSwitch(
+                          selected: _transparentKind,
+                          onChanged: _selectTransparentKind,
+                        )
+                      : null,
                 ),
             ],
           ),
@@ -468,7 +696,12 @@ class _MobileReceiveScreenState extends ConsumerState<MobileReceiveScreen> {
   Widget _buildWide(
     BuildContext context, {
     required String accountName,
-    required bool scanOptimizedQr,
+    required Widget qrPager,
+    required bool reserveNote,
+    required Widget? setup,
+    required Widget? retry,
+    required String copyLabel,
+    required String shareLabel,
   }) => Scaffold(
     backgroundColor: context.colors.background.window,
     body: AppToastHost(
@@ -485,13 +718,24 @@ class _MobileReceiveScreenState extends ConsumerState<MobileReceiveScreen> {
                 (constraints.maxWidth - _MobileReceiveMetrics.qrFrameWidth) / 2,
               ),
             );
-            final qr = _buildQrPager(scanOptimizedQr: scanOptimizedQr);
             final details = Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                _buildAddressSummary(accountName: accountName, adaptive: true),
+                _buildAddressSummary(
+                  accountName: accountName,
+                  reserveNote: reserveNote,
+                  adaptive: true,
+                ),
+                if (retry != null) ...[
+                  const SizedBox(height: AppSpacing.s),
+                  retry,
+                ],
                 const SizedBox(height: AppSpacing.md),
-                _buildWideActions(),
+                _buildWideActions(
+                  setup: setup,
+                  copyLabel: copyLabel,
+                  shareLabel: shareLabel,
+                ),
               ],
             );
             return SingleChildScrollView(
@@ -523,7 +767,7 @@ class _MobileReceiveScreenState extends ConsumerState<MobileReceiveScreen> {
                     Row(
                       key: const ValueKey('mobile_receive_split'),
                       children: [
-                        qr,
+                        qrPager,
                         const SizedBox(width: AppSpacing.sm),
                         Expanded(child: details),
                       ],
@@ -532,7 +776,7 @@ class _MobileReceiveScreenState extends ConsumerState<MobileReceiveScreen> {
                     Column(
                       key: const ValueKey('mobile_receive_stacked'),
                       children: [
-                        qr,
+                        qrPager,
                         const SizedBox(height: AppSpacing.md),
                         SizedBox(
                           width: _MobileReceiveMetrics.buttonStackWidth,
@@ -549,17 +793,23 @@ class _MobileReceiveScreenState extends ConsumerState<MobileReceiveScreen> {
     ),
   );
 
-  Widget _buildWideActions() {
+  Widget _buildWideActions({
+    required Widget? setup,
+    required String copyLabel,
+    required String shareLabel,
+  }) {
+    if (setup != null) {
+      return SizedBox(
+        key: const ValueKey('mobile_receive_actions'),
+        width: double.infinity,
+        child: setup,
+      );
+    }
     final l10n = context.l10n;
-    final copyLabel = _isShielded
-        ? l10n.commonCopyShieldedAddress
-        : l10n.receiveCopyTransparentAddress;
-    final shareLabel = _isShielded
-        ? l10n.receiveShareShieldedAddress
-        : l10n.receiveShareTransparentAddress;
     final enabled = _selectedAddress.isNotEmpty;
     const labelStyle = AppTypography.labelMedium;
     return Column(
+      key: const ValueKey('mobile_receive_actions'),
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -585,23 +835,25 @@ class _MobileReceiveScreenState extends ConsumerState<MobileReceiveScreen> {
           ),
         ),
         const SizedBox(height: AppSpacing.xs),
-        AppButton(
-          key: const ValueKey('mobile_receive_share'),
-          expand: true,
-          constrainContent: true,
-          growWithContent: true,
-          height: _MobileReceiveMetrics.buttonHeight,
-          variant: AppButtonVariant.secondary,
-          onPressed: enabled ? _shareAddress : null,
-          leading: const AppIcon(
-            AppIcons.share,
-            size: _MobileReceiveMetrics.buttonIconSize,
-          ),
-          child: Text(
-            l10n.receiveShareAddress,
-            semanticsLabel: shareLabel,
-            textAlign: TextAlign.center,
-            style: labelStyle,
+        Builder(
+          builder: (anchor) => AppButton(
+            key: const ValueKey('mobile_receive_share'),
+            expand: true,
+            constrainContent: true,
+            growWithContent: true,
+            height: _MobileReceiveMetrics.buttonHeight,
+            variant: AppButtonVariant.secondary,
+            onPressed: enabled ? () => unawaited(_shareAddress(anchor)) : null,
+            leading: const AppIcon(
+              AppIcons.share,
+              size: _MobileReceiveMetrics.buttonIconSize,
+            ),
+            child: Text(
+              l10n.receiveShareAddress,
+              semanticsLabel: shareLabel,
+              textAlign: TextAlign.center,
+              style: labelStyle,
+            ),
           ),
         ),
         const SizedBox(height: AppSpacing.s),
@@ -654,6 +906,12 @@ abstract final class _MobileReceiveMetrics {
   static const renewTop = qrPlateHeight + qrFrameGap - renewSize / 2;
   static const renewSize = 48.0;
 
+  /// Centred on the frame's bottom edge, like the renew control.
+  static const kindSwitchTop =
+      qrPlateHeight + qrFrameGap - kindSwitchHeight / 2;
+  static const kindSwitchWidth = 232.0;
+  static const kindSwitchHeight = 36.0;
+
   static const qrToAddressGap = 24.0;
   static const addressWidth = 288.0;
   static const addressHeight = 70.0;
@@ -666,41 +924,35 @@ abstract final class _MobileReceiveMetrics {
 }
 
 abstract final class _MobileReceiveMotion {
-  /// Tab-driven pool switch. iOS-style ease-out: the cards move as soon as
-  /// the tab is tapped and settle without a long tail.
-  static const switchDuration = Duration(milliseconds: 300);
-  static const switchCurve = Cubic(0.32, 0.72, 0, 1);
-
-  /// How far the address line drifts with the cards at a pool switch.
-  static const addressSlide = 12.0;
-
-  /// The share of a switch over which the outgoing address fades. The
-  /// pager's curve covers most of the distance early, so the outgoing line
-  /// leaves as the cards start to move and the incoming one fades in over
-  /// the rest, as they settle.
-  static const addressFadeOut = 0.35;
+  /// The vault note's fade as Transparent's receiver changes.
+  static const noteFade = Duration(milliseconds: 160);
 }
 
 class _ReceiveQrPage extends StatelessWidget {
   const _ReceiveQrPage({
     required this.type,
-    required this.address,
+    required this.plate,
     required this.renewing,
-    required this.scanOptimizedQr,
     required this.onRenew,
+    this.kindSwitch,
     super.key,
   });
 
   final ReceiveAddressType type;
-  final String address;
+
+  /// The code on its plate, or what stands in for it.
+  final Widget plate;
   final bool renewing;
-  final bool scanOptimizedQr;
   final VoidCallback onRenew;
+
+  /// Transparent's Legacy / Post-quantum switch.
+  final Widget? kindSwitch;
 
   bool get _isShielded => type == ReceiveAddressType.shielded;
 
   @override
   Widget build(BuildContext context) {
+    final kindSwitch = this.kindSwitch;
     return SizedBox(
       width: _MobileReceiveMetrics.qrWrapWidth,
       height: _MobileReceiveMetrics.qrCodeHeight,
@@ -708,18 +960,7 @@ class _ReceiveQrPage extends StatelessWidget {
         clipBehavior: Clip.none,
         alignment: Alignment.topCenter,
         children: [
-          Positioned(
-            top: 0,
-            child: ReceiveQrSurface(
-              address: address,
-              size: _MobileReceiveMetrics.qrSize,
-              paddingX: _MobileReceiveMetrics.qrPaddingX,
-              paddingY: _MobileReceiveMetrics.qrPaddingY,
-              type: type,
-              badgeSize: _MobileReceiveMetrics.qrBadgeSize,
-              scanOptimized: scanOptimizedQr,
-            ),
-          ),
+          Positioned(top: 0, child: plate),
           if (_isShielded)
             Positioned(
               top: _MobileReceiveMetrics.renewTop,
@@ -729,7 +970,178 @@ class _ReceiveQrPage extends StatelessWidget {
                 onTap: onRenew,
               ),
             ),
+          if (kindSwitch != null)
+            Positioned(
+              top: _MobileReceiveMetrics.kindSwitchTop,
+              child: kindSwitch,
+            ),
         ],
+      ),
+    );
+  }
+}
+
+/// Transparent's two receivers, the legacy address and the vault's. The
+/// chosen one renders first and the other then renders out of sight, so a
+/// switch between them never waits on a code.
+class _TransparentCodes extends StatefulWidget {
+  const _TransparentCodes({
+    required this.legacyAddress,
+    required this.quantumAddress,
+    required this.quantumSafe,
+    required this.loading,
+    required this.scanOptimizedQr,
+  });
+
+  final String legacyAddress;
+  final String quantumAddress;
+
+  /// The vault's receiver is the chosen one.
+  final bool quantumSafe;
+
+  /// The chosen receiver's address is still on its way.
+  final bool loading;
+  final bool scanOptimizedQr;
+
+  @override
+  State<_TransparentCodes> createState() => _TransparentCodesState();
+}
+
+class _TransparentCodesState extends State<_TransparentCodes> {
+  bool _preload = false;
+
+  void _ready() {
+    if (mounted && !_preload) setState(() => _preload = true);
+  }
+
+  @override
+  Widget build(BuildContext context) => IndexedStack(
+    index: widget.quantumSafe ? 1 : 0,
+    children: [
+      for (final quantumSafe in [false, true])
+        if (_preload || quantumSafe == widget.quantumSafe)
+          ReceiveQrSurface(
+            address: quantumSafe ? widget.quantumAddress : widget.legacyAddress,
+            size: _MobileReceiveMetrics.qrSize,
+            paddingX: _MobileReceiveMetrics.qrPaddingX,
+            paddingY: _MobileReceiveMetrics.qrPaddingY,
+            type: ReceiveAddressType.transparent,
+            badgeSize: _MobileReceiveMetrics.qrBadgeSize,
+            quantumSafe: quantumSafe,
+            scanOptimized: widget.scanOptimizedQr,
+            loading: quantumSafe == widget.quantumSafe && widget.loading,
+            onReady: _ready,
+          )
+        else
+          const SizedBox(
+            width: _MobileReceiveMetrics.qrWrapWidth,
+            height: _MobileReceiveMetrics.qrPlateHeight,
+          ),
+    ],
+  );
+}
+
+/// The plate's place while a hardware wallet still has to provide the
+/// vault's address: dark glass in the code's shape, so the frame stays lit
+/// around its prompt.
+class _ReceiveSetupPlate extends StatelessWidget {
+  const _ReceiveSetupPlate({required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    return Container(
+      width: _MobileReceiveMetrics.qrWrapWidth,
+      height: _MobileReceiveMetrics.qrPlateHeight,
+      padding: const EdgeInsets.symmetric(
+        horizontal: _MobileReceiveMetrics.qrPaddingX,
+        vertical: _MobileReceiveMetrics.qrPaddingY,
+      ),
+      decoration: ShapeDecoration(
+        color: colors.button.secondary.bg,
+        shape: Neon.chamferBorder(
+          cut: AppChamfer.large,
+          side: BorderSide(color: colors.border.subtleOpacity),
+        ),
+      ),
+      child: child,
+    );
+  }
+}
+
+/// The vault's address while a Keystone has not shared its public key.
+class _KeystoneAddressSetup extends StatelessWidget {
+  const _KeystoneAddressSetup();
+
+  @override
+  Widget build(BuildContext context) {
+    final text = context.colors.text;
+    return Center(
+      child: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            AppIcon(AppIcons.keystone, size: 40, color: text.accent),
+            const SizedBox(height: AppSpacing.md),
+            Text(
+              context.l10n.keystoneBonsaiAddressTitle,
+              textAlign: TextAlign.center,
+              style: AppTypography.bodyLarge.copyWith(
+                color: text.accent,
+                fontWeight: AppFontWeight.heading,
+              ),
+            ),
+            const SizedBox(height: AppSpacing.xs),
+            Text(
+              context.l10n.keystoneBonsaiAddressBody,
+              textAlign: TextAlign.center,
+              style: AppTypography.bodyMedium.copyWith(color: text.secondary),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Transparent's Legacy / Post-quantum choice, set into its code's frame
+/// where Shielded has the renew control: a ring in the window colour opens
+/// the frame's line around it.
+class _TransparentKindSwitch extends StatelessWidget {
+  const _TransparentKindSwitch({
+    required this.selected,
+    required this.onChanged,
+  });
+
+  final TransparentReceiveKind selected;
+  final ValueChanged<TransparentReceiveKind> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final window = context.colors.background.window;
+    return DecoratedBox(
+      decoration: ShapeDecoration(
+        color: window,
+        shadows: [BoxShadow(color: window, blurRadius: 0, spreadRadius: 4)],
+        shape: Neon.chamferBorder(),
+      ),
+      child: NeonSwitchTabs(
+        key: const ValueKey('receive_transparent_kind_tabs'),
+        labels: (
+          context.l10n.receiveLegacy,
+          context.l10n.receiveBonsaiTransparent,
+        ),
+        selected: selected.index,
+        onChanged: (index) => onChanged(TransparentReceiveKind.values[index]),
+        width: _MobileReceiveMetrics.kindSwitchWidth,
+        height: _MobileReceiveMetrics.kindSwitchHeight,
+        indicatorKey: const ValueKey('receive_transparent_kind_indicator'),
+        tabKeys: (
+          const ValueKey('receive_transparent_kind_legacy'),
+          const ValueKey('receive_transparent_kind_quantum_safe'),
+        ),
       ),
     );
   }
@@ -738,46 +1150,34 @@ class _ReceiveQrPage extends StatelessWidget {
 class _ReceiveAddressSummary extends StatelessWidget {
   const _ReceiveAddressSummary({
     required this.accountName,
-    required this.position,
-    required this.selectedType,
-    required this.addressFor,
+    required this.type,
+    required this.address,
+    required this.quantumSafe,
+    required this.reserveNote,
     required this.onShowHelp,
     this.adaptive = false,
   });
 
   final String accountName;
+  final ReceiveAddressType type;
 
-  /// The QR pager's position: a pool's index at rest, fractional mid-switch.
-  final double position;
+  /// The selected receiver's address. Empty while it loads or while it is
+  /// unavailable, which the code's plate says.
+  final String address;
 
-  /// The pool being switched to: set at a tab tap, or halfway through a swipe.
-  final ReceiveAddressType selectedType;
-  final String Function(ReceiveAddressType type) addressFor;
+  /// The selected receiver is the post-quantum vault's.
+  final bool quantumSafe;
+
+  /// Keeps room for the vault's note under every receiver, so a switch
+  /// between them never moves the actions.
+  final bool reserveNote;
   final VoidCallback onShowHelp;
   final bool adaptive;
 
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
-    // One address line at a time, following the pager. The outgoing address
-    // fades and drifts out over the first part of a switch; the selected
-    // one fades in over the rest. Mid-swipe both sides of the handover sit at
-    // the same low opacity, so the swap at the midpoint does not jump.
-    final arrival = (position - selectedType.index).abs().clamp(0.0, 1.0);
-    const handover = 1 - _MobileReceiveMotion.addressFadeOut;
-    final showsSelected = arrival <= handover;
-    final type = showsSelected
-        ? selectedType
-        : ReceiveAddressType.values[position.round().clamp(
-            0,
-            ReceiveAddressType.values.length - 1,
-          )];
-    final opacity = showsSelected
-        ? 1 - arrival / handover
-        : (arrival - handover) / (1 - handover);
-    final offset = position - type.index;
-    // The pager runs right to left in RTL, so the drift mirrors with it.
-    final drift = Directionality.of(context) == TextDirection.rtl ? 1 : -1;
+    final l10n = context.l10n;
     return SizedBox(
       key: const ValueKey('mobile_receive_address_summary'),
       width: _MobileReceiveMetrics.addressWidth,
@@ -799,32 +1199,73 @@ class _ReceiveAddressSummary extends StatelessWidget {
               child: _ReceiveAccountCaption(name: accountName),
             ),
             const SizedBox(height: AppSpacing.xxs),
-            Opacity(
-              opacity: opacity.clamp(0.0, 1.0),
-              child: Transform.translate(
-                offset: Offset(
-                  drift * offset * _MobileReceiveMotion.addressSlide,
-                  0,
-                ),
-                child: ReceiveAddressLine(
-                  key: ValueKey('mobile_receive_address_line_${type.name}'),
-                  type: type,
-                  address: addressFor(type),
-                  height: _MobileReceiveMetrics.addressLineHeight,
-                  helpButtonSize: _MobileReceiveMetrics.addressLineHeight,
-                  helpIconSize: 20,
-                  helpIconColor: colors.icon.muted,
-                  helpGap: 10,
-                  scaleToFit: true,
-                  onShowHelp: onShowHelp,
+            if (address.isEmpty)
+              const SizedBox(height: _MobileReceiveMetrics.addressLineHeight)
+            else
+              ReceiveAddressLine(
+                key: ValueKey('mobile_receive_address_line_${type.name}'),
+                type: type,
+                address: address,
+                height: _MobileReceiveMetrics.addressLineHeight,
+                helpButtonSize: _MobileReceiveMetrics.addressLineHeight,
+                helpIconSize: 20,
+                helpIconColor: colors.icon.muted,
+                helpGap: 10,
+                scaleToFit: true,
+                onShowHelp: onShowHelp,
+              ),
+            if (reserveNote)
+              ExcludeSemantics(
+                excluding: !quantumSafe,
+                child: AnimatedOpacity(
+                  opacity: quantumSafe ? 1 : 0,
+                  // Fades in with the vault's address but leaves at once, so
+                  // a newly chosen Legacy address never carries the note.
+                  duration:
+                      quantumSafe && !MediaQuery.disableAnimationsOf(context)
+                      ? _MobileReceiveMotion.noteFade
+                      : Duration.zero,
+                  curve: Curves.easeOutCubic,
+                  child: Padding(
+                    padding: const EdgeInsets.only(top: AppSpacing.xs),
+                    child: Text(
+                      // Keep the hyphenated term together; read as written.
+                      l10n.receiveQuantumSafeLanding.replaceAll('-', '-\u2060'),
+                      semanticsLabel: l10n.receiveQuantumSafeLanding,
+                      textAlign: TextAlign.center,
+                      style: AppTypography.bodyMedium.copyWith(
+                        color: colors.text.secondary,
+                      ),
+                    ),
+                  ),
                 ),
               ),
-            ),
           ],
         ),
       ),
     );
   }
+}
+
+/// Under a vault address that failed to load: its details and Retry.
+class _ReceiveQuantumRetry extends StatelessWidget {
+  const _ReceiveQuantumRetry({required this.details, required this.onRetry});
+
+  final String details;
+  final VoidCallback onRetry;
+
+  @override
+  Widget build(BuildContext context) => Column(
+    mainAxisSize: MainAxisSize.min,
+    children: [
+      ...untranslatedDetailsButton(details),
+      AppButton(
+        variant: AppButtonVariant.ghost,
+        onPressed: onRetry,
+        child: Text(context.l10n.commonRetry),
+      ),
+    ],
+  );
 }
 
 /// The account whose address this is, as the address line's red HUD caption

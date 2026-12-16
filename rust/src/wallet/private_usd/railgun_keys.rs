@@ -81,7 +81,7 @@ pub(crate) fn railgun_mnemonic(
     zip32_index: u32,
 ) -> Result<Zeroizing<String>, String> {
     let entropy = bip85_entropy(seed64, zip32_index)?;
-    keys::mnemonic_from_entropy(entropy.to_vec())
+    keys::mnemonic_from_entropy(entropy.as_slice())
         .map(Zeroizing::new)
         .map_err(|_| "could not encode the Railgun mnemonic".to_string())
 }

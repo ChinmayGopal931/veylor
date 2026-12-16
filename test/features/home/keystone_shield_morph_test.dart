@@ -11,8 +11,9 @@ import 'package:zcash_wallet/src/features/home/widgets/mobile/shield/particles/p
 import 'package:zcash_wallet/src/features/home/widgets/mobile/shield/mobile_shield_scene.dart';
 import 'package:zcash_wallet/src/features/home/widgets/mobile/shield/keystone_shield_scanner_surface.dart';
 import 'package:zcash_wallet/src/core/l10n/app_language.dart';
+import '../../support/keystone_qr_fixtures.dart';
 
-const _parts = ['ur:zcash-pczt/first-frame', 'ur:zcash-pczt/second-frame'];
+const _parts = ['UR:ZCASH-PCZT/FIRST-FRAME', 'UR:ZCASH-PCZT/SECOND-FRAME'];
 final _cloud = List.generate(
   80,
   (i) => ShieldParticleSample(
@@ -53,6 +54,15 @@ Future<Uint8List> _raster(
 }
 
 void main() {
+  test('shielding caches less dense level-M production-sized QR frames', () {
+    final fixture = keystoneQrDensityFixtures.first;
+    final frames = KeystoneShieldQrFrames([fixture.part]);
+    final image = frames.frame(0);
+    expect(image.moduleCount, fixture.alphanumericModuleCount);
+    expect(image.errorCorrectLevel, QrErrorCorrectLevel.M);
+    expect(frames.frame(0), same(image));
+  });
+
   testWidgets(
     'the scene restores blur and finishes a scanner exit before success',
     (tester) async {
@@ -234,12 +244,13 @@ void main() {
           expect(morph.qrIndex, index);
           final bytes = await _raster(tester, morph, dpr: dpr);
           final qr = QrImage(
-            QrCode.fromData(
-              data: _parts[index],
-              errorCorrectLevel: QrErrorCorrectLevel.M,
-            ),
+            QrCode(2, QrErrorCorrectLevel.M)..addAlphaNumeric(_parts[index]),
           );
-          final pitch = bounds.width / (qr.moduleCount + 8);
+          final pitch = (bounds.width * dpr / (qr.moduleCount + 8)).floor();
+          final left = (bounds.center.dx * dpr - qr.moduleCount * pitch / 2)
+              .floor();
+          final top = (bounds.center.dy * dpr - qr.moduleCount * pitch / 2)
+              .floor();
           int ink(int x, int y) => bytes[(y * (320 * dpr).round() + x) * 4];
           for (var y = -4; y < qr.moduleCount + 4; y++) {
             for (var x = -4; x < qr.moduleCount + 4; x++) {
@@ -249,8 +260,8 @@ void main() {
                   x < qr.moduleCount &&
                   y < qr.moduleCount &&
                   qr.isDark(y, x);
-              final px = ((bounds.left + (x + 4.5) * pitch) * dpr).floor();
-              final py = ((bounds.top + (y + 4.5) * pitch) * dpr).floor();
+              final px = (left + (x + 0.5) * pitch).floor();
+              final py = (top + (y + 0.5) * pitch).floor();
               expect(
                 ink(px, py),
                 expected ? 0 : 255,
@@ -263,43 +274,50 @@ void main() {
     );
   }
 
-  testWidgets(
-    'white particles occupy only light cells and the full quiet zone',
-    (tester) async {
-      const bounds = Rect.fromLTWH(0, 0, 280, 280);
-      final frames = KeystoneShieldQrFrames(_parts);
-      for (var index = 0; index < _parts.length; index++) {
-        final image = frames.frame(index);
-        final cells = frames.whiteCells(index, bounds, 3);
-        final pitch = bounds.width / (image.moduleCount + 8);
-        final positions = {
-          for (final p in cells)
-            (
-              (p.position.dx / pitch).floor() - 4,
-              (p.position.dy / pitch).floor() - 4,
-            ),
-        };
-        expect(positions.length, cells.length);
-        for (var y = -4; y < image.moduleCount + 4; y++) {
-          for (var x = -4; x < image.moduleCount + 4; x++) {
-            final dark =
-                x >= 0 &&
-                y >= 0 &&
-                x < image.moduleCount &&
-                y < image.moduleCount &&
-                image.isDark(y, x);
-            expect(positions.contains((x, y)), !dark);
-          }
-        }
-        expect(
-          cells.every(
-            (p) => p.color == Colors.white && p.alpha == 1 && p.square == 1,
+  testWidgets('white particles occupy only light cells and the full quiet zone', (
+    tester,
+  ) async {
+    const bounds = Rect.fromLTWH(0, 0, 280, 280);
+    final frames = KeystoneShieldQrFrames(_parts);
+    for (var index = 0; index < _parts.length; index++) {
+      final image = frames.frame(index);
+      final cells = frames.whiteCells(index, bounds, 3);
+      final pitch = (bounds.width * 3 / (image.moduleCount + 8)).floor();
+      final left = (bounds.center.dx * 3 - image.moduleCount * pitch / 2)
+          .floor();
+      final top = (bounds.center.dy * 3 - image.moduleCount * pitch / 2)
+          .floor();
+      // The surrounding spare white area leaves as separate rectangular strips.
+      final modules = cells
+          .where((p) => (p.extent!.width - p.extent!.height).abs() < 1e-6)
+          .toList();
+      final positions = {
+        for (final p in modules)
+          (
+            ((p.position.dx * 3 - left) / pitch).floor(),
+            ((p.position.dy * 3 - top) / pitch).floor(),
           ),
-          isTrue,
-        );
+      };
+      expect(positions.length, modules.length);
+      for (var y = -4; y < image.moduleCount + 4; y++) {
+        for (var x = -4; x < image.moduleCount + 4; x++) {
+          final dark =
+              x >= 0 &&
+              y >= 0 &&
+              x < image.moduleCount &&
+              y < image.moduleCount &&
+              image.isDark(y, x);
+          expect(positions.contains((x, y)), !dark);
+        }
       }
-    },
-  );
+      expect(
+        cells.every(
+          (p) => p.color == Colors.white && p.alpha == 1 && p.square == 1,
+        ),
+        isTrue,
+      );
+    }
+  });
 
   testWidgets(
     'settled QR and departing white particles have identical pixels',

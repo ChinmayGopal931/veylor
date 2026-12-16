@@ -110,7 +110,10 @@ pub mod enhance_pir;
 #[cfg(feature = "orchard")]
 pub mod one_time_ivk;
 pub mod status;
+mod transaction_read;
 pub mod transparent_ledger;
+
+pub use transaction_read::{TransactionReadError, read_transaction};
 
 #[cfg(feature = "transparent-inputs")]
 use {
@@ -2165,7 +2168,9 @@ pub trait WalletRead {
     /// account for this wallet.
     ///
     /// This will return `Ok(None)` if no previously generated address conforms to the specified
-    /// request.
+    /// request. To retrieve the latest address regardless of its receivers, use
+    /// `UnifiedAddressRequest::ALLOW_ALL`. A default address created after NU8 may
+    /// omit Sapling even when the account has a Sapling viewing key.
     fn get_last_generated_address_matching(
         &self,
         account: Self::AccountId,
@@ -4926,24 +4931,9 @@ mod tests {
 
     fn sapling_address_for_tag(tag: u8) -> sapling::PaymentAddress {
         match SaplingPoolTester::sk_default_address(&SaplingPoolTester::sk(&[tag; 32])) {
-            Address::Sapling(pa) => pa,
+            Address::Sapling(pa) => *pa,
             other => panic!("expected Sapling address, got {other:?}"),
         }
-    }
-
-    fn unified_account_with(
-        transparent: Option<TransparentAddress>,
-        sapling: Option<sapling::PaymentAddress>,
-        #[cfg(feature = "orchard")] orchard: Option<orchard::Address>,
-    ) -> Address {
-        UnifiedAddress::from_receivers(
-            #[cfg(feature = "orchard")]
-            Some(orchard).flatten(),
-            Some(sapling).flatten(),
-            transparent,
-        )
-        .expect("test UA must be valid")
-        .into()
     }
 
     #[test]
@@ -4977,43 +4967,33 @@ mod tests {
         let transparent = transparent_address_for_tag(1);
         let sapling_address = sapling_address_for_tag(11);
 
-        #[cfg(feature = "orchard")]
-        {
-            let wallet = MockWalletDb::from_account_addresses(
-                zcash_protocol::consensus::Network::MainNetwork,
-                [(
-                    1,
-                    vec![address_info_of(unified_account_with(
-                        Some(transparent),
-                        Some(sapling_address),
-                        None,
-                    ))],
+        use zcash_address::unified::{self, Encoding, Receiver, Revision, Uitem};
+        let t_receiver = match transparent {
+            TransparentAddress::PublicKeyHash(hash) => Receiver::P2pkh(hash),
+            TransparentAddress::ScriptHash(hash) => Receiver::P2sh(hash),
+        };
+        let ua = unified::Address::try_from_items(
+            Revision::R0,
+            vec![
+                Uitem::Data(t_receiver),
+                Uitem::Data(Receiver::Sapling(sapling_address.to_bytes())),
+            ],
+        )
+        .unwrap();
+        let wallet = MockWalletDb::from_account_addresses(
+            zcash_protocol::consensus::Network::MainNetwork,
+            [(
+                1,
+                vec![address_info_of(
+                    UnifiedAddress::try_from(ua).unwrap().into(),
                 )],
-            );
-            let result = wallet.find_account_for_address(
-                &zcash_protocol::consensus::Network::MainNetwork,
-                &Address::Transparent(transparent),
-            );
-            assert_eq!(result.unwrap(), Some(1));
-        }
-        #[cfg(not(feature = "orchard"))]
-        {
-            let wallet = MockWalletDb::from_account_addresses(
-                zcash_protocol::consensus::Network::MainNetwork,
-                [(
-                    1,
-                    vec![address_info_of(unified_account_with(
-                        Some(transparent),
-                        Some(sapling_address),
-                    ))],
-                )],
-            );
-            let result = wallet.find_account_for_address(
-                &zcash_protocol::consensus::Network::MainNetwork,
-                &Address::Transparent(transparent),
-            );
-            assert_eq!(result.unwrap(), Some(1));
-        }
+            )],
+        );
+        let result = wallet.find_account_for_address(
+            &zcash_protocol::consensus::Network::MainNetwork,
+            &Address::Transparent(transparent),
+        );
+        assert_eq!(result.unwrap(), Some(1));
     }
 
     #[test]
@@ -5057,7 +5037,7 @@ mod tests {
 
         let result = wallet.find_account_for_address(
             &zcash_protocol::consensus::Network::MainNetwork,
-            &Address::Unified(ua),
+            &Address::from(ua),
         );
 
         assert_eq!(result.unwrap(), Some(1));
@@ -5078,7 +5058,7 @@ mod tests {
 
         let result = wallet.find_account_for_address(
             &zcash_protocol::consensus::Network::MainNetwork,
-            &Address::Unified(ua_from_other_seed),
+            &Address::from(ua_from_other_seed),
         );
 
         assert_eq!(result.unwrap(), None);
@@ -5104,7 +5084,7 @@ mod tests {
         // resolve it.
         let result = wallet.find_account_for_address(
             &zcash_protocol::consensus::Network::MainNetwork,
-            &Address::Sapling(sapling_pa),
+            &Address::from(sapling_pa),
         );
 
         assert_eq!(result.unwrap(), Some(1));
@@ -5125,7 +5105,7 @@ mod tests {
 
         let result = wallet.find_account_for_address(
             &zcash_protocol::consensus::Network::MainNetwork,
-            &Address::Sapling(sapling_address_for_tag(1)),
+            &Address::from(sapling_address_for_tag(1)),
         );
         assert_eq!(result.unwrap(), None);
     }
@@ -5153,12 +5133,14 @@ mod tests {
             Some(ua2.orchard().copied().expect("orchard receiver")),
             Some(ua1.sapling().copied().expect("sapling receiver")),
             None,
+            None,
+            None,
         )
         .expect("sapling+orchard UA must be valid");
 
         let result = wallet.find_account_for_address(
             &zcash_protocol::consensus::Network::MainNetwork,
-            &Address::Unified(frankenstein),
+            &Address::from(frankenstein),
         );
 
         assert!(matches!(

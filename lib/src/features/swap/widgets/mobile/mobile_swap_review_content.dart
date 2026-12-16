@@ -1,22 +1,24 @@
 import 'dart:math' as math;
 
 import '../../../../core/l10n/l10n.dart';
+
 import 'package:flutter/widgets.dart';
 
 import '../../../../core/theme/app_theme.dart';
+import '../../../../core/widgets/address_line_text.dart';
 import '../../../../core/widgets/app_button.dart';
 import '../../../../core/widgets/app_icon.dart';
 import '../../../../core/widgets/app_tooltip.dart';
 import '../../../../core/widgets/mobile/mobile_warning_notice.dart';
 import '../../../../core/widgets/mobile/mobile_surface_card.dart';
 import '../../../address_book/models/address_book_contact.dart';
-import '../../../address_book/widgets/contact_name_inline.dart';
 import '../../domain/swap_address_plan.dart';
 import '../../domain/swap_contract.dart';
 import '../../models/swap_address_book_helpers.dart';
-import '../../models/swap_address_formatting.dart';
+import '../../../../core/formatting/address_display.dart';
 import '../../models/swap_detail_tooltips.dart';
 import '../../models/swap_quote_text.dart';
+import '../../models/swap_token_amount_formatting.dart';
 import '../swap_review_page_content.dart'
     show swapReviewMinimumReceiveText, swapReviewSlippageToleranceText;
 import '../swap_amount_text.dart' show compactSwapAmountText;
@@ -74,41 +76,41 @@ class MobileSwapReviewContent extends StatelessWidget {
       address: externalAddress,
       contactId: userExternalContactId,
     )?.label.trim();
-    final externalCompact = compactSwapAddress(
-      externalAddress,
-      prefixLength: 6,
-      suffixLength: 5,
-      separator: ' ... ',
+    final externalCompact = truncatedAddress(externalAddress);
+    final externalBottom = AddressLine.inTemplate(
+      sendsZec
+          ? context.l10n.swapReviewToAddress
+          : context.l10n.swapReviewFromAddress,
+      address: externalCompact,
+      label: externalContactLabel,
     );
-    final externalAddressText =
-        externalContactLabel == null || externalContactLabel.isEmpty
-        ? externalCompact
-        : contactAddressDisplayText(
-            label: externalContactLabel,
-            compactAddress: externalCompact,
-          );
-    final externalBottom = sendsZec
-        ? context.l10n.swapReviewToAddress(externalAddressText)
-        : context.l10n.swapReviewFromAddress(externalAddressText);
+
+    final payFiat = payFiatTextOverride;
+    final receiveFiat = receiveFiatTextOverride;
 
     final payRow = MobileSwapReviewHeaderRow(
       label: context.l10n.commonYourePaying,
-      amountText: trimSwapAmountText(
-        compactSwapAmountText(quote.sellAmountText),
+      amountText: groupSwapAmountText(
+        trimSwapAmountText(compactSwapAmountText(quote.sellAmountText)),
       ),
       asset: quote.sellAsset,
-      bottomText: sendsZec ? payFiatTextOverride : null,
+      bottomText: sendsZec && payFiat != null
+          ? groupSwapAmountText(payFiat)
+          : null,
       oneTimeAddress: sendsZec && addressPlan.oneTimeZecAddress
           ? OneTimeAddressRole.refund
           : null,
     );
     final receiveRow = MobileSwapReviewHeaderRow(
       label: context.l10n.commonYoureReceiving,
-      amountText: trimSwapAmountText(
-        compactSwapAmountText(quote.receiveEstimateText),
+      amountText: groupSwapAmountText(
+        trimSwapAmountText(compactSwapAmountText(quote.receiveEstimateText)),
       ),
       asset: quote.receiveAsset,
-      bottomText: sendsZec ? externalBottom : receiveFiatTextOverride,
+      bottomText: sendsZec || receiveFiat == null
+          ? null
+          : groupSwapAmountText(receiveFiat),
+      bottomAddress: sendsZec ? externalBottom : null,
       fullAddress: sendsZec ? externalAddress : null,
       oneTimeAddress: !sendsZec && addressPlan.oneTimeZecAddress
           ? OneTimeAddressRole.payout
@@ -197,7 +199,9 @@ class _ReviewCard extends StatelessWidget {
           const SizedBox(height: AppSpacing.sm),
           _ReviewRow(
             label: context.l10n.commonSwapFee,
-            value: swapDetailValueText(context.l10n, quote.feeLabel),
+            value: groupSwapAmountText(
+              swapDetailValueText(context.l10n, quote.feeLabel),
+            ),
             helpTooltip: swapFeeTooltip(context.l10n),
           ),
         ],
@@ -309,6 +313,7 @@ class MobileSwapReviewActions extends StatelessWidget {
     required this.starting,
     this.inactive = false,
     this.startBlockedReason,
+    this.waitLabel,
     required this.sendsZec,
     required this.onCancelReview,
     required this.onReviewAgain,
@@ -320,6 +325,7 @@ class MobileSwapReviewActions extends StatelessWidget {
   final bool starting;
   final bool inactive;
   final String? startBlockedReason;
+  final String? waitLabel;
   final bool sendsZec;
   final VoidCallback onCancelReview;
   final VoidCallback onReviewAgain;
@@ -335,8 +341,8 @@ class MobileSwapReviewActions extends StatelessWidget {
         ? context.l10n.swapReviewReturnToSwap
         : expired
         ? context.l10n.swapReviewReviewAgain
-        : startBlockedReason != null
-        ? context.l10n.commonNotEnoughZec
+        : (startBlockedReason != null || waitLabel != null)
+        ? waitLabel ?? context.l10n.commonNotEnoughZec
         : starting
         ? startingLabel
         : context.l10n.swapReviewConfirmAndSwap;
@@ -353,14 +359,18 @@ class MobileSwapReviewActions extends StatelessWidget {
           expand: true,
           onPressed: inactive
               ? onCancelReview
-              : startBlockedReason != null
+              : (startBlockedReason != null || waitLabel != null)
               ? null
               : expired
               ? onReviewAgain
               : starting
               ? null
               : onStartIntent,
-          leading: inactive || expired || starting || startBlockedReason != null
+          leading:
+              inactive ||
+                  expired ||
+                  starting ||
+                  (startBlockedReason != null || waitLabel != null)
               ? null
               : const AppIcon(AppIcons.swapArrows, size: 20),
           child: Text(primaryLabel),

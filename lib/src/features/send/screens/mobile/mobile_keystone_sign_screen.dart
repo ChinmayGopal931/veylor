@@ -1,3 +1,4 @@
+import '../../../quantum_safe/quantum_safe_hardware.dart';
 import '../../../../core/l10n/l10n.dart';
 import '../../../../core/navigation/mobile_sidebar_exit.dart';
 import 'dart:async';
@@ -16,6 +17,7 @@ import '../../../../providers/sync_provider.dart';
 import '../../../../rust/api/keystone.dart' as rust_keystone;
 import '../../../../rust/api/sync.dart' as rust_sync;
 import '../../../keystone/services/keystone_batch_signing.dart';
+import '../../../keystone/services/keystone_qr_config.dart';
 import '../../../keystone/widgets/mobile_keystone_pczt_signing_flow.dart';
 import '../../services/sapling_params.dart';
 import '../../services/send_flow.dart';
@@ -42,11 +44,12 @@ class MobileKeystoneSignScreen extends ConsumerStatefulWidget {
 
 class MobileKeystoneSigningRounds {
   MobileKeystoneSigningRounds({required this.args})
-    : count = args.addressType == 'tex' ? 2 : 1;
+    : count = args.usesTexFlow ? 2 : 1;
 
   final SendReviewArgs args;
   final int count;
   int index = 0;
+  bool quantumSafe = false;
   final List<List<int>> proofs = [];
   final List<List<int>> signatures = [];
 
@@ -66,7 +69,8 @@ class MobileKeystoneSigningRounds {
 
   KeystoneBroadcastArgs result() => KeystoneBroadcastArgs(
     reviewArgs: args,
-    pcztWithProofs: List<List<int>>.of(proofs),
+    quantumSafe: quantumSafe,
+    pcztWithProofs: quantumSafe ? const [] : List<List<int>>.of(proofs),
     pcztWithSignatures: List<List<int>>.of(signatures),
   );
 }
@@ -125,13 +129,13 @@ class _MobileKeystoneSignScreenState
             title: _cancelRequested
                 ? context.l10n.commonCancelling
                 : _rounds.title(context.l10n),
-            description: widget.args.addressType == 'tex'
+            description: widget.args.usesTexFlow
                 ? context.l10n.sendKeystoneTexTwoApprovals(_rounds.index + 1)
                 : context.l10n.commonKeystoneScanTransaction,
             preparePczt: _preparePczt,
             onSigned: _handleSignedPczt,
             signedPcztDecoder: _decodeKeystoneResponse,
-            expectedSignedUrType: widget.args.addressType == 'tex'
+            expectedSignedUrType: widget.args.usesTexFlow || _rounds.quantumSafe
                 ? 'zcash-pczt'
                 : 'zcash-batch-sig-result',
             friendlyError: _friendlyError,
@@ -221,7 +225,33 @@ class _MobileKeystoneSignScreenState
     if (!mounted || _cancelRequested || _proposalOwnershipTransferred) {
       throw const MobileKeystonePcztSigningAborted();
     }
-    final texFuture = widget.args.addressType == 'tex'
+    if (!widget.args.usesTexFlow && ref.read(bonsaiHardwareEnabledProvider)) {
+      final request = await rust_sync.bonsaiKeystoneSignRequest(
+        dbPath: dbPath,
+        proposalId: widget.args.proposalId,
+        sendFlowId: widget.args.sendFlowId,
+      );
+      if (!mounted || _cancelRequested || _proposalOwnershipTransferred) {
+        throw const MobileKeystonePcztSigningAborted();
+      }
+      if (request != null) {
+        final parts = await rust_keystone.encodePcztUrParts(
+          pcztBytes: request,
+          maxFragmentLen: BigInt.from(keystoneQrFragmentLength),
+        );
+        if (!mounted || _cancelRequested || _proposalOwnershipTransferred) {
+          throw const MobileKeystonePcztSigningAborted();
+        }
+        setState(() => _rounds.quantumSafe = true);
+        _batchRequests = [null];
+        // The Bonsai signer returns a signed PCZT. Rust proves it after scanning.
+        return MobileKeystonePcztSigningPayload(
+          urParts: parts,
+          pcztWithProofs: Future.value(const []),
+        );
+      }
+    }
+    final texFuture = widget.args.usesTexFlow
         ? rust_sync.createTexPcztsFromProposal(
             dbPath: dbPath,
             lightwalletdUrl: endpoint.normalizedLightwalletdUrl,
@@ -256,11 +286,11 @@ class _MobileKeystoneSignScreenState
       final pczt = pczts[index];
       final KeystoneBatchSigningRequest? batchRequest;
       final List<String> urParts;
-      if (widget.args.addressType == 'tex') {
+      if (widget.args.usesTexFlow) {
         batchRequest = null;
         urParts = await rust_keystone.encodePcztUrParts(
           pcztBytes: signerPczts![index],
-          maxFragmentLen: BigInt.from(140),
+          maxFragmentLen: BigInt.from(keystoneQrFragmentLength),
         );
       } else {
         batchRequest = await buildKeystoneBatchSigningRequest(
@@ -346,6 +376,8 @@ class _MobileKeystoneSignScreenState
     }
     final batchError = keystoneBatchSigningFriendlyError(context.l10n, error);
     if (batchError != null) return batchError;
+    final saplingClosed = saplingRecipientClosedMessage(context.l10n, error);
+    if (saplingClosed != null) return saplingClosed;
     if (lower.contains('sapling') || lower.contains('download')) {
       return context.l10n.commonProvingParamsFailed;
     }

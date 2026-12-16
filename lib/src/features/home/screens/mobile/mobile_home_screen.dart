@@ -12,9 +12,9 @@ import '../../../../providers/voting/voting_participation_provider.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
-import 'package:url_launcher/url_launcher.dart';
 
 import '../../../../core/config/swap_feature_config.dart';
+import '../../../../core/config/swap_navigation_config.dart';
 import '../../../../core/feedback/app_haptics.dart';
 import '../../../../core/feedback/app_review.dart';
 import '../../../../core/formatting/sync_status_label.dart';
@@ -27,12 +27,11 @@ import '../../../../core/layout/mobile/neon_sync_backdrop.dart';
 import '../../../../core/layout/mobile/mobile_top_nav.dart';
 import '../../../../core/layout/mobile/mobile_navigation_scope.dart';
 import '../../../../core/layout/mobile/mobile_top_scroll_fade.dart';
-import '../../../../core/navigation/mobile_sidebar_route_observer.dart';
-import '../../../../core/navigation/route_stack.dart';
 import '../../../../core/privacy/privacy_mask.dart';
 import '../../../../core/theme/app_theme.dart';
 import '../../../../core/widgets/app_button.dart';
 import '../../../../core/widgets/app_icon.dart';
+import '../../../../core/widgets/app_tappable.dart';
 import '../../../../core/widgets/mobile/mobile_home_entry_card.dart';
 import '../../../../core/widgets/mobile/neon_horizon.dart';
 import '../../../../core/widgets/mobile/neon_motion.dart';
@@ -41,6 +40,8 @@ import '../../../../core/widgets/app_tooltip.dart';
 import '../../../../providers/account_provider.dart';
 import '../../../../providers/block_spacing_provider.dart';
 import '../../../../providers/enhance_pir_provider.dart';
+import '../../../activity/transaction_completeness.dart';
+import '../../../activity/widgets/private_check_notice.dart';
 import '../../../../providers/voting/voting_home_entry_provider.dart';
 import '../../../../providers/voting/voting_home_cache_provider.dart';
 import '../../../../providers/voting/voting_config_source_provider.dart';
@@ -71,23 +72,24 @@ import '../../../migration/models/mobile_ironwood_migration_attention_state.dart
 import '../../../migration/providers/ironwood_migration_announcement_provider.dart';
 import '../../../migration/widgets/mobile/mobile_ironwood_migration_attention.dart';
 import '../../../migration/providers/ironwood_migration_coordinator_provider.dart';
-import '../../../migration/widgets/mobile/mobile_ironwood_migration_announcement_sheet.dart';
 import '../../../private_usd/providers/private_usd_available_provider.dart';
 import '../../../private_usd/providers/private_usd_activity_provider.dart';
 import '../../../private_usd/widgets/mobile/private_usd_activity_rows.dart';
 import '../../../private_usd/widgets/mobile/private_usd_banner.dart';
 import '../../../private_usd/widgets/mobile/private_usd_home_strip.dart';
+import '../../../quantum_safe/quantum_safe_navigation.dart';
 import '../../../receive/widgets/mobile/receive_options_sheet.dart';
 import '../../../swap/models/swap_activity_navigation.dart';
 import '../../../swap/providers/swap_payout_discovery_provider.dart';
 import '../../../swap/widgets/swap_activity_status_auto_refresh.dart';
+import '../../services/home_displayed_balance.dart';
 import '../../services/transparent_balance_display.dart';
 import '../../widgets/mobile/shield/mobile_shield_backdrop.dart';
 import '../../providers/backup_reminder_provider.dart';
-import '../../providers/nu7_announcement_provider.dart';
-import '../../widgets/nu7_announcement.dart';
+import '../../widgets/home_balance_breakdown.dart';
 import '../../widgets/mobile_home_carousel.dart';
 import '../../widgets/neon_balance_sign.dart';
+import '../../../activity/private_details_marked_provider.dart';
 
 /// Mobile home tab: shielded balance card, send/receive actions, and
 /// up to ten recent activity rows — Figma `HOME` section frames
@@ -166,12 +168,9 @@ class MobileHomeScreen extends ConsumerWidget {
               ),
             ),
             const _SyncKeepAwakePromptHost(),
-            const _IronwoodMigrationAnnouncementHost(),
-            const _Nu7AnnouncementHost(),
             // TODO(backup-reminder): mount the backup reminder here. Tony Yoon
             // is building the version that asks a new user to back up their
-            // secret passphrase; integrate it beside the NU7 announcement, which
-            // already waits for Home to be the visible route.
+            // secret passphrase. Wait until Home is the visible route.
             _IronwoodMigrationAttentionMountGate(
               isHomeCurrent: isCurrentHomeRoute,
             ),
@@ -486,189 +485,6 @@ class _IronwoodMigrationAttentionHostState
   }
 }
 
-enum _IronwoodAnnouncementAction { startMigration }
-
-class _IronwoodMigrationAnnouncementHost extends ConsumerStatefulWidget {
-  const _IronwoodMigrationAnnouncementHost();
-
-  @override
-  ConsumerState<_IronwoodMigrationAnnouncementHost> createState() =>
-      _IronwoodMigrationAnnouncementHostState();
-}
-
-class _IronwoodMigrationAnnouncementHostState
-    extends ConsumerState<_IronwoodMigrationAnnouncementHost> {
-  bool _showing = false;
-  String? _shownFor;
-
-  @override
-  void initState() {
-    super.initState();
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted) return;
-      _evaluate(ref.read(ironwoodMigrationAnnouncementProvider).value);
-    });
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    ref.listen(ironwoodMigrationAnnouncementProvider, (_, next) {
-      _evaluate(next.value);
-    });
-    return const SizedBox.shrink();
-  }
-
-  void _evaluate(IronwoodMigrationAnnouncementState? announcement) {
-    if (announcement == null || !announcement.visible || _showing) return;
-    final network = announcement.network;
-    final accountUuid = announcement.accountUuid;
-    if (network == null || accountUuid == null) return;
-    final key = '$network:$accountUuid';
-    if (_shownFor == key) return;
-    _shownFor = key;
-    unawaited(_show(announcement));
-  }
-
-  Future<void> _show(IronwoodMigrationAnnouncementState announcement) async {
-    _showing = true;
-    try {
-      final action = await showAppMobileSheet<_IronwoodAnnouncementAction>(
-        context: context,
-        builder: (sheetContext) => MobileIronwoodMigrationAnnouncementSheet(
-          onStartMigration: () => Navigator.of(
-            sheetContext,
-          ).pop(_IronwoodAnnouncementAction.startMigration),
-          onOpenReleaseNotes: () => unawaited(_openReleaseNotes()),
-        ),
-      );
-      if (!mounted) return;
-      if (action == _IronwoodAnnouncementAction.startMigration) {
-        context.push('/migration/intro');
-      }
-      await _markSeen(announcement);
-    } finally {
-      _showing = false;
-    }
-  }
-
-  Future<void> _markSeen(
-    IronwoodMigrationAnnouncementState announcement,
-  ) async {
-    final network = announcement.network;
-    final accountUuid = announcement.accountUuid;
-    if (network == null || accountUuid == null) return;
-    try {
-      await ref
-          .read(ironwoodMigrationAnnouncementStoreProvider)
-          .markSeen(network: network, accountUuid: accountUuid);
-    } catch (_) {
-      return;
-    }
-    if (mounted) ref.invalidate(ironwoodMigrationAnnouncementProvider);
-  }
-
-  Future<void> _openReleaseNotes() async {
-    final uri = Uri.parse(kIronwoodMigrationReleaseNotesUrl);
-    try {
-      await launchUrl(uri, mode: LaunchMode.externalApplication);
-    } catch (_) {
-      // The announcement remains open so the user can retry.
-    }
-  }
-}
-
-/// Shows the NU7 announcement once per network while home is visible and
-/// uncovered.
-class _Nu7AnnouncementHost extends ConsumerStatefulWidget {
-  const _Nu7AnnouncementHost();
-
-  @override
-  ConsumerState<_Nu7AnnouncementHost> createState() =>
-      _Nu7AnnouncementHostState();
-}
-
-class _Nu7AnnouncementHostState extends ConsumerState<_Nu7AnnouncementHost> {
-  bool _showing = false;
-  String? _shownFor;
-  GoRouter? _router;
-  late final MobileSidebarRouteObserver _popups;
-
-  @override
-  void initState() {
-    super.initState();
-    // Root sheets and dialogs do not change the router's location.
-    _popups = ref.read(mobileSidebarRouteObserverProvider)
-      ..addListener(_scheduleEvaluate);
-    _scheduleEvaluate();
-  }
-
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    final router = GoRouter.of(context);
-    if (identical(_router, router)) return;
-    _router?.routerDelegate.removeListener(_scheduleEvaluate);
-    _router = router;
-    router.routerDelegate.addListener(_scheduleEvaluate);
-  }
-
-  @override
-  void dispose() {
-    _router?.routerDelegate.removeListener(_scheduleEvaluate);
-    _popups.removeListener(_scheduleEvaluate);
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    ref.listen(nu7AnnouncementProvider, (_, _) => _evaluate());
-    return const SizedBox.shrink();
-  }
-
-  void _scheduleEvaluate() {
-    WidgetsBinding.instance
-      ..addPostFrameCallback((_) {
-        if (mounted) _evaluate();
-      })
-      ..ensureVisualUpdate();
-  }
-
-  void _evaluate() {
-    final network = ref.read(nu7AnnouncementProvider).value?.network;
-    if (network == null || _showing || _shownFor == network) return;
-    // This branch stays mounted behind other tabs, pushed routes and sheets.
-    if (_router?.routerDelegate.currentConfiguration.uri.path != '/home' ||
-        !isRouteTopmost(context)) {
-      return;
-    }
-    _shownFor = network;
-    unawaited(_show(network));
-  }
-
-  Future<void> _show(String network) async {
-    _showing = true;
-    try {
-      await showAppMobileSheet<void>(
-        context: context,
-        builder: (sheetContext) => SingleChildScrollView(
-          child: Nu7AnnouncementContent(
-            onClose: () => Navigator.of(sheetContext).pop(),
-          ),
-        ),
-      );
-      if (!mounted) return;
-      try {
-        await ref.read(nu7AnnouncementStoreProvider).markSeen(network);
-      } catch (_) {
-        return;
-      }
-      if (mounted) ref.invalidate(nu7AnnouncementProvider);
-    } finally {
-      _showing = false;
-    }
-  }
-}
-
 const _mobileHomeLabelMStyle = TextStyle(
   fontFamily: 'Gotham',
   fontWeight: FontWeight.w300,
@@ -977,6 +793,7 @@ class _HomeContentState extends ConsumerState<_HomeContent>
     rust_sync.TransactionInfo transaction,
     GiftCardActivityMetadata? giftCard, {
     required bool privacyModeEnabled,
+    required bool privateCheckNoticeShown,
   }) {
     return ActivityEntry(
       timestamp:
@@ -985,7 +802,8 @@ class _HomeContentState extends ConsumerState<_HomeContent>
       row: buildTransactionActivityRow(
         context: context,
         transaction: transaction,
-        privateQueriesEnabled: ref.watch(enhancePirProvider),
+        privateQueriesEnabled: ref.watch(privateDetailsMarkedProvider),
+        privateCheckNoticeShown: privateCheckNoticeShown,
         showPendingEstimate: !ref
             .watch(activityEtaExcludedTxidsProvider)
             .contains(activityTxidKey(transaction.txidHex)),
@@ -1092,7 +910,7 @@ class _HomeContentState extends ConsumerState<_HomeContent>
     final sendDisabled = ref.watch(migrationSendGateProvider);
     final shieldedBalance = migrationRequired
         ? sync.displayOrchardBalance + sync.displayOrchardPendingBalance
-        : sync.displayShieldedBalance;
+        : homeDisplayedBalance(sync, ironwoodOnly: false);
     final transparentBalance = TransparentBalanceDisplay.of(sync);
     final hasBalance =
         shieldedBalance > BigInt.zero ||
@@ -1108,6 +926,8 @@ class _HomeContentState extends ConsumerState<_HomeContent>
         : fiatBalanceText;
     final priceChange24hPct = ref.watch(zecPriceChange24hPctProvider);
     final swapEnabled = ref.watch(swapFeatureEnabledProvider);
+    // The Swap button is a Swap navigation entry, which an iOS build can hide.
+    final swapNavigationVisible = ref.watch(swapNavigationVisibleProvider);
     final migrationAttention = mobileIronwoodMigrationAttention(
       widget.ironwoodMigrationCta.status,
       currentHeight: _mobileIronwoodSafelyObservedHeight(sync),
@@ -1127,7 +947,8 @@ class _HomeContentState extends ConsumerState<_HomeContent>
     final giftCardSource = uuid == null
         ? null
         : ref.watch(giftCardActivityIndexProvider(uuid));
-    final swapSource = uuid == null
+    // Like Activity, Home leaves swaps out while the feature is off.
+    final swapSource = uuid == null || !swapEnabled
         ? null
         : ref.watch(swapActivityRowItemsProvider(uuid));
     final giftCardActivityIndex =
@@ -1170,25 +991,40 @@ class _HomeContentState extends ConsumerState<_HomeContent>
               watchSwapFindingPayout(
                 ref,
                 accountUuid: uuid,
-                awaitingTxid: item.payoutAwaitingDiscovery,
+                awaitingTxids: item.payoutAwaitingDiscovery,
               ),
         );
-    final entries = <ActivityEntry>[
+    ActivityEntry transactionEntry(
+      ({rust_sync.TransactionInfo tx, GiftCardActivityMetadata? giftCard})
+      listed, {
+      bool privateCheckNoticeShown = false,
+    }) => _transactionEntry(
+      context,
+      ref,
+      listed.tx,
+      listed.giftCard,
+      privacyModeEnabled: privacyModeEnabled,
+      privateCheckNoticeShown: privateCheckNoticeShown,
+    );
+    final listedTransactions = [
       for (final tx in giftCardActivityIndex.withPendingClaims(
         sync.recentTransactions,
       ))
         if (!absorption.absorbs(tx) &&
             !privateUsd.txids.contains(tx.txidHex.toLowerCase()))
-          _transactionEntry(
-            context,
-            ref,
-            tx,
-            giftCardActivityIndex.metadataFor(
+          (
+            tx: tx,
+            giftCard: giftCardActivityIndex.metadataFor(
               tx,
               transactions: sync.recentTransactions,
             ),
-            privacyModeEnabled: privacyModeEnabled,
           ),
+    ];
+    final transactionEntries = {
+      for (final item in listedTransactions) transactionEntry(item): item,
+    };
+    final entries = <ActivityEntry>[
+      ...transactionEntries.keys,
       for (final item in swapItems)
         ActivityEntry(timestamp: item.activityTimestamp, row: swapRow(item)),
       ...privateUsdFeedEntries(
@@ -1201,14 +1037,31 @@ class _HomeContentState extends ConsumerState<_HomeContent>
         onOpenRefunds: () => _pushUsedScreen('/private-usd/refunds'),
       ),
     ]..sort(compareActivityEntries);
+    final shownEntries = entries
+        .take(MobileHomeScreen._recentActivityLimit)
+        .toList();
+    // The notice speaks only for the rows Home shows.
+    final notice = privateCheckNotice(
+      [for (final entry in shownEntries) ?transactionEntries[entry]?.tx],
+      privateQueriesEnabled: ref.watch(enhancePirProvider),
+      stop: sync.transparentStop,
+    );
     final swapItemsByRowId = {
       for (final item in swapItems) item.stableId: item,
     };
     final recentRows = [
-      for (final entry in entries.take(MobileHomeScreen._recentActivityLimit))
-        switch (swapItemsByRowId[entry.row.stableId]) {
-          final item? => swapRow(item, shown: true),
-          null => entry.row,
+      for (final entry in shownEntries)
+        switch ((
+          swapItemsByRowId[entry.row.stableId],
+          transactionEntries[entry],
+        )) {
+          (final item?, _) => swapRow(item, shown: true),
+          // A row the notice covers drops its own label.
+          (_, final listed?) when notice != null => transactionEntry(
+            listed,
+            privateCheckNoticeShown: true,
+          ).row,
+          _ => entry.row,
         },
     ];
 
@@ -1365,7 +1218,7 @@ class _HomeContentState extends ConsumerState<_HomeContent>
                   ),
                 ),
               ),
-            if (swapEnabled) ...[
+            if (swapNavigationVisible) ...[
               const SizedBox(height: AppSpacing.xs),
               NeonSyncOcclude(
                 child: AppButton(
@@ -1393,6 +1246,7 @@ class _HomeContentState extends ConsumerState<_HomeContent>
                 padding: const EdgeInsets.only(top: AppSpacing.s),
                 onOpen: (path) => _pushUsedScreen(path.location),
               ),
+            const _MobileQuantumSafeBanner(),
             const _MobileSetupCarousel(),
             const _MobileVotingEntry(),
             if (widget.ironwoodMigrationCta.visible) ...[
@@ -1446,6 +1300,14 @@ class _HomeContentState extends ConsumerState<_HomeContent>
                     },
                   ),
                 ),
+                // Mounted with the rows, so it never slides in on load.
+                if (!activityLoading)
+                  NeonSyncOcclude(
+                    child: PrivateCheckNoticeSlot(
+                      notice: notice,
+                      padding: const EdgeInsets.only(top: AppSpacing.xs),
+                    ),
+                  ),
                 const SizedBox(height: AppSpacing.md),
                 Semantics(
                   label: activityLoading
@@ -1539,6 +1401,30 @@ class _PrivateStatusCoverageNotice extends StatelessWidget {
             child: Text(context.l10n.navSettings),
           ),
         ],
+      ),
+    );
+  }
+}
+
+/// Says the Post-quantum vault is live while the account holds nothing in it
+/// yet, and opens the vault.
+class _MobileQuantumSafeBanner extends ConsumerWidget {
+  const _MobileQuantumSafeBanner();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    if (!homeShowsQuantumSafe(ref) ||
+        (homeQuantumSafeTotal(ref) ?? BigInt.zero) > BigInt.zero) {
+      return const SizedBox.shrink();
+    }
+    return Padding(
+      padding: const EdgeInsets.only(top: AppSpacing.s),
+      child: MobileHomeEntryCard(
+        key: const ValueKey('post_quantum_home_banner'),
+        icon: AppIcons.postQuantum,
+        title: context.l10n.postQuantumLive,
+        subtitle: context.l10n.postQuantumLiveBody,
+        onTap: () => unawaited(context.push(kQuantumSafeStorageRoute)),
       ),
     );
   }
@@ -1962,6 +1848,10 @@ class _BalanceCard extends StatelessWidget {
                 child: sign,
               ),
             ),
+            _MobileQuantumSafeStrip(
+              privacyModeEnabled: privacyModeEnabled,
+              divided: hasTransparentBalance,
+            ),
             _AnimatedMobileTransparentBalanceStrip(
               visible: hasTransparentBalance,
               balanceText: transparentBalanceText,
@@ -2296,6 +2186,88 @@ class _MobileTransparentBalanceStrip extends StatelessWidget {
   }
 }
 
+/// The Post-quantum vault's balance under the sign, apart from the shielded
+/// balance and the transparent one, opening the vault. Only while the vault
+/// is live for the account and holds funds; [divided] sets it off from the
+/// transparent strip under it.
+class _MobileQuantumSafeStrip extends ConsumerWidget {
+  const _MobileQuantumSafeStrip({
+    required this.privacyModeEnabled,
+    required this.divided,
+  });
+
+  final bool privacyModeEnabled;
+  final bool divided;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    if (!homeShowsQuantumSafe(ref)) return const SizedBox.shrink();
+    final total = homeQuantumSafeTotal(ref);
+    if (total == null || total <= BigInt.zero) return const SizedBox.shrink();
+    final colors = context.colors;
+    final amount = homeBreakdownAmount(
+      total,
+      privacyModeEnabled: privacyModeEnabled,
+    );
+    return DecoratedBox(
+      key: const ValueKey('mobile_home_quantum_safe_strip'),
+      decoration: BoxDecoration(
+        border: divided
+            ? Border(
+                bottom: BorderSide(
+                  color: colors.neon.frameGlow.withValues(alpha: 0.2),
+                ),
+              )
+            : null,
+      ),
+      child: AppTappable(
+        onTap: () => unawaited(context.push(kQuantumSafeStorageRoute)),
+        child: SizedBox(
+          // Grows with its text line under a larger text size, as the
+          // transparent strip does.
+          height:
+              _mobileTransparentBalanceStripHeight +
+              MediaQuery.textScalerOf(context).scale(17) -
+              17,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(
+              horizontal: AppSpacing.sm,
+              vertical: AppSpacing.xs,
+            ),
+            child: Row(
+              children: [
+                AppIcon(
+                  AppIcons.postQuantum,
+                  size: 20,
+                  color: colors.text.primary,
+                ),
+                const SizedBox(width: AppSpacing.xs),
+                Expanded(
+                  child: Text(
+                    '${context.l10n.poolQuantumSafe}: $amount',
+                    key: const ValueKey(
+                      'mobile_home_quantum_safe_balance_text',
+                    ),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: _mobileHomeLabelMStyle.copyWith(
+                      color: colors.text.primary,
+                    ),
+                  ),
+                ),
+                _MobileStripAction(
+                  label: context.l10n.postQuantumOpenShort,
+                  color: colors.text.accent,
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 class _MobileShieldBalanceButton extends StatelessWidget {
   const _MobileShieldBalanceButton({
     required this.enabled,
@@ -2322,29 +2294,49 @@ class _MobileShieldBalanceButton extends StatelessWidget {
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
         onTap: isInteractive ? onPressed : null,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(
-            horizontal: AppSpacing.xxs,
-            vertical: AppSpacing.s,
-          ),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Text(
-                isLoading
-                    ? context.l10n.commonShielding
-                    : context.l10n.homeShield,
-                style: _mobileHomeLabelMStyle.copyWith(color: contentColor),
-              ),
-              const SizedBox(width: AppSpacing.xxs),
-              AppIcon(
-                isLoading ? AppIcons.loader : AppIcons.chevronForward,
-                size: 16,
-                color: contentColor,
-              ),
-            ],
-          ),
+        child: _MobileStripAction(
+          label: isLoading
+              ? context.l10n.commonShielding
+              : context.l10n.homeShield,
+          color: contentColor,
+          isLoading: isLoading,
         ),
+      ),
+    );
+  }
+}
+
+/// A strip's trailing action: the transparent strip's shield and the vault
+/// strip's way in. Interaction belongs to the caller.
+class _MobileStripAction extends StatelessWidget {
+  const _MobileStripAction({
+    required this.label,
+    required this.color,
+    this.isLoading = false,
+  });
+
+  final String label;
+  final Color color;
+  final bool isLoading;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(
+        horizontal: AppSpacing.xxs,
+        vertical: AppSpacing.s,
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text(label, style: _mobileHomeLabelMStyle.copyWith(color: color)),
+          const SizedBox(width: AppSpacing.xxs),
+          AppIcon(
+            isLoading ? AppIcons.loader : AppIcons.chevronForward,
+            size: 16,
+            color: color,
+          ),
+        ],
       ),
     );
   }
@@ -2392,11 +2384,13 @@ class _PrivacyEyeButton extends StatelessWidget {
 class _ButtonIcon extends StatelessWidget {
   const _ButtonIcon(this.iconName);
 
+  static const size = 20.0;
+
   final String iconName;
 
   @override
   Widget build(BuildContext context) {
-    return AppIcon(iconName, size: 20);
+    return AppIcon(iconName, size: size);
   }
 }
 

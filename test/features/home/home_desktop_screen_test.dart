@@ -1,3 +1,4 @@
+import 'package:zcash_wallet/src/providers/post_quantum_activation_provider.dart';
 import '../../support/home_initialization_checks.dart';
 import 'package:zcash_wallet/src/features/home/widgets/home_activity_skeleton.dart';
 import 'package:zcash_wallet/src/features/activity/swap_activity_row_items_provider.dart';
@@ -7,7 +8,6 @@ import 'dart:ui' show PointerDeviceKind;
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart' show RenderParagraph;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:flutter_riverpod/misc.dart' show ProviderListenable;
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart'
     as frb;
 import 'package:flutter_test/flutter_test.dart';
@@ -18,12 +18,10 @@ import 'package:zcash_wallet/src/core/config/rpc_endpoint_config.dart';
 import 'package:zcash_wallet/src/core/config/swap_feature_config.dart';
 import 'package:zcash_wallet/src/core/theme/app_theme.dart';
 import 'package:zcash_wallet/src/core/widgets/app_icon.dart';
-import 'package:zcash_wallet/src/core/widgets/app_pane_modal_overlay.dart';
 import 'package:zcash_wallet/src/features/activity/screens/activity_screen.dart';
 import 'package:zcash_wallet/src/features/activity/screens/activity_transaction_status_screen.dart';
 import 'package:zcash_wallet/src/features/activity/gift_card_activity_index.dart';
 import 'package:zcash_wallet/src/features/home/screens/home_screen.dart';
-import 'package:zcash_wallet/src/features/home/providers/nu7_announcement_provider.dart';
 import 'package:zcash_wallet/src/features/settings/screens/settings_screen.dart';
 import 'package:zcash_wallet/src/features/ledger/services/ledger_signing_service.dart';
 import 'package:zcash_wallet/src/features/ledger/services/ledger_signed_operation_service.dart';
@@ -45,11 +43,13 @@ import 'package:zcash_wallet/src/providers/zec_price_change_provider.dart';
 import 'package:zcash_wallet/src/providers/sync_failure.dart';
 import 'package:zcash_wallet/src/providers/network_privacy_provider.dart';
 import 'package:zcash_wallet/src/providers/rpc_endpoint_failover_provider.dart';
+import 'package:zcash_wallet/src/providers/enhance_pir_provider.dart';
 import 'package:zcash_wallet/src/providers/sync_provider.dart';
 import 'package:zcash_wallet/src/features/activity/activity_eta_provider.dart';
 import 'package:zcash_wallet/src/core/theme/gotham_fonts.dart';
 import 'package:zcash_wallet/src/core/l10n/app_language.dart';
 
+import '../../fakes/fake_enhance_pir_notifier.dart';
 import '../../fakes/fake_sync_notifier.dart';
 import '../../support/wallet_path_read_blocker.dart';
 import '../../fakes/fake_zec_market_data_cache.dart';
@@ -75,6 +75,106 @@ void main() {
   setUpAll(() async {
     await loadGothamFonts();
   });
+
+  testWidgets(
+    'Home and sidebar keep Shielded separate from both public pools',
+    (tester) async {
+      SyncState pools(int vault) => SyncState(
+        accountUuid: 'account-1',
+        hasAccountScopedData: true,
+        isSyncComplete: true,
+        ironwoodBalance: BigInt.from(500000000),
+        transparentBalance: BigInt.from(200000000),
+        quantumSafeTotalBalance: BigInt.from(vault),
+        totalBalance: BigInt.from(700000000),
+      );
+      final sync = FakeSyncNotifier(pools(300000000));
+      await tester.pumpWidget(
+        _appHarness('/home', quantumSafe: true, syncNotifier: sync),
+      );
+      await tester.pumpAndSettle();
+      for (final vault in [3, 4]) {
+        sync.emit(pools(vault * 100000000));
+        await tester.pump();
+        expect(find.text('Total'), findsNothing);
+        expect(_desktopHeroText(tester), '5');
+        expect(
+          tester
+              .widget<Text>(
+                find.byKey(const ValueKey('sidebar_account_balance')),
+              )
+              .data,
+          '5 ZEC',
+        );
+        expect(find.text('Transparent: 2 ZEC'), findsOneWidget);
+        expect(find.text('Post-quantum: $vault ZEC'), findsOneWidget);
+      }
+    },
+    variant: TargetPlatformVariant.only(TargetPlatform.macOS),
+  );
+
+  testWidgets(
+    'Home switches all Vault move rows together while unrelated funds change',
+    (tester) async {
+      BigInt zec(int amount) => BigInt.from(amount * 100000000);
+      SyncState pools(int other, {bool settled = false}) => SyncState(
+        accountUuid: 'account-1',
+        hasAccountScopedData: true,
+        isSyncComplete: true,
+        ironwoodBalance: zec(2),
+        orchardBalance: zec(other),
+        transparentBalance: zec(1),
+        quantumSafeTotalBalance: zec(settled ? 3 : 5),
+        totalBalance: zec(other + 3),
+        homeHoldings: settled
+            ? null
+            : rust_sync.VaultHomeBalance(
+                ironwood: zec(0),
+                transparent: zec(1),
+                quantumSafe: zec(5),
+              ),
+      );
+      final sync = FakeSyncNotifier(pools(1));
+      await tester.pumpWidget(
+        _appHarness('/home', quantumSafe: true, syncNotifier: sync),
+      );
+      await tester.pumpAndSettle();
+      for (final (other, settled, shielded, vault) in [
+        (1, false, 1, 5),
+        (2, false, 2, 5),
+        (2, true, 4, 3),
+      ]) {
+        sync.emit(pools(other, settled: settled));
+        await tester.pumpAndSettle();
+        expect(_desktopHeroText(tester), '$shielded');
+        expect(
+          tester
+              .widget<Text>(
+                find.byKey(const ValueKey('sidebar_account_balance')),
+              )
+              .data,
+          '$shielded ZEC',
+        );
+        expect(find.text('Transparent: 1 ZEC'), findsOneWidget);
+        expect(find.text('Post-quantum: $vault ZEC'), findsOneWidget);
+      }
+    },
+    variant: TargetPlatformVariant.only(TargetPlatform.macOS),
+  );
+
+  testWidgets('Home says the Post-quantum vault is live until it holds funds', (
+    tester,
+  ) async {
+    await tester.pumpWidget(_appHarness('/home', quantumSafe: true));
+    await tester.pumpAndSettle();
+    expect(
+      find.byKey(const ValueKey('post_quantum_home_banner')),
+      findsOneWidget,
+    );
+    expect(find.text(testL10n.postQuantumLive), findsOneWidget);
+    expect(find.textContaining('Post-quantum:'), findsNothing);
+  }, variant: TargetPlatformVariant.only(TargetPlatform.macOS));
+
   testWidgets(
     'home privacy mode masks desktop balance without duplicate ticker',
     (tester) async {
@@ -135,19 +235,11 @@ void main() {
         '32%',
       ),
     ]) {
-      // A fresh scope for each state. The sidebar account header overflows
-      // by 10px at this scale, which is outside this test: that one error
-      // is expected, and nothing else may be thrown.
+      // A fresh scope for each state. The sidebar's account header grows
+      // with the text at this scale, so nothing may be thrown.
       await tester.pumpWidget(const SizedBox());
       await tester.pumpWidget(_appHarness('/home', syncState: state));
-      expect(
-        tester.takeException(),
-        isA<FlutterError>().having(
-          (error) => error.message,
-          'message',
-          'A RenderFlex overflowed by 10.0 pixels on the bottom.',
-        ),
-      );
+      expect(tester.takeException(), isNull);
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 100));
       expect(tester.takeException(), isNull);
@@ -231,6 +323,59 @@ void main() {
       find.byKey(const ValueKey('home_desktop_balance_price_change_text')),
       findsNothing,
     );
+  });
+
+  testWidgets('home desktop keeps the balance and actions still without fiat', (
+    tester,
+  ) async {
+    final balance = BigInt.from(14_312_000_000);
+    final state = SyncState(
+      accountUuid: 'account-1',
+      hasAccountScopedData: true,
+      orchardBalance: balance,
+      spendableBalance: balance,
+      totalBalance: balance,
+    );
+    Future<List<Rect>> layout({required bool priced}) async {
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(
+        _appHarness(
+          '/home',
+          syncState: state,
+          swapEnabled: priced,
+          priceChange24hPct: 1.25,
+        ),
+      );
+      await tester.pumpAndSettle();
+      for (final key in ['fiat_text', 'price_change_text']) {
+        expect(
+          find.byKey(ValueKey('home_desktop_balance_$key')),
+          priced ? findsOneWidget : findsNothing,
+        );
+      }
+      return [
+        for (final key in [
+          'balance_amount_text',
+          'send_button',
+          'receive_button',
+        ])
+          tester.getRect(find.byKey(ValueKey('home_desktop_$key'))),
+      ];
+    }
+
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    for (final scale in [1.0, 1.3]) {
+      tester.platformDispatcher.textScaleFactorTestValue = scale;
+      final unpriced = await layout(priced: false);
+      final priced = await layout(priced: true);
+      expect(unpriced.first, priced.first);
+      // Send and Receive share their row with Pay, which comes and goes with
+      // the swap feature that prices the balance here; the row holds still.
+      for (var i = 1; i < unpriced.length; i++) {
+        expect(unpriced[i].top, priced[i].top);
+        expect(unpriced[i].bottom, priced[i].bottom);
+      }
+    }
   });
 
   testWidgets('home desktop shows a green positive 24h price change', (
@@ -393,6 +538,61 @@ void main() {
     );
   });
 
+  for (final theme in [ThemeMode.light, ThemeMode.dark]) {
+    testWidgets('home secondary actions brighten on hover and press ($theme)', (
+      tester,
+    ) async {
+      await tester.pumpWidget(
+        _appHarness(
+          '/home',
+          themeMode: theme,
+          syncState: SyncState(
+            accountUuid: 'account-1',
+            hasAccountScopedData: true,
+            orchardBalance: BigInt.from(100000000),
+            spendableBalance: BigInt.from(100000000),
+            totalBalance: BigInt.from(100000000),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+      addTearDown(mouse.removePointer);
+      await mouse.addPointer(location: Offset.zero);
+      for (final action in ['receive', 'pay']) {
+        final button = find.byKey(ValueKey('home_desktop_${action}_button'));
+        final pill = find.descendant(
+          of: button,
+          matching: find.byType(AnimatedContainer),
+        );
+        Color fill() {
+          final box = tester.widget<AnimatedContainer>(pill);
+          return (box.decoration! as ShapeDecoration).color!;
+        }
+
+        // The secondary slab's glass: Veylor is dark only, whichever theme
+        // was asked for.
+        final colors = AppThemeData.dark.colors.button.secondary;
+        final idle = fill();
+        expect(idle, colors.bg);
+        final center = tester.getCenter(button);
+        await mouse.moveTo(center);
+        await tester.pumpAndSettle();
+        final hover = fill();
+        expect(hover, colors.bgHover);
+        expect(hover.a, greaterThan(idle.a));
+        await mouse.down(center);
+        await tester.pump(const Duration(milliseconds: 150));
+        expect(fill(), colors.bgPressed);
+        expect(fill().a, greaterThanOrEqualTo(hover.a));
+        await mouse.moveTo(Offset.zero);
+        await mouse.up();
+        await tester.pumpAndSettle();
+        expect(fill(), idle);
+      }
+    });
+  }
+
   testWidgets('home desktop receive action opens receive screen', (
     tester,
   ) async {
@@ -517,227 +717,6 @@ void main() {
     expect(find.byType(IronwoodMigrationFlowScreen), findsOneWidget);
     expect(find.text('Zcash Network Upgrade'), findsOneWidget);
   });
-
-  testWidgets('home shows the NU7 announcement until it is dismissed', (
-    tester,
-  ) async {
-    final store = _MemoryNu7AnnouncementStore();
-    await tester.pumpWidget(
-      _appHarness(
-        '/home',
-        nu7Announcement: const Nu7AnnouncementState.visible(network: 'main'),
-        nu7AnnouncementStore: store,
-      ),
-    );
-    await tester.pumpAndSettle();
-
-    final overlay = find.byKey(const ValueKey('nu7_announcement_overlay'));
-    expect(overlay, findsOneWidget);
-
-    await tester.tap(
-      find.byKey(const ValueKey('nu7_announcement_got_it_button')),
-    );
-    await tester.pumpAndSettle();
-
-    expect(overlay, findsNothing);
-    expect(store.seen, {'main'});
-  });
-
-  testWidgets('the NU7 announcement fades in unless motion is reduced', (
-    tester,
-  ) async {
-    final overlay = find.byKey(const ValueKey('nu7_announcement_overlay'));
-    double opacity() => tester
-        .widget<FadeTransition>(
-          find
-              .ancestor(of: overlay, matching: find.byType(FadeTransition))
-              .first,
-        )
-        .opacity
-        .value;
-    Future<void> showAnnouncement() async {
-      await tester.pumpWidget(
-        _appHarness(
-          '/home',
-          nu7Announcement: const Nu7AnnouncementState.visible(network: 'main'),
-        ),
-      );
-      for (var frame = 0; frame < 10 && overlay.evaluate().isEmpty; frame++) {
-        await tester.pump();
-      }
-      expect(overlay, findsOneWidget);
-    }
-
-    await showAnnouncement();
-    expect(opacity(), lessThan(1));
-    await tester.pumpAndSettle();
-    expect(opacity(), 1);
-
-    tester.platformDispatcher.accessibilityFeaturesTestValue =
-        const FakeAccessibilityFeatures(disableAnimations: true);
-    addTearDown(tester.platformDispatcher.clearAccessibilityFeaturesTestValue);
-    await tester.pumpWidget(const SizedBox());
-    await showAnnouncement();
-    expect(opacity(), 1);
-  });
-
-  testWidgets('home does not stack the NU7 announcement on the Ironwood one', (
-    tester,
-  ) async {
-    await tester.pumpWidget(
-      _appHarness(
-        '/home',
-        ironwoodMigrationAnnouncementStateListenable:
-            _ironwoodAnnouncementTestProvider,
-        nu7Announcement: const Nu7AnnouncementState.visible(network: 'main'),
-        syncState: SyncState(
-          accountUuid: 'account-1',
-          hasAccountScopedData: true,
-          orchardBalance: BigInt.from(14_312_000_000),
-          spendableBalance: BigInt.from(14_312_000_000),
-          totalBalance: BigInt.from(14_312_000_000),
-        ),
-      ),
-    );
-    await tester.pumpAndSettle();
-    final container = ProviderScope.containerOf(
-      tester.element(find.byType(ZcashWalletApp)),
-    );
-    container
-        .read(_ironwoodAnnouncementTestProvider.notifier)
-        .setAnnouncement(
-          IronwoodMigrationAnnouncementState.visible(
-            network: 'main',
-            accountUuid: 'account-1',
-            status: _migrationStatus(kIronwoodMigrationReadyPhase),
-          ),
-        );
-    await tester.pumpAndSettle();
-
-    final nu7Overlay = find.byKey(const ValueKey('nu7_announcement_overlay'));
-    expect(
-      find.byKey(const ValueKey('ironwood_migration_announcement_overlay')),
-      findsOneWidget,
-    );
-    expect(nu7Overlay, findsNothing);
-
-    await tester.tapAt(const Offset(4, 4));
-    await tester.pumpAndSettle();
-    container
-        .read(_ironwoodAnnouncementTestProvider.notifier)
-        .setAnnouncement(const IronwoodMigrationAnnouncementState.hidden());
-    await tester.pumpAndSettle();
-
-    expect(nu7Overlay, findsOneWidget);
-  });
-
-  testWidgets('home keeps Ironwood announcement visible during sync changes', (
-    tester,
-  ) async {
-    final syncedState = SyncState(
-      accountUuid: 'account-1',
-      hasAccountScopedData: true,
-      orchardBalance: BigInt.from(14_312_000_000),
-      spendableBalance: BigInt.from(14_312_000_000),
-      totalBalance: BigInt.from(14_312_000_000),
-    );
-    await tester.pumpWidget(
-      _appHarness(
-        '/home',
-        ironwoodMigrationAnnouncementStateListenable:
-            _ironwoodAnnouncementTestProvider,
-        syncState: syncedState,
-      ),
-    );
-    await tester.pumpAndSettle();
-
-    final container = ProviderScope.containerOf(
-      tester.element(find.byType(ZcashWalletApp)),
-    );
-    container
-        .read(_ironwoodAnnouncementTestProvider.notifier)
-        .setAnnouncement(
-          IronwoodMigrationAnnouncementState.visible(
-            network: 'main',
-            accountUuid: 'account-1',
-            status: _migrationStatus(kIronwoodMigrationReadyPhase),
-          ),
-        );
-    await tester.pumpAndSettle();
-
-    final overlay = find.byKey(
-      const ValueKey('ironwood_migration_announcement_overlay'),
-    );
-    expect(overlay, findsOneWidget);
-    expect(tester.widget<AppPaneModalOverlay>(overlay).scrimColor, isNull);
-
-    (container.read(syncProvider.notifier) as FakeSyncNotifier).emit(
-      syncedState.copyWith(isSyncing: true),
-    );
-    await tester.pump();
-    container
-        .read(_ironwoodAnnouncementTestProvider.notifier)
-        .setAnnouncement(const IronwoodMigrationAnnouncementState.hidden());
-    await container.read(ironwoodMigrationAnnouncementProvider.future);
-    await tester.pump();
-
-    expect(overlay, findsOneWidget);
-  });
-
-  testWidgets(
-    'home clears a stale Ironwood announcement after migration completes',
-    (tester) async {
-      await tester.pumpWidget(
-        _appHarness(
-          '/home',
-          ironwoodMigrationAnnouncementStateListenable:
-              _ironwoodAnnouncementTestProvider,
-          syncState: SyncState(
-            accountUuid: 'account-1',
-            hasAccountScopedData: true,
-            ironwoodBalance: BigInt.from(14_312_000_000),
-            spendableBalance: BigInt.from(14_312_000_000),
-            totalBalance: BigInt.from(14_312_000_000),
-          ),
-        ),
-      );
-      await tester.pumpAndSettle();
-
-      final container = ProviderScope.containerOf(
-        tester.element(find.byType(ZcashWalletApp)),
-      );
-      container
-          .read(_ironwoodAnnouncementTestProvider.notifier)
-          .setAnnouncement(
-            IronwoodMigrationAnnouncementState.visible(
-              network: 'main',
-              accountUuid: 'account-1',
-              status: _migrationStatus(kIronwoodMigrationReadyPhase),
-            ),
-          );
-      await tester.pumpAndSettle();
-
-      final router = GoRouter.of(tester.element(find.byType(HomeScreen)));
-      router.go('/migration/intro');
-      await tester.pumpAndSettle();
-      expect(find.byType(HomeScreen), findsNothing);
-
-      router.go('/home');
-      await tester.pump();
-      final overlay = find.byKey(
-        const ValueKey('ironwood_migration_announcement_overlay'),
-      );
-      await _pumpUntilPresent(tester, overlay);
-      expect(overlay, findsOneWidget);
-
-      container
-          .read(_ironwoodAnnouncementTestProvider.notifier)
-          .setAnnouncement(const IronwoodMigrationAnnouncementState.hidden());
-      await tester.pumpAndSettle();
-
-      expect(overlay, findsNothing);
-    },
-  );
 
   testWidgets(
     'home desktop uses Ironwood balance and enables actions during migration',
@@ -1279,6 +1258,51 @@ void main() {
     expect(find.text('Received'), findsNWidgets(4));
   });
 
+  group('the private check notice speaks only for the rows Home shows', () {
+    // Seven receives, newest last; Home shows the newest five.
+    Future<void> pumpWith(WidgetTester tester, Set<int> waiting) async {
+      await tester.pumpWidget(
+        _appHarness(
+          '/home',
+          swapEnabled: false,
+          privateQueriesEnabled: true,
+          syncState: SyncState(
+            accountUuid: 'account-1',
+            hasAccountScopedData: true,
+            recentTransactions: [
+              for (var i = 0; i < 7; i++)
+                _receivedZecTx(
+                  txidHex: 'received-$i',
+                  amountZatoshi: (i + 1) * 10_000_000,
+                  blockTime: 1_700_000_000 + i,
+                  provisional: waiting.contains(i),
+                ),
+            ],
+          ),
+        ),
+      );
+      await _pumpUntilPresent(tester, find.text('Received'));
+    }
+
+    testWidgets('waiting rows below the cut show no notice', (tester) async {
+      await pumpWith(tester, {0, 1});
+      expect(find.text(testL10n.activityPrivateCheckNotice), findsNothing);
+    });
+
+    testWidgets('waiting rows Home shows share the notice', (tester) async {
+      await pumpWith(tester, {5, 6});
+      expect(find.text(testL10n.activityPrivateCheckNotice), findsOneWidget);
+    });
+
+    testWidgets('one waiting row is noted too, since rows carry no label', (
+      tester,
+    ) async {
+      await pumpWith(tester, {6});
+      expect(find.text(testL10n.activityPrivateCheckNotice), findsOneWidget);
+      expect(find.text(testL10n.activityRowCheckingPrivately), findsNothing);
+    });
+  });
+
   testWidgets('home recent activity labels Gift Card transactions', (
     tester,
   ) async {
@@ -1527,49 +1551,6 @@ void main() {
       findsOneWidget,
     );
     expect(find.text('Prepare transaction'), findsOneWidget);
-
-    await tester.pumpWidget(const SizedBox.shrink());
-    await tester.pump();
-  });
-
-  testWidgets('home holds the NU7 announcement during hardware shielding', (
-    tester,
-  ) async {
-    final store = _MemoryNu7AnnouncementStore()..seen.add('main');
-    await tester.pumpWidget(
-      _appHarness(
-        '/home',
-        hardwareSignerKind: HardwareSignerKind.ledger,
-        nu7Announcement: const Nu7AnnouncementState.visible(network: 'main'),
-        nu7AnnouncementStore: store,
-        syncState: SyncState(
-          accountUuid: 'account-1',
-          hasAccountScopedData: true,
-          transparentBalance: BigInt.from(242_000_000),
-          canShieldTransparentBalance: true,
-          totalBalance: BigInt.from(242_000_000),
-        ),
-      ),
-    );
-    await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const ValueKey('home_shield_balance_button')));
-    await tester.pump();
-
-    store.seen.clear();
-    ProviderScope.containerOf(
-      tester.element(find.byType(ZcashWalletApp)),
-    ).invalidate(nu7AnnouncementProvider);
-    await tester.pump();
-    await tester.pump();
-
-    expect(
-      find.byKey(const ValueKey('ledger_shield_signing_overlay_surface')),
-      findsOneWidget,
-    );
-    expect(
-      find.byKey(const ValueKey('nu7_announcement_overlay')),
-      findsNothing,
-    );
 
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pump();
@@ -2105,6 +2086,7 @@ rust_sync.TransactionInfo _receivedZecTx({
   required String txidHex,
   required int amountZatoshi,
   required int blockTime,
+  bool provisional = false,
 }) {
   return rust_sync.TransactionInfo(
     txidHex: txidHex,
@@ -2114,7 +2096,8 @@ rust_sync.TransactionInfo _receivedZecTx({
     fee: BigInt.zero,
     feeState: rust_sync.TransactionFeeState.notApplicable,
     detailsComplete: true,
-    provisional: false,
+    provisional: provisional,
+    awaitsPrivateCheck: provisional,
     amountIncludesFee: false,
     blockTime: BigInt.from(blockTime),
     isTransparent: false,
@@ -2176,6 +2159,7 @@ rust_sync.MigrationStatus _migrationStatus(
 
 Widget _appHarness(
   String initialLocation, {
+  bool quantumSafe = false,
   Map<String, ActivityEta>? etaLabels,
   GoRouter? router,
   bool? swapEnabled,
@@ -2193,26 +2177,16 @@ Widget _appHarness(
       const IronwoodHomeMigrationCtaState.hidden(),
   IronwoodHomeBalancePresentationMode? ironwoodHomeBalancePresentationMode,
   rust_sync.MigrationStatus? migrationCoordinatorStatus,
-  ProviderListenable<IronwoodMigrationAnnouncementState>?
-  ironwoodMigrationAnnouncementStateListenable,
   IronwoodMigrationFlowData? ironwoodMigrationFlowData,
   OrchardMigrationStatusGetter? migrationStatusGetter,
   bool failIfMigrationResolverLoads = false,
   _FakeNetworkPrivacyNotifier? networkPrivacy,
   HardwareSignerKind? hardwareSignerKind,
-  Nu7AnnouncementState nu7Announcement = const Nu7AnnouncementState.hidden(),
-  _MemoryNu7AnnouncementStore? nu7AnnouncementStore,
+  bool privateQueriesEnabled = false,
 }) {
-  final nu7Store = nu7AnnouncementStore ?? _MemoryNu7AnnouncementStore();
   return ProviderScope(
     overrides: [
-      nu7AnnouncementProvider.overrideWith(
-        (ref) async => nu7Store.seen.contains(nu7Announcement.network)
-            ? const Nu7AnnouncementState.hidden()
-            : nu7Announcement,
-      ),
-      nu7AnnouncementStoreProvider.overrideWithValue(nu7Store),
-      nu7AnnouncementMotionEnabledProvider.overrideWithValue(false),
+      if (quantumSafe) postQuantumActiveProvider.overrideWithValue(true),
       if (etaLabels != null)
         activityEtaLabelsProvider.overrideWithValue(etaLabels),
       if (networkPrivacy != null)
@@ -2233,6 +2207,8 @@ Widget _appHarness(
       syncProvider.overrideWith(
         () => syncNotifier ?? FakeSyncNotifier(syncState ?? _syncedSyncState),
       ),
+      if (privateQueriesEnabled)
+        enhancePirProvider.overrideWith(() => FakeEnhancePirNotifier(true)),
       ledgerSignedOperationServiceProvider.overrideWithValue(
         const _EmptyLedgerSignedOperationService(),
       ),
@@ -2314,13 +2290,6 @@ Widget _appHarness(
                 syncState?.ironwoodPendingBalance ?? BigInt.zero,
           ),
         ),
-      ironwoodMigrationAnnouncementProvider.overrideWith((ref) async {
-        final listenable = ironwoodMigrationAnnouncementStateListenable;
-        if (listenable != null) {
-          return ref.watch(listenable);
-        }
-        return const IronwoodMigrationAnnouncementState.hidden();
-      }),
     ],
     child: router == null
         ? const ZcashWalletApp()
@@ -2445,24 +2414,6 @@ class _FakePaySelectedAssetStore implements PaySelectedAssetStore {
   }) async {}
 }
 
-final _ironwoodAnnouncementTestProvider =
-    NotifierProvider<
-      _IronwoodAnnouncementTestNotifier,
-      IronwoodMigrationAnnouncementState
-    >(_IronwoodAnnouncementTestNotifier.new);
-
-class _IronwoodAnnouncementTestNotifier
-    extends Notifier<IronwoodMigrationAnnouncementState> {
-  @override
-  IronwoodMigrationAnnouncementState build() {
-    return const IronwoodMigrationAnnouncementState.hidden();
-  }
-
-  void setAnnouncement(IronwoodMigrationAnnouncementState next) {
-    state = next;
-  }
-}
-
 class _FakeSwapActivityStore implements SwapActivityStore {
   const _FakeSwapActivityStore(this.records);
 
@@ -2556,12 +2507,9 @@ class _FakeNetworkPrivacyNotifier extends NetworkPrivacyNotifier {
   }
 }
 
-class _MemoryNu7AnnouncementStore implements Nu7AnnouncementStore {
-  final seen = <String>{};
-
-  @override
-  Future<bool> isSeen(String network) async => seen.contains(network);
-
-  @override
-  Future<void> markSeen(String network) async => seen.add(network);
+String _desktopHeroText(WidgetTester tester) {
+  final text = tester.widget<Text>(
+    find.byKey(const ValueKey('home_desktop_balance_amount_text')),
+  );
+  return text.data ?? text.textSpan!.toPlainText();
 }

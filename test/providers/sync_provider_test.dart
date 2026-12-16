@@ -15,6 +15,8 @@ import 'package:zcash_wallet/src/app_bootstrap.dart';
 import 'package:zcash_wallet/src/core/lifecycle/app_shutdown_signal.dart';
 import 'package:zcash_wallet/src/core/formatting/sync_status_label.dart';
 import 'package:zcash_wallet/src/providers/account_provider.dart';
+import 'package:zcash_wallet/src/providers/post_quantum_activation_provider.dart';
+import 'package:zcash_wallet/src/providers/quantum_safe_discovery_provider.dart';
 import 'package:zcash_wallet/src/providers/sync_failure.dart';
 import 'package:zcash_wallet/src/providers/sync_provider.dart';
 import 'package:zcash_wallet/src/providers/pending_activity_evidence_provider.dart';
@@ -30,6 +32,185 @@ void main() {
   setUpAll(() => RustLib.initMock(api: nativeSync));
   tearDownAll(RustLib.dispose);
   setUp(() => nativeSync.running = false);
+
+  group('Post-quantum sync', () {
+    late ProviderContainer container;
+    late _BalanceRefreshTestSyncNotifier notifier;
+    late _TestBalanceCacheStore cache;
+    late _TestDiscovery discovery;
+
+    Future<void> start({
+      int? activation = 100,
+      int height = 99,
+      bool failSchedule = false,
+      bool privateQueries = false,
+    }) async {
+      cache = _TestBalanceCacheStore();
+      notifier = _BalanceRefreshTestSyncNotifier(
+        () async => 'wallet.db',
+        initialState: SyncState(
+          accountUuid: _accountUuid,
+          chainTipHeight: height,
+          scannedHeight: height,
+        ),
+      )..balance = _availableBalance(BigInt.from(456));
+      container = ProviderContainer(
+        overrides: [
+          appBootstrapProvider.overrideWithValue(AppBootstrapState.empty),
+          accountProvider.overrideWith(_ExistingAccountNotifier.new),
+          syncProvider.overrideWith(() => notifier),
+          walletBalanceCacheProvider.overrideWithValue(cache),
+          if (privateQueries)
+            enhancePirProvider.overrideWith(_PrivateQueries.new),
+          if (failSchedule)
+            postQuantumScheduleProvider.overrideWith(
+              (_) => throw StateError('schedule unavailable'),
+            )
+          else
+            postQuantumScheduleProvider.overrideWithValue(activation),
+          postQuantumRuntimeActiveProvider.overrideWith((_) async => true),
+          quantumSafeDiscoveryProvider.overrideWith(_TestDiscovery.new),
+        ],
+      );
+      addTearDown(container.dispose);
+      await container.read(accountProvider.future);
+      await container.read(syncProvider.future);
+      discovery =
+          container.read(quantumSafeDiscoveryProvider) as _TestDiscovery;
+      if (failSchedule) return;
+      // Keep the real UI subscription alive during sync and account changes.
+      container.listen(
+        postQuantumActiveProvider,
+        (_, _) {},
+        fireImmediately: true,
+      );
+    }
+
+    Future<void> progress(int height, {bool complete = true}) async {
+      await notifier.handleSyncProgressForTesting(
+        SyncProgressEvent(
+          scannedHeight: height,
+          chainTipHeight: height,
+          percentage: complete ? 1 : 0.5,
+          displayTargetPercentage: complete ? 1 : 0.5,
+          displayTargetBlocks: 0,
+          isSyncing: !complete,
+          isComplete: complete,
+          hasNewTx: !complete,
+        ),
+      );
+      notifier.stopTipChecksForTesting();
+    }
+
+    testWidgets('private queries skip public PQ discovery after NU8', (
+      tester,
+    ) async {
+      await start(privateQueries: true);
+      await progress(100);
+      await tester.pump(Duration.zero);
+      expect(container.read(postQuantumActiveProvider), isTrue);
+      expect(discovery.accounts, isEmpty);
+      expect(container.read(syncProvider).requireValue.isSyncComplete, isTrue);
+      expect(
+        container.read(syncProvider).requireValue.orchardBalance,
+        BigInt.from(456),
+      );
+    });
+
+    testWidgets('new transactions update balances without starting discovery', (
+      tester,
+    ) async {
+      await start(height: 100);
+      await progress(101, complete: false);
+      await tester.pump(Duration.zero);
+      expect(
+        container.read(syncProvider).requireValue.orchardBalance,
+        BigInt.from(456),
+      );
+      expect(discovery.accounts, isEmpty);
+      expect(cache.saved, isEmpty);
+    });
+
+    testWidgets(
+      'completion uses the event height even when the UI is one block behind',
+      (tester) async {
+        await start();
+        await progress(99);
+        expect(discovery.accounts, isEmpty);
+        expect(container.read(postQuantumActiveProvider), isFalse);
+        await progress(100);
+        await tester.pump(Duration.zero);
+        expect(discovery.accounts, [_accountUuid]);
+        expect(container.read(postQuantumActiveProvider), isTrue);
+        final current = container.read(syncProvider).requireValue;
+        expect(current.isSyncComplete, isTrue);
+        expect(current.hasBalanceData, isTrue);
+        expect(current.orchardBalance, BigInt.from(456));
+        expect(cache.saved, hasLength(2));
+      },
+    );
+
+    testWidgets('account switch uses the active wallet height', (tester) async {
+      await start(height: 100);
+      await notifier.refreshAfterAccountSwitch();
+      await tester.pump(Duration.zero);
+      expect(discovery.accounts, [_accountUuid]);
+      expect(
+        container.read(syncProvider).requireValue.orchardBalance,
+        BigInt.from(456),
+      );
+    });
+
+    testWidgets(
+      'a failed activation check leaves balance refreshes independent',
+      (tester) async {
+        await start(height: 100, failSchedule: true);
+        await progress(100);
+        expect(cache.saved.single.orchard, BigInt.from(456));
+        notifier.balance = _availableBalance(BigInt.from(678));
+        await notifier.refreshAfterAccountSwitch();
+        await tester.pump(Duration.zero);
+        expect(discovery.accounts, isEmpty);
+        expect(
+          container.read(syncProvider).requireValue.orchardBalance,
+          BigInt.from(678),
+        );
+      },
+    );
+
+    for (final failDiscovery in [true, false]) {
+      testWidgets(
+        'keep the first balance if discovery or its reread fails (discovery=$failDiscovery)',
+        (tester) async {
+          await start(height: 100);
+          discovery.onRefresh = () {
+            if (failDiscovery) throw StateError('discovery unavailable');
+            notifier.balance = _unavailableBalance;
+          };
+          await progress(100);
+          await tester.pump(Duration.zero);
+          expect(discovery.accounts, [_accountUuid]);
+          expect(notifier.balanceReadCount, failDiscovery ? 1 : 2);
+          expect(
+            container.read(syncProvider).requireValue.orchardBalance,
+            BigInt.from(456),
+          );
+          expect(cache.saved.single.orchard, BigInt.from(456));
+        },
+      );
+    }
+
+    testWidgets('an unscheduled network uses the runtime activation result', (
+      tester,
+    ) async {
+      await start(activation: null);
+      await container.read(postQuantumRuntimeActiveProvider.future);
+      await progress(99);
+      await tester.pump(Duration.zero);
+      expect(discovery.accounts, [_accountUuid]);
+      expect(container.read(postQuantumActiveProvider), isTrue);
+    });
+  });
 
   for (final failHistory in [false, true]) {
     testWidgets(
@@ -47,6 +228,7 @@ void main() {
             appBootstrapProvider.overrideWithValue(AppBootstrapState.empty),
             accountProvider.overrideWith(_ExistingAccountNotifier.new),
             syncProvider.overrideWith(() => notifier),
+            postQuantumScheduleProvider.overrideWithValue(1000),
             walletBalanceCacheProvider.overrideWithValue(
               _TestBalanceCacheStore(),
             ),
@@ -108,6 +290,7 @@ void main() {
           appBootstrapProvider.overrideWithValue(AppBootstrapState.empty),
           accountProvider.overrideWith(_ExistingAccountNotifier.new),
           syncProvider.overrideWith(() => notifier),
+          postQuantumScheduleProvider.overrideWithValue(1000),
           walletBalanceCacheProvider.overrideWithValue(
             _TestBalanceCacheStore(),
           ),
@@ -821,6 +1004,104 @@ void main() {
     cache.resume();
     expect(cache.amounts, [BigInt.one, BigInt.from(6)]);
   });
+
+  test(
+    'first Vault move keeps all previous rows while sync holds Shielded',
+    () {
+      final previous = SyncState(
+        accountUuid: 'a',
+        hasBalanceData: true,
+        displaySpendableFreshness: SpendableBalanceFreshness.lastCompletedSync,
+        ironwoodBalance: BigInt.from(10),
+        transparentBalance: BigInt.from(3),
+        quantumSafeTotalBalance: BigInt.zero,
+      );
+      final incoming = _availableBalance(
+        BigInt.from(2),
+        vaultHome: rust_sync.VaultHomeBalance(
+          ironwood: BigInt.zero,
+          transparent: BigInt.zero,
+          quantumSafe: BigInt.from(9),
+        ),
+        vault: BigInt.from(9),
+      );
+      final partial = previous.withFetchedAccountData(
+        balance: incoming,
+        syncComplete: false,
+      );
+      expect(partial.homeBalances.shielded, BigInt.from(10));
+      expect(partial.spendableBalance, BigInt.from(2));
+      expect(partial.displayQuantumSafeBalance, BigInt.zero);
+      final demoted = partial.carryingTransparentAuthority(
+        privatePolicyMayApply: true,
+        crossesTip: false,
+      );
+      expect(demoted.homeBalances.transparent, BigInt.from(3));
+      expect(demoted.transparentBalance, BigInt.zero);
+      final other = partial.scopedToAccount('b');
+      expect(other.homeBalances.vault, isNull);
+      expect(other.homeBalances.shielded, BigInt.zero);
+      expect(partial.displayQuantumSafeTotalBalance, BigInt.from(9));
+      expect(partial.homeBalances.vault, BigInt.zero);
+      expect(partial.homeBalances.transparent, BigInt.from(3));
+      final complete = partial.withFetchedAccountData(
+        balance: incoming,
+        syncComplete: true,
+      );
+      expect(complete.homeBalances.vault, BigInt.from(9));
+      expect(complete.homeBalances.shielded, BigInt.from(2));
+      expect(complete.homeBalances.transparent, BigInt.zero);
+    },
+  );
+
+  test(
+    'cached Vault rows retain no spending authority and clear on cancellation',
+    () {
+      final rows = rust_sync.VaultHomeBalance(
+        ironwood: BigInt.from(10),
+        transparent: BigInt.from(7),
+        quantumSafe: BigInt.from(25),
+        quantumSafeConfirming: BigInt.from(5),
+      );
+      final cached = CachedWalletBalance(
+        _availableBalance(BigInt.from(4), vaultHome: rows),
+        DateTime.utc(2026),
+        quantumSafe: QuantumSafeBalanceSnapshot(
+          total: BigInt.from(25),
+          spendable: BigInt.zero,
+          tipHeight: 0,
+        ),
+      );
+      final restored = SyncState(
+        accountUuid: 'a',
+      ).withCachedBalance(CachedWalletBalance.decode(cached.encode())!);
+      expect(restored.homeHoldings, rows);
+      expect(restored.spendableBalance, BigInt.zero);
+      expect(
+        restored.transparentAuthority,
+        rust_sync.TransparentBalanceAuthority.lastKnown,
+      );
+      expect(restored.transparentLastKnownBalance, BigInt.from(7));
+      final gap = restored.withFetchedAccountData(
+        balance: _availableBalance(
+          BigInt.from(6),
+          vaultHome: rust_sync.VaultHomeBalance(
+            ironwood: BigInt.zero,
+            transparent: BigInt.zero,
+          ),
+        ),
+        syncComplete: true,
+      );
+      expect(gap.homeHoldings, rows);
+      expect(gap.spendableBalance, BigInt.from(6));
+      final current = gap.withFetchedAccountData(
+        balance: _availableBalance(BigInt.from(14)),
+        syncComplete: true,
+      );
+      expect(current.homeHoldings?.ironwood, isNull);
+      expect(current.spendableBalance, BigInt.from(14));
+    },
+  );
 
   test('cached balance decode tolerates damaged and future rows', () {
     expect(CachedWalletBalance.decode('{"version":2}'), isNull);
@@ -2333,6 +2614,21 @@ class _LifecycleTestSyncNotifier extends SyncNotifier {
   }
 }
 
+class _TestDiscovery extends QuantumSafeDiscovery {
+  _TestDiscovery(super.ref);
+  void Function()? onRefresh;
+  final accounts = <String>[];
+
+  @override
+  Future<void> refresh(
+    String accountUuid, {
+    HardwareKeyPolicy policy = HardwareKeyPolicy.storedOnly,
+  }) async {
+    accounts.add(accountUuid);
+    onRefresh?.call();
+  }
+}
+
 class _BalanceRefreshTestSyncNotifier extends SyncNotifier {
   _BalanceRefreshTestSyncNotifier(
     Future<String> Function() walletDbPathResolver, {
@@ -2512,7 +2808,12 @@ rust_sync.WalletBalance _availableBalance(
   BigInt amount, {
   BigInt? orchardPending,
   BigInt? transparent,
+  rust_sync.VaultHomeBalance? vaultHome,
+  BigInt? vault,
 }) => rust_sync.WalletBalance(
+  quantumSafeTotal: vault,
+  quantumSafeSpendable: vault == null ? null : BigInt.zero,
+  vaultHome: vaultHome,
   availability: rust_sync.WalletBalanceAvailability.available,
   transparentAuthority: rust_sync.TransparentBalanceAuthority.current,
   transparentPrivate: false,
@@ -2605,6 +2906,11 @@ class _TipUpgradeNotifier extends ChainUpgradeStatusNotifier {
   Future<void> refreshAtTip(BigInt tipHeight) async {}
 }
 
+class _PrivateQueries extends EnhancePirNotifier {
+  @override
+  bool build() => true;
+}
+
 class _NoPrivateQueries extends EnhancePirNotifier {
   @override
   bool build() => false;
@@ -2657,6 +2963,7 @@ class _TestBalanceCacheStore extends WalletBalanceCacheStore {
     required String network,
     required String accountUuid,
     required rust_sync.WalletBalance balance,
+    QuantumSafeBalanceSnapshot? quantumSafe,
   }) {
     saved.add(balance);
     cached = CachedWalletBalance.decode(

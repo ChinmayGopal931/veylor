@@ -7,9 +7,9 @@ import '../frb_generated.dart';
 import 'keystone.dart';
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
-// These functions are ignored because they are not marked as `pub`: `active_sync_account`, `api_broadcast_notices`, `api_proposal_result`, `api_transaction_info`, `catch`, `enhance_pir_enabled`, `fetch_block_time`, `migration_status_from_balance`, `near_swap_privacy_enabled`, `parse_network_and_migrate`, `payment_link_batch_pairs`, `run_full_sync_internal`, `to_wallet_action_sigs`, `to_wallet_migration_schedule`, `to_wallet_signed_messages`
+// These functions are ignored because they are not marked as `pub`: `active_sync_account`, `api_broadcast_notices`, `api_proposal_result`, `api_send_max_result`, `api_transaction_info`, `catch`, `enhance_pir_enabled`, `fetch_block_time`, `migration_status_from_balance`, `near_swap_privacy_enabled`, `parse_network_and_migrate`, `payment_link_batch_pairs`, `require_bonsai_funding`, `run_full_sync_internal`, `to_wallet_action_sigs`, `to_wallet_migration_schedule`, `to_wallet_signed_messages`
 // These types are ignored because they are neither used by any `pub` functions nor (for structs and enums) marked `#[frb(unignore)]`: `MempoolObserverState`
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `from`, `from`, `from`, `from`, `from`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `from`, `from`, `from`, `from`, `from`
 
 /// Set the desired sync mode. 0=none, 1=foreground, 2=background.
 /// The running sync loop checks this each batch and exits if mismatched.
@@ -359,7 +359,34 @@ Future<ProposalResult> proposePaymentLinkBatch({
   amountZatoshi: amountZatoshi,
 );
 
-/// Step 1: Propose a transfer. Returns proposal info including whether Sapling params are needed.
+/// Propose the explicit Quantum-Safe->Shield action; signing uses the ordinary Send pipeline.
+Future<QuantumSafeShieldProposal> proposeQuantumSafeShield({
+  required String dbPath,
+  required String network,
+  required String accountUuid,
+  required String sendFlowId,
+}) => RustLib.instance.api.crateApiSyncProposeQuantumSafeShield(
+  dbPath: dbPath,
+  network: network,
+  accountUuid: accountUuid,
+  sendFlowId: sendFlowId,
+);
+
+/// Review a same-account conversion with an exclusive funding pool.
+Future<QuantumSafeShieldProposal> proposeQuantumSafeConversion({
+  required String dbPath,
+  required String network,
+  required String accountUuid,
+  required String sendFlowId,
+  required String sourcePool,
+}) => RustLib.instance.api.crateApiSyncProposeQuantumSafeConversion(
+  dbPath: dbPath,
+  network: network,
+  accountUuid: accountUuid,
+  sendFlowId: sendFlowId,
+  sourcePool: sourcePool,
+);
+
 Future<ProposalResult> proposeSend({
   required String dbPath,
   required String network,
@@ -368,6 +395,7 @@ Future<ProposalResult> proposeSend({
   required String toAddress,
   required BigInt amountZatoshi,
   String? memo,
+  String? fundingPool,
 }) => RustLib.instance.api.crateApiSyncProposeSend(
   dbPath: dbPath,
   network: network,
@@ -376,6 +404,7 @@ Future<ProposalResult> proposeSend({
   toAddress: toAddress,
   amountZatoshi: amountZatoshi,
   memo: memo,
+  fundingPool: fundingPool,
 );
 
 Future<WalletFeePolicy> getWalletFeePolicy({
@@ -386,6 +415,22 @@ Future<WalletFeePolicy> getWalletFeePolicy({
   network: network,
 );
 
+/// Mobile Review has no proposal yet. This estimate neither reserves inputs
+/// nor asks the device for approval. Only the signed proposal is authoritative.
+Future<int> estimateLedgerPqCoins({
+  required String dbPath,
+  required String network,
+  required String accountUuid,
+  required String toAddress,
+  required BigInt amountZatoshi,
+}) => RustLib.instance.api.crateApiSyncEstimateLedgerPqCoins(
+  dbPath: dbPath,
+  network: network,
+  accountUuid: accountUuid,
+  toAddress: toAddress,
+  amountZatoshi: amountZatoshi,
+);
+
 /// Estimate the fee for a transfer without storing a proposal.
 Future<BigInt> estimateFee({
   required String dbPath,
@@ -394,6 +439,7 @@ Future<BigInt> estimateFee({
   required String toAddress,
   required BigInt amountZatoshi,
   String? memo,
+  String? fundingPool,
 }) => RustLib.instance.api.crateApiSyncEstimateFee(
   dbPath: dbPath,
   network: network,
@@ -401,6 +447,23 @@ Future<BigInt> estimateFee({
   toAddress: toAddress,
   amountZatoshi: amountZatoshi,
   memo: memo,
+  fundingPool: fundingPool,
+);
+
+/// Read-only Vault Max after fees. When hardware cannot sign the full payment,
+/// the signer limit carries the amount to fill and the device to name in the warning.
+Future<SendMaxEstimateResult> estimateVaultMax({
+  required String dbPath,
+  required String network,
+  required String accountUuid,
+  required String toAddress,
+  required String fundingPool,
+}) => RustLib.instance.api.crateApiSyncEstimateVaultMax(
+  dbPath: dbPath,
+  network: network,
+  accountUuid: accountUuid,
+  toAddress: toAddress,
+  fundingPool: fundingPool,
 );
 
 /// Estimate the maximum recipient amount for the current recipient and memo.
@@ -410,12 +473,14 @@ Future<SendMaxEstimateResult> estimateSendMax({
   required String accountUuid,
   required String toAddress,
   String? memo,
+  String? fundingPool,
 }) => RustLib.instance.api.crateApiSyncEstimateSendMax(
   dbPath: dbPath,
   network: network,
   accountUuid: accountUuid,
   toAddress: toAddress,
   memo: memo,
+  fundingPool: fundingPool,
 );
 
 /// Propose a Gift Card claim from its temporary wallet. Uses the claim
@@ -1455,6 +1520,98 @@ Future<BigInt> estimateSwapFundingFee({
   amountZatoshi: amountZatoshi,
 );
 
+/// Discover indexed Quantum-Safe receipts. A false result asks the unlocked signer for keys.
+/// Seed material is optional and zeroized on every path.
+Future<bool> refreshBonsaiAccount({
+  required String dbPath,
+  required String network,
+  required String lightwalletdUrl,
+  required String accountUuid,
+  Uint8List? mnemonicBytes,
+  String? password,
+}) => RustLib.instance.api.crateApiSyncRefreshBonsaiAccount(
+  dbPath: dbPath,
+  network: network,
+  lightwalletdUrl: lightwalletdUrl,
+  accountUuid: accountUuid,
+  mnemonicBytes: mnemonicBytes,
+  password: password,
+);
+
+/// Whether this build signs Quantum vault payments with a hardware wallet: a build with
+/// the `bonsai-hardware` feature.
+/// Dart offers hardware accounts the Quantum vault only when this is true.
+bool bonsaiHardwareEnabled() =>
+    RustLib.instance.api.crateApiSyncBonsaiHardwareEnabled();
+
+/// Runs Quantum-Safe discovery for a Keystone account and returns the key request to show
+/// the device as a `zcash-pczt` payload, or `None` once the account has every key it needs.
+Future<Uint8List?> bonsaiKeystoneKeyRequest({
+  required String dbPath,
+  required String network,
+  required String lightwalletdUrl,
+  required String accountUuid,
+}) => RustLib.instance.api.crateApiSyncBonsaiKeystoneKeyRequest(
+  dbPath: dbPath,
+  network: network,
+  lightwalletdUrl: lightwalletdUrl,
+  accountUuid: accountUuid,
+);
+
+/// Stores the receiver keys from the Keystone's reply to [`bonsai_keystone_key_request`].
+Future<void> bonsaiKeystoneProvision({
+  required String dbPath,
+  required String network,
+  required String accountUuid,
+  required List<int> reply,
+}) => RustLib.instance.api.crateApiSyncBonsaiKeystoneProvision(
+  dbPath: dbPath,
+  network: network,
+  accountUuid: accountUuid,
+  reply: reply,
+);
+
+/// Returns the `zcash-pczt` payload Keystone signs for a Quantum-Safe proposal, or `None`
+/// when the proposal is an ordinary one, as every proposal is without `bonsai-hardware`.
+Future<Uint8List?> bonsaiKeystoneSignRequest({
+  required String dbPath,
+  required BigInt proposalId,
+  required String sendFlowId,
+}) => RustLib.instance.api.crateApiSyncBonsaiKeystoneSignRequest(
+  dbPath: dbPath,
+  proposalId: proposalId,
+  sendFlowId: sendFlowId,
+);
+
+/// How long the Keystone takes to sign a reviewed Quantum-Safe proposal and Vizor to scan
+/// its reply, or `None` when the proposal is an ordinary one or not a Keystone account's,
+/// as every proposal is without `bonsai-hardware`.
+Future<ApiKeystoneSigningTime?> bonsaiKeystoneSigningTime({
+  required String dbPath,
+  required BigInt proposalId,
+  required String sendFlowId,
+}) => RustLib.instance.api.crateApiSyncBonsaiKeystoneSigningTime(
+  dbPath: dbPath,
+  proposalId: proposalId,
+  sendFlowId: sendFlowId,
+);
+
+/// Stores and broadcasts a Quantum-Safe payment from the PCZT Keystone signed for
+/// [`bonsai_keystone_sign_request`].
+Future<ExecuteProposalResult> bonsaiKeystoneFinish({
+  required String dbPath,
+  required String lightwalletdUrl,
+  required BigInt proposalId,
+  required String sendFlowId,
+  required List<int> signedPczt,
+}) => RustLib.instance.api.crateApiSyncBonsaiKeystoneFinish(
+  dbPath: dbPath,
+  lightwalletdUrl: lightwalletdUrl,
+  proposalId: proposalId,
+  sendFlowId: sendFlowId,
+  signedPczt: signedPczt,
+);
+
 /// One mined transaction's net effect on an account's balance, at the block
 /// that mined it.
 class AccountBalanceDelta {
@@ -1574,15 +1731,27 @@ class AddressValidationResult {
   final String addressType;
   final bool wrongNetwork;
 
+  /// Equivalent TEX address for a valid P2PKH recipient; absent for every other kind.
+  final String? texAddress;
+
+  /// This recipient cannot be paid from a Post-quantum vault.
+  final bool vaultUnsupported;
+
   const AddressValidationResult({
     required this.isValid,
     required this.addressType,
     required this.wrongNetwork,
+    this.texAddress,
+    this.vaultUnsupported = false,
   });
 
   @override
   int get hashCode =>
-      isValid.hashCode ^ addressType.hashCode ^ wrongNetwork.hashCode;
+      isValid.hashCode ^
+      addressType.hashCode ^
+      wrongNetwork.hashCode ^
+      texAddress.hashCode ^
+      vaultUnsupported.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -1591,7 +1760,9 @@ class AddressValidationResult {
           runtimeType == other.runtimeType &&
           isValid == other.isValid &&
           addressType == other.addressType &&
-          wrongNetwork == other.wrongNetwork;
+          wrongNetwork == other.wrongNetwork &&
+          texAddress == other.texAddress &&
+          vaultUnsupported == other.vaultUnsupported;
 }
 
 /// The durable transparent policy a reconciliation applied.
@@ -1667,10 +1838,39 @@ class ApiGiftCardCheckProgress {
           complete == other.complete;
 }
 
-/// Event emitted by the mempool observer when a wallet-relevant
-/// transaction appears on lightwalletd's mempool stream. Mirrored
-/// one-to-one from `sync_engine::mempool::MempoolTxEvent` for FRB
-/// codegen.
+/// How long a Keystone takes over a reviewed Quantum-Safe payment.
+class ApiKeystoneSigningTime {
+  /// The coins the payment spends.
+  final int coins;
+
+  /// About how many seconds the Keystone takes to sign them.
+  final int signSeconds;
+
+  /// About how many seconds scanning the Keystone's signed reply takes.
+  final int scanSeconds;
+
+  const ApiKeystoneSigningTime({
+    required this.coins,
+    required this.signSeconds,
+    required this.scanSeconds,
+  });
+
+  @override
+  int get hashCode =>
+      coins.hashCode ^ signSeconds.hashCode ^ scanSeconds.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is ApiKeystoneSigningTime &&
+          runtimeType == other.runtimeType &&
+          coins == other.coins &&
+          signSeconds == other.signSeconds &&
+          scanSeconds == other.scanSeconds;
+}
+
+/// A wallet-relevant transaction, a clean stream end, or an advancing
+/// chain tip observed before the mempool observer resubscribes.
 class ApiMempoolTxEvent {
   /// Lower-case hex of the tx id.
   final String txidHex;
@@ -1694,11 +1894,15 @@ class ApiMempoolTxEvent {
   /// its next poll.
   final bool newBlock;
 
+  /// An advancing tip read by this observer before resubscribing.
+  final int? observedTipHeight;
+
   const ApiMempoolTxEvent({
     required this.txidHex,
     required this.accountUuids,
     required this.matched,
     required this.newBlock,
+    this.observedTipHeight,
   });
 
   @override
@@ -1706,7 +1910,8 @@ class ApiMempoolTxEvent {
       txidHex.hashCode ^
       accountUuids.hashCode ^
       matched.hashCode ^
-      newBlock.hashCode;
+      newBlock.hashCode ^
+      observedTipHeight.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -1716,7 +1921,48 @@ class ApiMempoolTxEvent {
           txidHex == other.txidHex &&
           accountUuids == other.accountUuids &&
           matched == other.matched &&
-          newBlock == other.newBlock;
+          newBlock == other.newBlock &&
+          observedTipHeight == other.observedTipHeight;
+}
+
+/// How far a hardware wallet's limit on coins per Quantum-Safe payment falls
+/// short. It comes with [`ApiWalletErrorCode::QuantumSafeSignerLimit`].
+class ApiSignerLimit {
+  /// The device's name, such as "Keystone".
+  final String device;
+
+  /// The most coins of the account the device signs in one payment.
+  final int coins;
+
+  /// The coins the refused payment needs.
+  final int needed;
+
+  /// The most the account can send now, in zatoshis.
+  final BigInt sendableZatoshi;
+
+  const ApiSignerLimit({
+    required this.device,
+    required this.coins,
+    required this.needed,
+    required this.sendableZatoshi,
+  });
+
+  @override
+  int get hashCode =>
+      device.hashCode ^
+      coins.hashCode ^
+      needed.hashCode ^
+      sendableZatoshi.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is ApiSignerLimit &&
+          runtimeType == other.runtimeType &&
+          device == other.device &&
+          coins == other.coins &&
+          needed == other.needed &&
+          sendableZatoshi == other.sendableZatoshi;
 }
 
 /// Progress of one additional scan cycle; absent during ordinary syncing.
@@ -1868,13 +2114,20 @@ class ApiWalletError implements FrbException {
   final ApiWalletErrorCode code;
   final String message;
 
-  const ApiWalletError({required this.code, required this.message});
+  /// Set with [`ApiWalletErrorCode::QuantumSafeSignerLimit`].
+  final ApiSignerLimit? signerLimit;
+
+  const ApiWalletError({
+    required this.code,
+    required this.message,
+    this.signerLimit,
+  });
 
   @override
   String toString() => message;
 
   @override
-  int get hashCode => code.hashCode ^ message.hashCode;
+  int get hashCode => code.hashCode ^ message.hashCode ^ signerLimit.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -1882,7 +2135,8 @@ class ApiWalletError implements FrbException {
       other is ApiWalletError &&
           runtimeType == other.runtimeType &&
           code == other.code &&
-          message == other.message;
+          message == other.message &&
+          signerLimit == other.signerLimit;
 }
 
 /// What the app should do about a failure, beyond showing its message.
@@ -1949,6 +2203,15 @@ enum ApiWalletErrorCode {
 
   /// A Gift Card group too large for a Ledger to sign.
   paymentLinkBatchLedgerTooLarge,
+
+  /// A payment into Sapling after NU8, which consensus refuses. Retrying
+  /// cannot help; the recipient needs another address.
+  saplingDepositAfterNu8,
+
+  /// A Quantum-Safe payment needing more coins than the account's hardware
+  /// wallet signs in one payment. `ApiWalletError.signer_limit` says how
+  /// many fit and how much the account can send now.
+  quantumSafeSignerLimit,
 }
 
 class BlockMetaInfo {
@@ -3074,9 +3337,12 @@ class PaymentLinkSpendEvidence {
           verifiedHeight == other.verifiedHeight;
 }
 
-/// Shielded funds one transaction gave the account that are short of
+/// Funds one transaction gave the account that are short of
 /// confirmations: its change, or what it received.
 class PendingSpendableEntry {
+  /// sapling, orchard, ironwood or quantum_safe.
+  final String pool;
+
   /// As [`TransactionInfo::txid_hex`].
   final String txidHex;
 
@@ -3092,6 +3358,7 @@ class PendingSpendableEntry {
   final int confirmations;
 
   const PendingSpendableEntry({
+    required this.pool,
     required this.txidHex,
     required this.isChange,
     required this.value,
@@ -3101,6 +3368,7 @@ class PendingSpendableEntry {
 
   @override
   int get hashCode =>
+      pool.hashCode ^
       txidHex.hashCode ^
       isChange.hashCode ^
       value.hashCode ^
@@ -3112,6 +3380,7 @@ class PendingSpendableEntry {
       identical(this, other) ||
       other is PendingSpendableEntry &&
           runtimeType == other.runtimeType &&
+          pool == other.pool &&
           txidHex == other.txidHex &&
           isChange == other.isChange &&
           value == other.value &&
@@ -3142,6 +3411,37 @@ class ProposalResult {
           proposalId == other.proposalId &&
           needsSaplingParams == other.needsSaplingParams &&
           feeZatoshi == other.feeZatoshi;
+}
+
+class QuantumSafeShieldProposal {
+  final BigInt proposalId;
+  final BigInt amountZatoshi;
+  final BigInt feeZatoshi;
+  final String toAddress;
+
+  const QuantumSafeShieldProposal({
+    required this.proposalId,
+    required this.amountZatoshi,
+    required this.feeZatoshi,
+    required this.toAddress,
+  });
+
+  @override
+  int get hashCode =>
+      proposalId.hashCode ^
+      amountZatoshi.hashCode ^
+      feeZatoshi.hashCode ^
+      toAddress.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is QuantumSafeShieldProposal &&
+          runtimeType == other.runtimeType &&
+          proposalId == other.proposalId &&
+          amountZatoshi == other.amountZatoshi &&
+          feeZatoshi == other.feeZatoshi &&
+          toAddress == other.toAddress;
 }
 
 class ScanRangeInfo {
@@ -3665,6 +3965,18 @@ class TransactionInfo {
   /// A provisional debit is a net amount, not a payment amount.
   final bool provisional;
 
+  /// Whether the entry is provisional only because private recovery is
+  /// still checking its transparent side, or its history has not been read
+  /// yet (as right after Private queries is turned on). False for an entry
+  /// that waits on scanning or lacks payment details.
+  final bool awaitsPrivateCheck;
+
+  /// Whether every effect the account has in the entry is settled: no
+  /// scan or private check still running can change it. A provisional
+  /// entry whose effects are settled stays provisional until the wallet
+  /// learns more another way.
+  final bool effectsSettled;
+
   /// Whether `display_amount` is a balance movement that retains its fee,
   /// rather than an established payment. Show it as a net change, including
   /// when the account's fee share is unknown.
@@ -3689,6 +4001,8 @@ class TransactionInfo {
     required this.createdTime,
     required this.detailsComplete,
     required this.provisional,
+    this.awaitsPrivateCheck = false,
+    this.effectsSettled = false,
     required this.amountIncludesFee,
   });
 
@@ -3712,6 +4026,8 @@ class TransactionInfo {
       createdTime.hashCode ^
       detailsComplete.hashCode ^
       provisional.hashCode ^
+      awaitsPrivateCheck.hashCode ^
+      effectsSettled.hashCode ^
       amountIncludesFee.hashCode;
 
   @override
@@ -3737,6 +4053,8 @@ class TransactionInfo {
           createdTime == other.createdTime &&
           detailsComplete == other.detailsComplete &&
           provisional == other.provisional &&
+          awaitsPrivateCheck == other.awaitsPrivateCheck &&
+          effectsSettled == other.effectsSettled &&
           amountIncludesFee == other.amountIncludesFee;
 }
 
@@ -3910,7 +4228,43 @@ class TxDataRequest {
           blockRangeEnd == other.blockRangeEnd;
 }
 
+/// Display-only totals from one validated ordinary and PQ read. Empty amounts
+/// mean a known vault transfer needs a previous complete snapshot.
+class VaultHomeBalance {
+  final BigInt? ironwood;
+  final BigInt? transparent;
+  final BigInt? quantumSafe;
+
+  /// Incoming Vault funds awaiting indexing or confirmation, excluding locks.
+  final BigInt? quantumSafeConfirming;
+
+  const VaultHomeBalance({
+    this.ironwood,
+    this.transparent,
+    this.quantumSafe,
+    this.quantumSafeConfirming,
+  });
+
+  @override
+  int get hashCode =>
+      ironwood.hashCode ^
+      transparent.hashCode ^
+      quantumSafe.hashCode ^
+      quantumSafeConfirming.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is VaultHomeBalance &&
+          runtimeType == other.runtimeType &&
+          ironwood == other.ironwood &&
+          transparent == other.transparent &&
+          quantumSafe == other.quantumSafe &&
+          quantumSafeConfirming == other.quantumSafeConfirming;
+}
+
 class WalletBalance {
+  final VaultHomeBalance? vaultHome;
   final WalletBalanceAvailability availability;
   final TransparentBalanceAuthority transparentAuthority;
 
@@ -3927,6 +4281,10 @@ class WalletBalance {
   /// current amount lasts only until the chain moves past the private
   /// ledger's coverage.
   final bool transparentPrivate;
+
+  /// Confirmed Quantum-Safe funds; separate from legacy transparent/shielding balances.
+  final BigInt? quantumSafeTotal;
+  final BigInt? quantumSafeSpendable;
   final BigInt transparent;
   final BigInt sapling;
   final BigInt orchard;
@@ -3958,7 +4316,7 @@ class WalletBalance {
   /// Sum of spendable + locked + pending balances across all pools.
   final BigInt total;
 
-  /// The shielded pending value that waits only on confirmations, by
+  /// The pending value that waits only on confirmations, by pool and
   /// transaction, read in the same snapshot as the amounts above. Empty
   /// while the wallet still has older blocks to scan; pending value it does
   /// not list has no known wait.
@@ -3969,11 +4327,14 @@ class WalletBalance {
   final int pendingSpendableTipHeight;
 
   const WalletBalance({
+    this.vaultHome,
     required this.availability,
     required this.transparentAuthority,
     this.transparentLastKnown,
     this.transparentStop,
     required this.transparentPrivate,
+    this.quantumSafeTotal,
+    this.quantumSafeSpendable,
     required this.transparent,
     required this.sapling,
     required this.orchard,
@@ -3998,11 +4359,14 @@ class WalletBalance {
 
   @override
   int get hashCode =>
+      vaultHome.hashCode ^
       availability.hashCode ^
       transparentAuthority.hashCode ^
       transparentLastKnown.hashCode ^
       transparentStop.hashCode ^
       transparentPrivate.hashCode ^
+      quantumSafeTotal.hashCode ^
+      quantumSafeSpendable.hashCode ^
       transparent.hashCode ^
       sapling.hashCode ^
       orchard.hashCode ^
@@ -4029,11 +4393,14 @@ class WalletBalance {
       identical(this, other) ||
       other is WalletBalance &&
           runtimeType == other.runtimeType &&
+          vaultHome == other.vaultHome &&
           availability == other.availability &&
           transparentAuthority == other.transparentAuthority &&
           transparentLastKnown == other.transparentLastKnown &&
           transparentStop == other.transparentStop &&
           transparentPrivate == other.transparentPrivate &&
+          quantumSafeTotal == other.quantumSafeTotal &&
+          quantumSafeSpendable == other.quantumSafeSpendable &&
           transparent == other.transparent &&
           sapling == other.sapling &&
           orchard == other.orchard &&

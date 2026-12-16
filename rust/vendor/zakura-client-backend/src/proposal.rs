@@ -6,6 +6,7 @@ use std::{
 };
 
 use nonempty::NonEmpty;
+use zcash_keys::address::Address;
 use zcash_primitives::transaction::{TxId, TxVersion};
 use zcash_protocol::{
     PoolType, ShieldedPool,
@@ -29,6 +30,8 @@ use crate::{
 #[derive(Debug, Clone)]
 #[non_exhaustive]
 pub enum ProposalError {
+    /// At NU8, a step producing Sapling outputs must spend only Sapling funds.
+    SaplingOutputWithExternalInput,
     /// The padded transaction cannot fit in any block at the proposed target height.
     ShieldedBudget(&'static str),
     /// A saved proposal targets another branch and must be rebuilt before authorization.
@@ -77,6 +80,8 @@ pub enum ProposalError {
     /// There was a mismatch between the payments in the proposal's transaction request
     /// and the payment pool selection values.
     PaymentPoolsMismatch,
+    /// The indexed payment specifies an address expiry height or time that the wallet cannot enforce.
+    UnsupportedAddressExpiry(usize),
     /// The proposal tried to spend a change output. Mark the `ChangeValue` as ephemeral if this is intended.
     SpendsChange(StepOutput),
     /// The proposal results in an invalid payment request according to ZIP-321.
@@ -138,6 +143,10 @@ impl Display for ProposalError {
                 f,
                 "Saved proposal targets {proposed:?}, current branch is {current:?}; rebuild and re-sign"
             ),
+            ProposalError::SaplingOutputWithExternalInput => write!(
+                f,
+                "From NU8 activation, a transaction with Sapling outputs can spend only Sapling funds."
+            ),
             ProposalError::ShieldedBudget(reason) => write!(
                 f,
                 "Oversized shielded transaction: {reason}; reduce the payment or split the inputs"
@@ -194,6 +203,10 @@ impl Display for ProposalError {
             ProposalError::PaymentPoolsMismatch => write!(
                 f,
                 "The chosen payment pools did not match the payments of the transaction request."
+            ),
+            ProposalError::UnsupportedAddressExpiry(index) => write!(
+                f,
+                "Payment {index} specifies an address expiry. Request a payment address without expiry."
             ),
             ProposalError::SpendsChange(r) => write!(
                 f,
@@ -381,7 +394,9 @@ impl<FeeRuleT, NoteRef> Proposal<FeeRuleT, NoteRef> {
     /// Constructs a validated [`Proposal`] having only a single step from its constituent parts.
     ///
     /// This operation validates the proposal for balance consistency and agreement between
-    /// the `is_shielding` flag and the structure of the proposal.
+    /// the `is_shielding` flag and the structure of the proposal. Each payment must have a
+    /// receiver the wallet can build in its assigned pool. Addresses with an expiry height
+    /// or time are rejected with [`ProposalError::UnsupportedAddressExpiry`].
     ///
     /// Parameters:
     /// * `transaction_request`: The ZIP 321 transaction request describing the payments to be
@@ -442,6 +457,31 @@ impl<FeeRuleT, NoteRef> Proposal<FeeRuleT, NoteRef> {
         let current = BranchId::for_height(params, current_target);
         if proposed != current {
             return Err(ProposalError::ObsoleteConsensusBranch { proposed, current });
+        }
+        self.validate_for_proposed_target(params)
+    }
+
+    /// Checks the activation-dependent wallet rules for every transaction in this proposal.
+    pub fn validate_for_proposed_target(
+        &self,
+        params: &impl zcash_protocol::consensus::Parameters,
+    ) -> Result<(), ProposalError> {
+        if params.is_nu_active(
+            zcash_protocol::consensus::NetworkUpgrade::Nu8,
+            self.min_target_height.into(),
+        ) {
+            for step in &self.steps {
+                // A Sapling spend with no requested output still creates padded outputs.
+                // The builder currently supports only transparent inputs from earlier steps.
+                if step.involves(PoolType::SAPLING)
+                    && (step.input_in_pool(PoolType::TRANSPARENT)
+                        || !step.prior_step_inputs().is_empty()
+                        || step.input_in_pool(PoolType::ORCHARD)
+                        || step.input_in_pool(PoolType::IRONWOOD))
+                {
+                    return Err(ProposalError::SaplingOutputWithExternalInput);
+                }
+            }
         }
         self.validate_shielded_budget(params)
     }
@@ -641,6 +681,28 @@ pub(crate) fn produces_shielded_bundle(
             .any(|change| matches!(change.output_pool(), PoolType::Shielded(_)))
 }
 
+/// Checks the receiver the wallet would use for this payment, including address-wide
+/// constraints that still apply after the builder extracts an individual receiver.
+pub(crate) fn validate_payment_recipient(
+    payment_index: usize,
+    address: &Address,
+    pool: PoolType,
+) -> Result<(), ProposalError> {
+    if let Address::Unified(ua) = address
+        && (ua.expiry_height().is_some() || ua.expiry_time().is_some())
+    {
+        return Err(ProposalError::UnsupportedAddressExpiry(payment_index));
+    }
+
+    // The wallet address API checks for a buildable receiver. The raw ZIP 316
+    // pool check also accepts PQ receivers for the legacy transparent builder.
+    if address.can_receive_as(pool) {
+        Ok(())
+    } else {
+        Err(ProposalError::PaymentPoolsMismatch)
+    }
+}
+
 impl<NoteRef> Step<NoteRef> {
     /// Constructs a validated [`Step`] from its constituent parts.
     ///
@@ -689,17 +751,12 @@ impl<NoteRef> Step<NoteRef> {
         }
         for (idx, pool) in &payment_pools {
             if let Some(payment) = transaction_request.payments().get(idx) {
-                // Ironwood notes are Orchard-shaped and delivered to the recipient's Orchard
-                // receiver, so an Ironwood-pool payment is valid whenever the recipient can
-                // receive Orchard.
-                let deliverable = payment.recipient_address().can_receive_as(*pool)
-                    || (*pool == PoolType::IRONWOOD
-                        && payment
-                            .recipient_address()
-                            .can_receive_as(PoolType::ORCHARD));
-                if !deliverable {
-                    return Err(ProposalError::PaymentPoolsMismatch);
-                }
+                let address = payment
+                    .recipient_address()
+                    .clone()
+                    .convert()
+                    .map_err(|_| ProposalError::PaymentPoolsMismatch)?;
+                validate_payment_recipient(*idx, &address, *pool)?;
                 if payment.amount().is_none() {
                     return Err(ProposalError::PaymentAmountMissing(*idx));
                 }
@@ -1725,8 +1782,8 @@ mod tests {
     ) -> Result<Step<u32>, ProposalError> {
         let sk: SpendingKey = Option::from(SpendingKey::from_bytes([0x2a; 32])).unwrap();
         let recipient = FullViewingKey::from(&sk).address_at(0u32, zip32::Scope::External);
-        let ua = UnifiedAddress::from_receivers(Some(recipient), None, None).unwrap();
-        let to = Address::Unified(ua).to_zcash_address(&Network::TestNetwork);
+        let ua = UnifiedAddress::from_receivers(Some(recipient), None, None, None, None).unwrap();
+        let to = Address::from(ua).to_zcash_address(&Network::TestNetwork);
 
         let request = TransactionRequest::new(vec![
             zip321::Payment::new(
@@ -1977,6 +2034,103 @@ mod tests {
                 .orchard_action_count(BundlePadding::UNPADDED, BundleVersion::orchard_v3()),
             Ok(2 * half + 2)
         );
+    }
+
+    #[test]
+    fn nu8_sapling_outputs_require_sapling_only_funding() {
+        use transparent::{
+            address::TransparentAddress,
+            bundle::{OutPoint, TxOut},
+        };
+        use zcash_protocol::local_consensus::LocalNetwork;
+
+        let first = Some(1.into());
+        let activation = BlockHeight::from_u32(101);
+        let network = LocalNetwork {
+            overwinter: first,
+            sapling: first,
+            blossom: first,
+            heartwood: first,
+            canopy: first,
+            nu5: first,
+            nu6: first,
+            nu6_1: first,
+            nu6_2: first,
+            nu6_3: first,
+            nu7: first,
+            nu8: Some(activation),
+        };
+        let check = |step, allowed| {
+            let mut proposal = Proposal {
+                fee_rule: (),
+                min_target_height: (activation - 1).into(),
+                confirmations_policy: ConfirmationsPolicy::default(),
+                steps: NonEmpty::singleton(step),
+                proposed_version: None,
+            };
+            proposal.validate_for_proposed_target(&network).unwrap();
+            proposal.min_target_height = activation.into();
+            let result = proposal.validate_for_current_target(&network, activation);
+            if allowed {
+                result.unwrap();
+            } else {
+                assert!(matches!(
+                    result,
+                    Err(ProposalError::SaplingOutputWithExternalInput)
+                ));
+            }
+        };
+        let address = sapling::zip32::ExtendedSpendingKey::master(&[7; 32])
+            .to_diversifiable_full_viewing_key()
+            .default_address()
+            .1;
+        let note = Note::Sapling(sapling::Note::from_parts(
+            address,
+            sapling::value::NoteValue::from_raw(50_000),
+            sapling::Rseed::AfterZip212([3; 32]),
+        ));
+        let sapling_step = step_with_notes(vec![note]);
+        // A Sapling spend may withdraw to another pool. Its padded Sapling outputs
+        // also mean that adding any outside input makes the step ineligible.
+        check(sapling_step.clone(), true);
+        let mut mixed = sapling_step.clone();
+        mixed.transparent_inputs.push(
+            crate::wallet::WalletTransparentOutput::from_parts(
+                OutPoint::new([1; 32], 0),
+                TxOut::new(
+                    Zatoshis::const_from_u64(20_000),
+                    TransparentAddress::PublicKeyHash([1; 20]).script().into(),
+                ),
+                None,
+                None,
+                None,
+                None,
+            )
+            .unwrap(),
+        );
+        check(mixed, false);
+        let mut previous = sapling_step;
+        previous.prior_step_inputs.push(super::StepOutput::new(
+            0,
+            super::StepOutputIndex::Payment(0),
+        ));
+        check(previous, false);
+        for notes in [
+            orchard_and_ironwood_notes((1, 50_000), (0, 0)),
+            orchard_and_ironwood_notes((0, 0), (1, 50_000)),
+        ] {
+            check(
+                step_with_notes_and_change(
+                    notes.clone(),
+                    vec![shielded_change(ShieldedPool::Sapling, 1)],
+                ),
+                false,
+            );
+            let mut payment = step_with_notes(notes);
+            check(payment.clone(), true);
+            payment.payment_pools.insert(0, PoolType::SAPLING);
+            check(payment, false);
+        }
     }
 
     // A `Step` does not necessarily come from this wallet's own input selection: a proposal crosses

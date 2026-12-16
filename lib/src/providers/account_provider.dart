@@ -1,3 +1,4 @@
+import '../features/send/services/quantum_safe_operation_lifecycle.dart';
 import 'dart:async';
 import 'account_initialization_provider.dart';
 import 'dart:convert';
@@ -43,13 +44,14 @@ import '../features/payment_links/services/payment_link_received_store.dart';
 import '../features/payment_links/models/vizor_payment_link.dart';
 import '../features/payment_links/services/payment_link_recovery_store.dart';
 import '../features/voting/voting_flow_models.dart';
-import '../rust/api/sync.dart' as rust_sync;
+import '../features/quantum_safe/post_quantum_native.dart' as rust_sync;
 import '../rust/api/voting.dart' as rust_voting;
 import '../rust/api/wallet.dart' as rust_wallet;
 import 'account_models.dart';
 import 'wallet_balance_cache_provider.dart';
 import 'app_security_provider.dart';
 import 'hide_balance_on_unlock_provider.dart';
+import 'home_announcement_provider.dart';
 import 'enhance_pir_provider.dart';
 import 'private_usd_lifecycle_provider.dart';
 import 'public_details_loads_provider.dart';
@@ -1883,12 +1885,14 @@ class AccountNotifier extends AsyncNotifier<AccountState> {
     final giftTracking = ref.read(giftCardTrackingLifecycleProvider);
     final shareTracking = ref.read(votingShareTrackingRegistryProvider);
     final ledgerLifecycle = ref.read(ledgerOperationLifecycleProvider);
+    final quantumLifecycle = ref.read(quantumSafeOperationLifecycleProvider);
     final publicLoads = ref.read(publicDetailsLoadsProvider);
     final privateUsd = ref.read(privateUsdLifecycleProvider);
     final balanceCache = ref.read(walletBalanceCacheProvider);
     final cacheDrained = balanceCache.suspendAndDrain();
     try {
       await cacheDrained;
+      await quantumLifecycle.quiesceAndDrain();
       await ledgerLifecycle.quiesceAndDrain();
       await publicLoads.quiesceAndDrain();
       _storage.invalidatePendingSecretOperations();
@@ -1916,6 +1920,7 @@ class AccountNotifier extends AsyncNotifier<AccountState> {
     } finally {
       balanceCache.resume();
       ledgerLifecycle.resume();
+      quantumLifecycle.resume();
       publicLoads.resume();
       claimLifecycle.resume();
       privateUsd.resume();
@@ -2171,6 +2176,7 @@ class AccountNotifier extends AsyncNotifier<AccountState> {
     final giftTracking = ref.read(giftCardTrackingLifecycleProvider);
     final shareTracking = ref.read(votingShareTrackingRegistryProvider);
     final ledgerLifecycle = ref.read(ledgerOperationLifecycleProvider);
+    final quantumLifecycle = ref.read(quantumSafeOperationLifecycleProvider);
     final publicLoads = ref.read(publicDetailsLoadsProvider);
     final privateUsd = ref.read(privateUsdLifecycleProvider);
     final balanceCache = ref.read(walletBalanceCacheProvider);
@@ -2182,6 +2188,7 @@ class AccountNotifier extends AsyncNotifier<AccountState> {
     try {
       final cacheDrained = balanceCache.suspendAndDrain();
       await cacheDrained;
+      await quantumLifecycle.quiesceAndDrain();
       await ledgerLifecycle.quiesceAndDrain();
       await publicLoads.quiesceAndDrain();
       _storage.invalidatePendingSecretOperations();
@@ -2213,6 +2220,7 @@ class AccountNotifier extends AsyncNotifier<AccountState> {
     } finally {
       balanceCache.resume();
       ledgerLifecycle.resume();
+      quantumLifecycle.resume();
       publicLoads.resume();
       if (resumeClaimLifecycle) {
         claimLifecycle.resume();
@@ -2495,6 +2503,13 @@ class AccountNotifier extends AsyncNotifier<AccountState> {
         WalletResetException(cause: e, dbDeleted: dbDeleted),
         st,
       );
+    }
+    try {
+      await ref
+          .read(homeAnnouncementHistoryProvider.notifier)
+          .excludeAfterWalletReset();
+    } catch (e) {
+      log('resetWallet: failed to exclude the current announcement: $e');
     }
     // Clear the account state BEFORE flipping security back to locked: the
     // router derives requiresUnlock from hasWallet && !isUnlocked, so the
@@ -2780,6 +2795,7 @@ class AccountNotifier extends AsyncNotifier<AccountState> {
     required int zip32Index,
     required int birthdayHeight,
     String profilePictureId = kDefaultProfilePictureId,
+    String? hardwareReceiveKey,
     LedgerConnectionTransport? connectionTransport,
     String? ledgerDeviceId,
     String? ledgerDeviceName,
@@ -2794,6 +2810,7 @@ class AccountNotifier extends AsyncNotifier<AccountState> {
           zip32Index: zip32Index,
           birthdayHeight: birthdayHeight,
           profilePictureId: profilePictureId,
+          hardwareReceiveKey: hardwareReceiveKey,
           connectionTransport: connectionTransport,
           ledgerDeviceId: ledgerDeviceId,
           ledgerDeviceName: ledgerDeviceName,
@@ -2808,6 +2825,7 @@ class AccountNotifier extends AsyncNotifier<AccountState> {
     required int zip32Index,
     required int birthdayHeight,
     String profilePictureId = kDefaultProfilePictureId,
+    String? hardwareReceiveKey,
     LedgerConnectionTransport? connectionTransport,
     String? ledgerDeviceId,
     String? ledgerDeviceName,
@@ -2874,6 +2892,7 @@ class AccountNotifier extends AsyncNotifier<AccountState> {
         zip32Index: zip32Index,
         birthdayHeight: BigInt.from(birthdayHeight),
         hardwareSignerKind: HardwareSignerKind.ledger.name,
+        hardwareReceiveKey: hardwareReceiveKey,
       );
       final accountUuid = result.accountUuid;
       final address = result.unifiedAddress;

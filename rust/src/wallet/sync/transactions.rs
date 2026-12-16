@@ -246,10 +246,11 @@ pub(crate) fn get_wallet_balance(
         .expect("get_wallet_balances returns one entry per requested account"))
 }
 
-/// One transaction's shielded outputs to an account that are waiting only on
+/// One transaction's outputs in one pool to an account that are waiting only on
 /// confirmations: its change, or the funds it received from elsewhere.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub(crate) struct PendingSpendable {
+    pub pool: &'static str,
     pub txid: Vec<u8>,
     /// The account's own change, as opposed to funds received.
     pub is_change: bool,
@@ -632,7 +633,8 @@ pub fn set_transaction_status(
 
 // ======================== Transaction History ========================
 
-#[cfg_attr(test, derive(Debug, PartialEq, Eq))]
+#[cfg_attr(test, derive(Debug))]
+#[derive(Clone, PartialEq, Eq)]
 pub(crate) struct TransactionInfo {
     pub txid_hex: String,
     pub mined_height: u64,
@@ -659,6 +661,15 @@ pub(crate) struct TransactionInfo {
     /// Whether later discovery or enhancement can still change this row. A
     /// provisional net debit is not a payment amount.
     pub provisional: bool,
+    /// Whether the row is provisional because private recovery is still
+    /// checking its transparent side; see
+    /// [`HistoryCompleteness::awaits_private_check`].
+    pub awaits_private_check: bool,
+    /// Whether every effect the account has in the transaction is settled:
+    /// no scan or private check still running can change the row. A
+    /// provisional row whose effects are settled stays provisional until the
+    /// wallet learns more another way.
+    pub effects_settled: bool,
     /// Whether `display_amount` is a balance movement that retains its fee,
     /// rather than an established payment. Show it as a net change, including
     /// when the account's fee share is unknown.
@@ -779,6 +790,10 @@ struct TxBase {
     created: Option<String>,
     created_time: u64,
     spent_orchard_note: bool,
+    /// The funding transaction of the ZIP 320 pair this transaction belongs
+    /// to, when the pair is known only by its spend (see
+    /// [`link_funding_steps`]). Set on both transactions of the pair.
+    funding_link: Option<i64>,
     history: HistoryCompleteness,
 }
 
@@ -824,6 +839,15 @@ struct HistoryCompleteness {
     has_transparent_outputs: Option<bool>,
     details_complete: bool,
     provisional: bool,
+    /// Whether what keeps the entry provisional is private recovery checking
+    /// its transparent side: only transparent effects are unsettled, or the
+    /// history has not been read yet (as right after Private queries is
+    /// turned on). Shielded effects settle once scanned; missing payment
+    /// details are not the check's to finish.
+    awaits_private_check: bool,
+    /// Whether every owned effect is settled; false until the history read
+    /// reports.
+    effects_settled: bool,
     /// The library's classification of the account's side, once read. A net
     /// reconstruction (a privately recovered mixed shielding) has a final
     /// movement but no attributed fee or payment; see
@@ -855,6 +879,8 @@ impl HistoryCompleteness {
             has_transparent_outputs: None,
             details_complete: true,
             provisional: false,
+            awaits_private_check: false,
+            effects_settled: true,
             classification: Some(HistoryClassification::Reconstructed),
             fee: match (base.total_spent > 0, base.fee) {
                 (false, _) => Fee::NotApplicable,
@@ -871,10 +897,14 @@ impl HistoryCompleteness {
     /// Local intent can know every payment detail before scanning discovers
     /// all owned effects. Public discovery still counts as settled.
     fn of(details: &TransactionHistoryDetails) -> Self {
-        let effects_settled = details
+        let mut unsettled = details
             .effects
             .iter()
-            .all(|effect| effect.completeness.is_settled());
+            .filter(|effect| !effect.completeness.is_settled())
+            .peekable();
+        let effects_settled = unsettled.peek().is_none();
+        let awaits_private_check =
+            !effects_settled && unsettled.all(|effect| effect.pool == PoolType::Transparent);
         Self {
             has_transparent_outputs: details.has_transparent_outputs,
             details_complete: details.payment_details == DetailCompleteness::Complete,
@@ -888,6 +918,8 @@ impl HistoryCompleteness {
                 | HistoryClassification::Reconstructed
                 | HistoryClassification::NetReconstructed => false,
             } || !effects_settled,
+            awaits_private_check,
+            effects_settled,
             fee: match details.fee {
                 FeeState::Known(fee) => Fee::Known(fee.into()),
                 FeeState::Unattributed { .. } | FeeState::Unknown => Fee::Unknown,
@@ -915,6 +947,8 @@ impl HistoryCompleteness {
             has_transparent_outputs: None,
             details_complete: false,
             provisional: true,
+            awaits_private_check: true,
+            effects_settled: false,
             classification: None,
             fee: fee.map_or(Fee::Unknown, Fee::Known),
             unattributed_fee: None,
@@ -1115,7 +1149,7 @@ struct ActivitySummary {
     internal_ironwood_transition: ActivityAmounts,
     own_transparent_output_amount: u64,
     has_own_transparent_output: bool,
-    has_external_transparent_send: bool,
+    has_transparent_send: bool,
 }
 
 type FundingStepMatchKey = (String, i64, u64);
@@ -1123,8 +1157,8 @@ type FundingStepMatchKey = (String, i64, u64);
 #[derive(Default)]
 struct SuppressedFundingStepFees {
     suppressed_funding_txids: HashSet<i64>,
-    extra_fee_by_external_txid: HashMap<i64, Fee>,
-    funding_parent_by_external_txid: HashMap<i64, i64>,
+    extra_fee_by_payment_txid: HashMap<i64, Fee>,
+    funding_parent_by_payment_txid: HashMap<i64, i64>,
 }
 
 struct ClassifiedTx {
@@ -1159,6 +1193,11 @@ pub(crate) fn get_transaction_history(
     limit: Option<u32>,
     account_uuid: &str,
 ) -> Result<Vec<TransactionInfo>, String> {
+    #[cfg(feature = "bonsai-regtest")]
+    if crate::wallet::network::bonsai_activation(network).is_some() {
+        let account = parse_account_uuid(account_uuid)?;
+        return history_pages::recent(db_path, network, account, limit.unwrap_or(u32::MAX));
+    }
     let account = parse_account_uuid(account_uuid)?;
     if let Some(limit) = limit {
         return history_pages::recent(db_path, network, account, limit);
@@ -1228,7 +1267,8 @@ pub(crate) fn get_transaction_rows_for_txids(
         .iter()
         .map(|txid| hex::decode(txid).map_err(|e| format!("Invalid txid: {e}")))
         .collect::<Result<HashSet<_>, _>>()?;
-    history_pages::targeted(db_path, network, account, &txids)
+    let result = history_pages::targeted(db_path, network, account, &txids)?;
+    Ok(result)
 }
 
 fn read_transaction_history(
@@ -1371,9 +1411,9 @@ fn assemble_history(
             )
         })
         .collect();
-    let external_send_keys = build_external_send_keys(bases, &summaries);
+    let transparent_send_keys = build_transparent_send_keys(bases, &summaries);
     let suppressed_funding_step_fees =
-        build_suppressed_funding_step_fees(bases, &summaries, &external_send_keys);
+        build_suppressed_funding_step_fees(bases, &summaries, &transparent_send_keys);
 
     let bases_by_id: HashMap<i64, &TxBase> = bases
         .iter()
@@ -1389,9 +1429,9 @@ fn assemble_history(
             continue;
         }
 
-        let extra_sent_fee = if summary.has_external_transparent_send {
+        let extra_sent_fee = if summary.has_transparent_send {
             suppressed_funding_step_fees
-                .extra_fee_by_external_txid
+                .extra_fee_by_payment_txid
                 .get(&base.transaction_id)
                 .copied()
                 .unwrap_or(Fee::NotApplicable)
@@ -1400,8 +1440,22 @@ fn assemble_history(
         };
 
         let mut rows = classify_history_tx(base, &summary, extra_sent_fee);
+        // A payment linked by its spend may have no visible sent output to
+        // carry the hidden funding step's fee, so its row takes it here.
+        if base.funding_link.is_some() {
+            if let Some(&funding_fee) = suppressed_funding_step_fees
+                .extra_fee_by_payment_txid
+                .get(&base.transaction_id)
+            {
+                let fee = base.history.fee.plus(funding_fee);
+                for row in rows.iter_mut().filter(|row| row.info.tx_kind == "sent") {
+                    row.info.fee = fee.known_or_zero();
+                    row.info.fee_state = fee.state();
+                }
+            }
+        }
         if let Some(parent_id) = suppressed_funding_step_fees
-            .funding_parent_by_external_txid
+            .funding_parent_by_payment_txid
             .get(&base.transaction_id)
         {
             if let Some(parent) = bases_by_id.get(parent_id) {
@@ -1601,6 +1655,24 @@ pub(crate) fn get_account_birthday_height(
 }
 
 pub(crate) fn get_transaction_detail(
+    db_path: &str,
+    network: WalletNetwork,
+    account_uuid: &str,
+    txid_hex: &str,
+    tx_kind: &str,
+) -> Result<TransactionDetail, String> {
+    #[cfg(feature = "bonsai-regtest")]
+    let _pq_network = crate::wallet::network::enter_pq_network(network);
+    #[cfg(feature = "bonsai-regtest")]
+    if crate::wallet::network::bonsai_activation(network).is_some() {
+        if let Some(detail) = super::bonsai::history::detail(db_path, account_uuid, txid_hex)? {
+            return Ok(detail);
+        }
+    }
+    get_ordinary_transaction_detail(db_path, network, account_uuid, txid_hex, tx_kind)
+}
+
+pub(super) fn get_ordinary_transaction_detail(
     db_path: &str,
     network: WalletNetwork,
     account_uuid: &str,
@@ -1917,6 +1989,7 @@ fn read_history_base_by_txid(
                     created: row.get(12)?,
                     created_time: row.get::<_, i64>(13)?.unsigned_abs(),
                     spent_orchard_note: row.get(14)?,
+                    funding_link: None,
                     history: HistoryCompleteness::unread(fee),
                 })
             },
@@ -1937,10 +2010,77 @@ fn read_history_bases(
 ) -> Result<Vec<TxBase>, String> {
     #[cfg(test)]
     history_summary_tests::targeted::record_summary();
-    wallet_db_on(conn, db_path, network)
+    let mut bases: Vec<TxBase> = wallet_db_on(conn, db_path, network)
         .transaction_history_summaries(account)
         .map(|summaries| summaries.into_iter().map(TxBase::from).collect())
-        .map_err(|e| format!("Failed to read history summaries: {e}"))
+        .map_err(|e| format!("Failed to read history summaries: {e}"))?;
+    link_funding_steps(conn, account, &mut bases)?;
+    Ok(bases)
+}
+
+/// `addresses.key_scope` of a ZIP 320 ephemeral address.
+const EPHEMERAL_KEY_SCOPE: i64 = 2;
+
+/// Marks the ZIP 320 pairs that their creation time cannot identify: a
+/// transaction that spends one of the account's ephemeral outputs, and the
+/// transaction that made the output.
+///
+/// History pairs a payment with its funding step, and loads the two together,
+/// by [`TxBase::pair_group`]. A software send stores both at once and they
+/// share a creation time. A hardware send stores each signed round on its
+/// own, so the times differ; a pair this wallet did not store as its own
+/// construction (sent from another device, or kept through the chain-style
+/// fallback) has none. The spend is the actual link between the two.
+fn link_funding_steps(
+    conn: &rusqlite::Connection,
+    account: AccountUuid,
+    bases: &mut [TxBase],
+) -> Result<(), String> {
+    let mut stmt = conn
+        .prepare_cached(
+            "SELECT o.transaction_id, s.transaction_id
+             FROM transparent_received_output_spends s
+             JOIN transparent_received_outputs o ON o.id = s.transparent_received_output_id
+             JOIN addresses a ON a.id = o.address_id
+             JOIN accounts acc ON acc.id = o.account_id
+             WHERE acc.uuid = ?1 AND a.key_scope = ?2
+               AND o.transaction_id != s.transaction_id",
+        )
+        .map_err(|e| format!("SQL error: {e}"))?;
+    let links = stmt
+        .query_map(
+            rusqlite::params![account.expose_uuid().as_bytes(), EPHEMERAL_KEY_SCOPE],
+            |row| Ok((row.get::<_, i64>(0)?, row.get::<_, i64>(1)?)),
+        )
+        .and_then(Iterator::collect::<Result<Vec<_>, _>>)
+        .map_err(|e| format!("Query error: {e}"))?;
+    if links.is_empty() {
+        return Ok(());
+    }
+    let index: HashMap<i64, usize> = bases
+        .iter()
+        .enumerate()
+        .map(|(position, base)| (base.transaction_id, position))
+        .collect();
+    for (funding_id, spender_id) in links {
+        let (Some(&funding), Some(&spender)) = (index.get(&funding_id), index.get(&spender_id))
+        else {
+            continue;
+        };
+        let linked = match (&bases[funding].created, &bases[spender].created) {
+            // Built together: the creation time already pairs them.
+            (Some(funding), Some(spender)) if funding == spender => false,
+            // Stored one round at a time. A later spend of the output, with
+            // its own expiry, is not the output's payment round.
+            (Some(_), Some(_)) => bases[funding].expiry_key() == bases[spender].expiry_key(),
+            _ => true,
+        };
+        if linked {
+            bases[funding].funding_link = Some(funding_id);
+            bases[spender].funding_link = Some(funding_id);
+        }
+    }
+    Ok(())
 }
 
 impl From<TransactionSummary> for TxBase {
@@ -1963,6 +2103,7 @@ impl From<TransactionSummary> for TxBase {
             created: summary.created,
             created_time: summary.created_time.map(i64::unsigned_abs).unwrap_or(0),
             spent_orchard_note: summary.has_orchard_spend,
+            funding_link: None,
             history: HistoryCompleteness::unread(summary.fee),
         }
     }
@@ -2010,17 +2151,9 @@ fn read_history_outputs<'a>(
                 LIMIT 1
             ) AS sent_to_address,
             NULL AS transparent_receiver_address,
-            (
-                SELECT a.key_scope
-                FROM accounts acc
-                JOIN addresses a ON a.account_id = acc.id
-                WHERE acc.uuid = txo.to_account_uuid
-                  AND (
-                      a.address = txo.to_address
-                      OR a.cached_transparent_receiver_address = txo.to_address
-                  )
-                LIMIT 1
-            ) AS to_key_scope,
+            -- The view retains the receiver scope even when a sent-note TEX
+            -- address encodes it differently from the stored t-address.
+            txo.recipient_key_scope AS to_key_scope,
             txo.value,
             txo.memo,
             (
@@ -2094,29 +2227,18 @@ fn read_outputs_for_tx(
                 LIMIT 1
             ) AS sent_to_address,
             (
-                SELECT a.cached_transparent_receiver_address
-                FROM accounts acc
-                JOIN addresses a ON a.account_id = acc.id
+                SELECT tro.address
+                FROM transparent_received_outputs tro
+                JOIN accounts acc ON acc.id = tro.account_id
                 WHERE acc.uuid = txo.to_account_uuid
                   AND txo.output_pool = 0
-                  AND (
-                      a.address = txo.to_address
-                      OR a.cached_transparent_receiver_address = txo.to_address
-                  )
-                  AND a.cached_transparent_receiver_address IS NOT NULL
+                  AND tro.transaction_id = txo.transaction_id
+                  AND tro.output_index = txo.output_index
                 LIMIT 1
             ) AS transparent_receiver_address,
-            (
-                SELECT a.key_scope
-                FROM accounts acc
-                JOIN addresses a ON a.account_id = acc.id
-                WHERE acc.uuid = txo.to_account_uuid
-                  AND (
-                      a.address = txo.to_address
-                      OR a.cached_transparent_receiver_address = txo.to_address
-                  )
-                LIMIT 1
-            ) AS to_key_scope,
+            -- The view retains the receiver scope even when a sent-note TEX
+            -- address encodes it differently from the stored t-address.
+            txo.recipient_key_scope AS to_key_scope,
             txo.value,
             txo.memo,
             (
@@ -2216,8 +2338,8 @@ fn summarize_activity_outputs(
 
         if visible_sent {
             summary.sent.add_output(output);
-            if output.output_pool == 0 && !to_own {
-                summary.has_external_transparent_send = true;
+            if output.output_pool == TRANSPARENT_POOL {
+                summary.has_transparent_send = true;
             }
         }
         if visible_received {
@@ -2329,7 +2451,7 @@ fn decode_text_memo(memo: Option<&[u8]>) -> Option<String> {
     }
 }
 
-fn build_external_send_keys(
+fn build_transparent_send_keys(
     bases: &[TxBase],
     summaries: &HashMap<Vec<u8>, ActivitySummary>,
 ) -> HashSet<FundingStepMatchKey> {
@@ -2339,7 +2461,7 @@ fn build_external_send_keys(
         let Some(summary) = summaries.get(&base.txid) else {
             continue;
         };
-        let Some(key) = external_send_key(base, summary) else {
+        let Some(key) = transparent_send_key(base, summary) else {
             continue;
         };
         keys.insert(key);
@@ -2351,21 +2473,68 @@ fn build_external_send_keys(
 fn build_suppressed_funding_step_fees(
     bases: &[TxBase],
     summaries: &HashMap<Vec<u8>, ActivitySummary>,
-    external_send_keys: &HashSet<FundingStepMatchKey>,
+    transparent_send_keys: &HashSet<FundingStepMatchKey>,
 ) -> SuppressedFundingStepFees {
     let mut funding_by_key: HashMap<FundingStepMatchKey, Vec<(i64, Fee)>> = HashMap::new();
     let mut external_by_key: HashMap<FundingStepMatchKey, Vec<i64>> = HashMap::new();
 
+    let mut matched = SuppressedFundingStepFees::default();
+
+    // A pair known by its spend needs no amounts to match: the payment spends
+    // the funding step's output. While private recovery has not covered the
+    // pair, the amounts are not all known.
+    let spender_of: HashMap<i64, i64> = bases
+        .iter()
+        .filter_map(|base| Some((base.funding_link?, base.transaction_id)))
+        .filter(|(funding, spender)| funding != spender)
+        .collect();
     for base in bases {
+        if base.funding_link != Some(base.transaction_id) {
+            continue;
+        }
+        let Some(&spender) = spender_of.get(&base.transaction_id) else {
+            continue;
+        };
         let summary = summaries.get(&base.txid).cloned().unwrap_or_default();
-        if let Some(key) = external_send_key(base, &summary) {
+        // Only a step that pays nobody: the account lost no more than the
+        // fee. Until recovery links the ephemeral output to its sender it
+        // reads as a receipt, so receipts are not what decides this.
+        let cost = base.account_balance_delta.min(0).unsigned_abs();
+        let only_fee = match base.history.fee {
+            Fee::Known(fee) => cost <= fee,
+            Fee::Unknown | Fee::NotApplicable => true,
+        };
+        if base.is_shielding
+            || base.account_balance_delta > 0
+            || summary.sent.amount > 0
+            || !only_fee
+        {
+            continue;
+        }
+        matched
+            .funding_parent_by_payment_txid
+            .insert(spender, base.transaction_id);
+        matched.suppressed_funding_txids.insert(base.transaction_id);
+        let entry = matched
+            .extra_fee_by_payment_txid
+            .entry(spender)
+            .or_insert(Fee::NotApplicable);
+        *entry = entry.plus(base.history.fee);
+    }
+
+    for base in bases {
+        if base.funding_link.is_some() {
+            continue;
+        }
+        let summary = summaries.get(&base.txid).cloned().unwrap_or_default();
+        if let Some(key) = transparent_send_key(base, &summary) {
             external_by_key
                 .entry(key)
                 .or_default()
                 .push(base.transaction_id);
         }
 
-        if should_suppress_funding_step(base, &summary, external_send_keys) {
+        if should_suppress_funding_step(base, &summary, transparent_send_keys) {
             if let Some(key) = funding_step_key(base, &summary) {
                 funding_by_key
                     .entry(key)
@@ -2375,7 +2544,6 @@ fn build_suppressed_funding_step_fees(
         }
     }
 
-    let mut matched = SuppressedFundingStepFees::default();
     for (key, mut funding_steps) in funding_by_key {
         let Some(mut external_sends) = external_by_key.remove(&key) else {
             continue;
@@ -2398,13 +2566,13 @@ fn build_suppressed_funding_step_fees(
             external_index += 1;
 
             matched
-                .funding_parent_by_external_txid
+                .funding_parent_by_payment_txid
                 .insert(external_transaction_id, funding_transaction_id);
             matched
                 .suppressed_funding_txids
                 .insert(funding_transaction_id);
             let entry = matched
-                .extra_fee_by_external_txid
+                .extra_fee_by_payment_txid
                 .entry(external_transaction_id)
                 .or_insert(Fee::NotApplicable);
             *entry = entry.plus(funding_fee);
@@ -2414,14 +2582,13 @@ fn build_suppressed_funding_step_fees(
     matched
 }
 
-fn external_send_key(base: &TxBase, summary: &ActivitySummary) -> Option<FundingStepMatchKey> {
-    if !summary.has_external_transparent_send || base.total_spent == 0 || base.transaction_id < 0 {
+fn transparent_send_key(base: &TxBase, summary: &ActivitySummary) -> Option<FundingStepMatchKey> {
+    if !summary.has_transparent_send || base.total_spent == 0 || base.transaction_id < 0 {
         return None;
     }
 
-    base.created
-        .as_ref()
-        .map(|created| (created.clone(), base.expiry_key(), base.total_spent))
+    base.pair_group()
+        .map(|(group, expiry)| (group, expiry, base.total_spent))
 }
 
 fn funding_step_key(base: &TxBase, summary: &ActivitySummary) -> Option<FundingStepMatchKey> {
@@ -2429,30 +2596,25 @@ fn funding_step_key(base: &TxBase, summary: &ActivitySummary) -> Option<FundingS
         return None;
     }
 
-    base.created.as_ref().map(|created| {
-        (
-            created.clone(),
-            base.expiry_key(),
-            summary.own_transparent_output_amount,
-        )
-    })
+    base.pair_group()
+        .map(|(group, expiry)| (group, expiry, summary.own_transparent_output_amount))
 }
 
 fn should_suppress_funding_step(
     base: &TxBase,
     summary: &ActivitySummary,
-    external_send_keys: &HashSet<FundingStepMatchKey>,
+    transparent_send_keys: &HashSet<FundingStepMatchKey>,
 ) -> bool {
     !base.is_shielding
         && base.total_spent > 0
         && base.total_received > 0
         && base.account_balance_delta <= 0
-        && base.created.is_some()
+        && base.pair_group().is_some()
         && summary.sent.amount == 0
         && summary.received.amount == 0
         && summary.has_own_transparent_output
         && funding_step_key(base, summary)
-            .map(|key| external_send_keys.contains(&key))
+            .map(|key| transparent_send_keys.contains(&key))
             .unwrap_or(false)
 }
 
@@ -2715,6 +2877,8 @@ fn build_classified_tx_with_fee(
             created_time: base.created_time,
             details_complete: base.history.details_complete,
             provisional: base.history.provisional,
+            awaits_private_check: base.history.awaits_private_check,
+            effects_settled: base.history.effects_settled,
             amount_includes_fee: false,
         },
         sort_key: base.history_sort_key(),
@@ -2746,6 +2910,16 @@ impl TxBase {
 
     fn expiry_key(&self) -> i64 {
         self.expiry_height.unwrap_or(-1)
+    }
+
+    /// What the two transactions of a ZIP 320 pair share: the spend that
+    /// links them, or else their creation time and expiry.
+    fn pair_group(&self) -> Option<(String, i64)> {
+        match (self.funding_link, &self.created) {
+            (Some(funding), _) => Some((format!("spend:{funding}"), 0)),
+            (None, Some(created)) => Some((created.clone(), self.expiry_key())),
+            (None, None) => None,
+        }
     }
 
     fn display_timestamp(&self) -> u64 {
@@ -3305,11 +3479,14 @@ mod tests {
             created: None,
             created_time: 0,
             spent_orchard_note: true,
+            funding_link: None,
             history: HistoryCompleteness {
                 has_transparent_outputs: None,
                 details_complete: true,
                 classification: Some(HistoryClassification::Reconstructed),
                 provisional: false,
+                awaits_private_check: false,
+                effects_settled: true,
                 fee: Fee::Known(20_000),
                 unattributed_fee: None,
                 network_fee: None,
@@ -3519,6 +3696,77 @@ mod tests {
     }
 
     #[test]
+    fn awaits_private_check_only_while_transparent_effects_are_unsettled() {
+        use zcash_client_backend::data_api::transparent_ledger::{
+            AccountMovement, AggregatePayment, EffectCompleteness, PoolEffect,
+        };
+        use zcash_protocol::{value::Zatoshis, PoolType};
+
+        let effect = |pool, completeness| PoolEffect {
+            pool,
+            received: Zatoshis::ZERO,
+            spent: Zatoshis::ZERO,
+            completeness,
+        };
+        let mut details = TransactionHistoryDetails {
+            has_transparent_outputs: None,
+            transaction_metadata: None,
+            whole_fee: None,
+            inferred_outgoing: None,
+            aggregate_payment: AggregatePayment::Unknown,
+            account_movement: AccountMovement {
+                received: 0,
+                spent: 0,
+                complete: true,
+            },
+            txid: TxId::from_bytes([1; 32]),
+            mined_height: None,
+            effects: vec![
+                effect(PoolType::ORCHARD, EffectCompleteness::Complete),
+                effect(PoolType::Transparent, EffectCompleteness::Incomplete),
+            ],
+            payment_details: DetailCompleteness::Complete,
+            fee: FeeState::NotApplicable,
+            classification: HistoryClassification::Reconstructed,
+            pending_private_details: vec![],
+            activity: zcash_client_backend::data_api::transparent_ledger::AccountActivity::Unknown,
+        };
+
+        // Only the transparent side is unsettled: private recovery's check.
+        let checking = HistoryCompleteness::of(&details);
+        assert!(checking.provisional);
+        assert!(checking.awaits_private_check);
+        assert!(!checking.effects_settled);
+
+        // A shielded effect not scanned yet waits on scanning instead.
+        details.effects[0].completeness = EffectCompleteness::Incomplete;
+        let scanning = HistoryCompleteness::of(&details);
+        assert!(scanning.provisional);
+        assert!(!scanning.awaits_private_check);
+        assert!(!scanning.effects_settled);
+
+        // Every effect settled, but the account's payment is not established:
+        // its details are missing, which the check does not finish.
+        for effect in &mut details.effects {
+            effect.completeness = EffectCompleteness::Complete;
+        }
+        details.classification = HistoryClassification::Provisional;
+        let unestablished = HistoryCompleteness::of(&details);
+        assert!(unestablished.provisional);
+        assert!(!unestablished.awaits_private_check);
+        // Nothing running can settle it.
+        assert!(unestablished.effects_settled);
+
+        // Settled through and through: nothing waits.
+        details.classification = HistoryClassification::Reconstructed;
+        assert!(!HistoryCompleteness::of(&details).awaits_private_check);
+
+        // Not read yet, as right after Private queries is turned on.
+        assert!(HistoryCompleteness::unread(None).awaits_private_check);
+        assert!(!HistoryCompleteness::unread(None).effects_settled);
+    }
+
+    #[test]
     fn history_mapping_keeps_public_discovery_settled_and_provisional_classification() {
         use zcash_client_backend::data_api::transparent_ledger::{
             AccountMovement, AggregatePayment, EffectCompleteness, PoolEffect,
@@ -3603,6 +3851,8 @@ mod tests {
             details_complete: false,
             classification: None,
             provisional: true,
+            awaits_private_check: true,
+            effects_settled: false,
             fee: Fee::Unknown,
             unattributed_fee: None,
             network_fee: None,
@@ -3618,6 +3868,8 @@ mod tests {
             details_complete: true,
             classification: Some(HistoryClassification::Reconstructed),
             provisional: false,
+            awaits_private_check: false,
+            effects_settled: true,
             fee: Fee::Known(10_000),
             unattributed_fee: None,
             network_fee: None,
@@ -3852,6 +4104,12 @@ mod tests {
                  value INTEGER NOT NULL,
                  memo BLOB
              );
+             CREATE TABLE transparent_received_outputs (
+                 transaction_id INTEGER NOT NULL,
+                 output_index INTEGER NOT NULL,
+                 account_id INTEGER NOT NULL,
+                 address TEXT NOT NULL
+             );
              CREATE TABLE orchard_received_notes (
                  id INTEGER PRIMARY KEY AUTOINCREMENT,
                  transaction_id INTEGER NOT NULL,
@@ -3870,6 +4128,7 @@ mod tests {
                  from_account_uuid BLOB,
                  to_account_uuid BLOB,
                  to_address TEXT,
+                 recipient_key_scope INTEGER,
                  value INTEGER NOT NULL,
                  is_change INTEGER NOT NULL,
                  memo BLOB
@@ -4042,8 +4301,8 @@ mod tests {
         conn.execute(
             "INSERT INTO v_tx_outputs (
                  transaction_id, txid, output_pool, output_index, from_account_uuid,
-                 to_account_uuid, to_address, value, is_change, memo
-             ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)",
+                 to_account_uuid, to_address, value, is_change, memo, recipient_key_scope
+             ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)",
             rusqlite::params![
                 transaction_id,
                 txid,
@@ -4055,9 +4314,21 @@ mod tests {
                 value,
                 is_change,
                 memo,
+                to_key_scope,
             ],
         )
         .unwrap();
+        if output_pool == TRANSPARENT_POOL {
+            if let (Some(account), Some(address)) = (to_account, to_address) {
+                let account_id = ensure_account_row(&conn, account);
+                conn.execute(
+                    "INSERT INTO transparent_received_outputs
+                     (transaction_id, output_index, account_id, address) VALUES (?1, ?2, ?3, ?4)",
+                    rusqlite::params![transaction_id, output_index, account_id, address],
+                )
+                .unwrap();
+            }
+        }
         output_index
     }
 
@@ -4174,6 +4445,12 @@ mod tests {
             )
             .unwrap();
         assert_eq!(changed, 1);
+        conn.execute(
+            "UPDATE transparent_received_outputs SET address = ?3
+             WHERE account_id = ?1 AND address = ?2",
+            rusqlite::params![account_id, address, transparent_address],
+        )
+        .unwrap();
     }
 
     #[test]
@@ -4777,6 +5054,7 @@ mod tests {
                         created: row.get(12)?,
                         created_time: row.get::<_, i64>(13)?.unsigned_abs(),
                         spent_orchard_note: row.get(14)?,
+                        funding_link: None,
                         history: HistoryCompleteness::unread(fee),
                     })
                 },
@@ -5012,17 +5290,7 @@ mod tests {
                     LIMIT 1
                 ) AS sent_to_address,
                 NULL AS transparent_receiver_address,
-                (
-                    SELECT a.key_scope
-                    FROM accounts acc
-                    JOIN addresses a ON a.account_id = acc.id
-                    WHERE acc.uuid = txo.to_account_uuid
-                      AND (
-                          a.address = txo.to_address
-                          OR a.cached_transparent_receiver_address = txo.to_address
-                      )
-                    LIMIT 1
-                ) AS to_key_scope,
+                txo.recipient_key_scope AS to_key_scope,
                 txo.value,
                 txo.memo,
                 (

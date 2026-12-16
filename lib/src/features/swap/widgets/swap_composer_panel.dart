@@ -8,9 +8,10 @@ import '../../../core/widgets/app_icon.dart';
 import '../../../core/widgets/comma_to_dot_input_formatter.dart';
 import '../../../core/widgets/decimal_amount_input_formatter.dart';
 import '../../address_book/widgets/contact_name_inline.dart';
-import '../models/swap_address_formatting.dart';
+import '../../../core/formatting/address_display.dart';
 import '../models/swap_fiat_amount.dart';
 import '../models/swap_models.dart';
+import '../models/swap_token_amount_formatting.dart';
 import 'one_time_address_label.dart';
 import 'swap_asset_icon.dart';
 import 'swap_quote_error_text.dart';
@@ -45,6 +46,8 @@ class SwapComposerPanel extends StatefulWidget {
     this.oneTimeZecAddress = false,
     this.preparingOneTimeAddress = false,
     this.balanceMessage,
+    this.waitDetails,
+    this.waitingForFunds = false,
     this.onViewSwaps,
     super.key,
   });
@@ -62,6 +65,8 @@ class SwapComposerPanel extends StatefulWidget {
 
   /// Why the ZEC amount can't be funded, shown where quote errors go.
   final String? balanceMessage;
+  final Widget? waitDetails;
+  final bool waitingForFunds;
 
   /// Opens Activity from a quote error about swaps holding every address.
   final VoidCallback? onViewSwaps;
@@ -174,7 +179,9 @@ class _SwapComposerPanelState extends State<SwapComposerPanel> {
     final receiveInputIsFiat =
         state.receiveAmountInputMode == SwapAmountInputMode.fiat;
     final targetDirection = state.direction.toggled;
-    final rateText = widget.rateText ?? _rateTextForState(context.l10n, state);
+    final rateText = groupSwapRateText(
+      widget.rateText ?? _rateTextForState(context.l10n, state),
+    );
     final quoteError =
         state.quoteAmountPrecisionError(context.l10n) ??
         state.externalAssetSupportError(context.l10n) ??
@@ -195,6 +202,7 @@ class _SwapComposerPanelState extends State<SwapComposerPanel> {
     final ticket = _SwapTicketShell(
       key: const ValueKey('swap_compact_ticket'),
       confidentialReveal: widget.confidentialReveal,
+      confidential: widget.state.confidential,
       payCard: _SwapAmountCard(
         label: context.l10n.commonYouPay,
         active: payActive,
@@ -222,12 +230,21 @@ class _SwapComposerPanelState extends State<SwapComposerPanel> {
                 onTap: widget.onOpenExternalAssetPicker,
               ),
         titleTrailing: sendsZec
-            ? _MaxAmountTrigger(
-                availableText: widget.zecAvailableText,
-                loading: state.maxAmountLoading,
-                errorText: state.maxAmountError?.text(context.l10n),
-                balanceExceeded: zecAmountOverAvailable,
-                onTap: widget.onUseMaxZecAmount,
+            ? Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Flexible(
+                    child: _MaxAmountTrigger(
+                      availableText: widget.zecAvailableText,
+                      loading: state.maxAmountLoading,
+                      errorText: state.maxAmountError?.text(context.l10n),
+                      balanceExceeded:
+                          zecAmountOverAvailable && !widget.waitingForFunds,
+                      onTap: widget.onUseMaxZecAmount,
+                    ),
+                  ),
+                  if (widget.waitDetails != null) widget.waitDetails!,
+                ],
               )
             : null,
         footer: sendsZec
@@ -485,10 +502,12 @@ class _SwapTicketShell extends StatelessWidget {
     required this.targetDirection,
     required this.onToggleDirection,
     required this.confidentialReveal,
+    required this.confidential,
     super.key,
   });
 
   final int confidentialReveal;
+  final bool confidential;
   final Widget payCard;
   final Widget receiveCard;
   final SwapDirection targetDirection;
@@ -514,6 +533,7 @@ class _SwapTicketShell extends StatelessWidget {
               child: Center(
                 child: SwapConfidentialSeamReveal(
                   reveal: confidentialReveal,
+                  on: confidential,
                   size: 40,
                   radius: AppRadii.small,
                   child: _SwapDirectionButton(
@@ -801,14 +821,7 @@ class _AddressTrigger extends StatelessWidget {
                     const SizedBox(width: 4),
                     Flexible(
                       child: Text(
-                        hasValue
-                            ? compactSwapAddress(
-                                trimmed,
-                                prefixLength: 8,
-                                suffixLength: 6,
-                                separator: '...',
-                              )
-                            : emptyText,
+                        hasValue ? truncatedAddress(trimmed) : emptyText,
                         key: const ValueKey('swap_destination_value'),
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
@@ -888,10 +901,7 @@ String _rateTextForState(AppLocalizations l10n, SwapState state) {
       state.indicativeExternalPerZec[state.externalAsset] ??
       state.externalAsset.fallbackExternalPerZec;
   if (externalPerZec <= 0) return '--'; // l10n-ignore: placeholder glyph
-  if (state.direction.sendsZec) {
-    return '1 ZEC = ${externalPerZec.toStringAsFixed(2)} ${state.externalAsset.symbol}'; // l10n-ignore: rate format
-  }
-  return '1 ${state.externalAsset.symbol} = ${(1 / externalPerZec).toStringAsFixed(4)} ZEC'; // l10n-ignore: rate format
+  return swapZecRateText(state.externalAsset, externalPerZec);
 }
 
 bool _zecAmountOverAvailable(SwapState state, BigInt availableZatoshi) {

@@ -57,6 +57,9 @@ AppBootstrapState _bootstrap() => AppBootstrapState(
 
 class _ReceiveAddresses implements ReceiveAddressService {
   @override
+  String? getCachedTransparentAddress(String accountUuid) => null;
+
+  @override
   Future<String> loadShieldedAddress({
     required String accountUuid,
     String? currentShieldedAddress,
@@ -152,6 +155,7 @@ Future<void> _openRequest(
   WidgetTester tester, {
   double keyboardInset = 332.0889,
 }) async {
+  // Veylor keeps Request as its own button under Copy and Share.
   final requestEntry = find.byKey(const ValueKey('mobile_receive_request'));
   await tester.scrollUntilVisible(
     requestEntry,

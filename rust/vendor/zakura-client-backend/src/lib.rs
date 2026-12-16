@@ -70,6 +70,7 @@
 pub mod data_api;
 mod decrypt;
 pub mod fees;
+pub mod pq_transparent;
 pub mod proposal;
 pub mod proto;
 pub mod scan;

@@ -694,25 +694,32 @@ pub async fn precompute_snapshot_bundles(
 ///
 /// Returns an error if round inputs, hotkey validation, bundle preparation, PIR
 /// access, or ZKP1 generation fails.
-pub async fn precompute_delegation_proof(
+pub fn precompute_delegation_proof(
     ctx: ApiVotingRoundContext,
     pir_server_urls: Vec<String>,
     stored_hotkey_secret: Vec<u8>,
     bundle_index: u32,
-) -> Result<bool, VotingErrorView> {
-    let inputs = round_inputs(&ctx).map_err(view)?;
-    let voting_hotkey =
-        hotkey::voting_hotkey_from_stored_secret(stored_hotkey_secret, inputs.network)
-            .map_err(view)?;
-    delegation::precompute_delegation_proof(
-        inputs,
-        &pir_server_urls,
-        ctx.pir_layout,
-        voting_hotkey,
-        bundle_index,
-    )
-    .await
-    .map_err(view)
+) -> impl std::future::Future<Output = Result<bool, VotingErrorView>> {
+    // Protect the owned input now, before the returned future can be dropped.
+    let stored_hotkey_secret = zeroize::Zeroizing::new(stored_hotkey_secret);
+    async move {
+        let inputs = round_inputs(&ctx).map_err(view)?;
+        let voting_hotkey = hotkey::voting_hotkey_from_stored_secret(
+            stored_hotkey_secret.as_slice(),
+            inputs.network,
+        )
+        .map_err(view)?;
+        drop(stored_hotkey_secret);
+        delegation::precompute_delegation_proof(
+            inputs,
+            &pir_server_urls,
+            ctx.pir_layout,
+            voting_hotkey,
+            bundle_index,
+        )
+        .await
+        .map_err(view)
+    }
 }
 
 /// Kick off process-lifetime Halo2 proving-key warm-up for voting proofs.
@@ -792,42 +799,91 @@ pub async fn warm_pir_proof_cache(
 /// Returns an error if bundle indexes are empty or duplicated, round input
 /// resolution fails, or PCZT construction and redaction for any requested
 /// bundle fails.
-pub async fn build_keystone_delegation_requests(
+pub fn build_keystone_delegation_requests(
     ctx: ApiVotingRoundContext,
     stored_hotkey_secret: Vec<u8>,
     bundle_indices: Vec<u32>,
-) -> Result<Vec<zcash_voting::wire::KeystoneSigningRequest>, VotingErrorView> {
-    if bundle_indices.is_empty() {
-        return Err(view(invalid_input(
-            "Keystone delegation bundle indexes must not be empty",
-        )));
-    }
-    let unique_bundle_count = bundle_indices
-        .iter()
-        .copied()
-        .collect::<std::collections::HashSet<_>>()
-        .len();
-    if unique_bundle_count != bundle_indices.len() {
-        return Err(view(invalid_input(
-            "Keystone delegation bundle indexes must be unique",
-        )));
-    }
-    let inputs = round_inputs(&ctx).map_err(view)?;
-    let voting_hotkey =
-        hotkey::voting_hotkey_from_stored_secret(stored_hotkey_secret, inputs.network)
-            .map_err(view)?;
-    let pipeline = delegation::open_pipeline(&inputs, Some(voting_hotkey))
-        .await
+) -> impl std::future::Future<
+    Output = Result<Vec<zcash_voting::wire::KeystoneSigningRequest>, VotingErrorView>,
+> {
+    // Protect the owned input now, before the returned future can be dropped.
+    let stored_hotkey_secret = zeroize::Zeroizing::new(stored_hotkey_secret);
+    async move {
+        if bundle_indices.is_empty() {
+            return Err(view(invalid_input(
+                "Keystone delegation bundle indexes must not be empty",
+            )));
+        }
+        let unique_bundle_count = bundle_indices
+            .iter()
+            .copied()
+            .collect::<std::collections::HashSet<_>>()
+            .len();
+        if unique_bundle_count != bundle_indices.len() {
+            return Err(view(invalid_input(
+                "Keystone delegation bundle indexes must be unique",
+            )));
+        }
+        let inputs = round_inputs(&ctx).map_err(view)?;
+        let voting_hotkey = hotkey::voting_hotkey_from_stored_secret(
+            stored_hotkey_secret.as_slice(),
+            inputs.network,
+        )
         .map_err(view)?;
-    tokio::task::spawn_blocking(move || {
-        bundle_indices
-            .into_iter()
-            .map(|bundle_index| pipeline.keystone_request(bundle_index))
-            .collect::<Result<Vec<_>, _>>()
-    })
-    .await
-    .map_err(|error| view(internal(format!("Keystone request task failed: {error}"))))?
-    .map_err(view)
+        drop(stored_hotkey_secret);
+        let pipeline = delegation::open_pipeline(&inputs, Some(voting_hotkey))
+            .await
+            .map_err(view)?;
+        tokio::task::spawn_blocking(move || {
+            bundle_indices
+                .into_iter()
+                .map(|bundle_index| pipeline.keystone_request(bundle_index))
+                .collect::<Result<Vec<_>, _>>()
+        })
+        .await
+        .map_err(|error| view(internal(format!("Keystone request task failed: {error}"))))?
+        .map_err(view)
+    }
+}
+
+/// Recover the exact pending Ledger delegation after account-verified device
+/// rejection of Ironwood data. Only the returned replacement may be signed.
+pub fn recover_rejected_ledger_delegation(
+    ctx: ApiVotingRoundContext,
+    stored_hotkey_secret: Vec<u8>,
+    bundle_index: u32,
+    rejected_sighash: Vec<u8>,
+) -> impl std::future::Future<Output = Result<zcash_voting::wire::KeystoneSigningRequest, VotingErrorView>>
+{
+    // Protect the owned input now, before the returned future can be dropped.
+    let stored_hotkey_secret = zeroize::Zeroizing::new(stored_hotkey_secret);
+    async move {
+        let hash: [u8; 32] = rejected_sighash
+            .try_into()
+            .map_err(|_| view(invalid_input("Expected a 32-byte Ledger signing hash")))?;
+        let inputs = round_inputs(&ctx).map_err(view)?;
+        let hotkey = hotkey::voting_hotkey_from_stored_secret(
+            stored_hotkey_secret.as_slice(),
+            inputs.network,
+        )
+        .map_err(view)?;
+        drop(stored_hotkey_secret);
+        let pipeline =
+            delegation::open_pipeline_with_snapshot_error(&inputs, Some(hotkey), |error| {
+                // The snapshot fetch precedes the SDK transaction that spends the retry.
+                VotingErrorView {
+                    retryable: true,
+                    ..view(internal(error))
+                }
+            })
+            .await?;
+        tokio::task::spawn_blocking(move || {
+            pipeline.recover_rejected_ledger_request(bundle_index, &hash)
+        })
+        .await
+        .map_err(|error| view(internal(format!("Ledger recovery task failed: {error}"))))?
+        .map_err(view)
+    }
 }
 
 /// Atomically persist a batch of Keystone delegation signatures.
@@ -2004,6 +2060,7 @@ mod tests {
         let api = zcash_voting::wire::SignedDelegationPayloadView::try_from(
             zcash_voting::delegate::SignedDelegationBundle {
                 submission: zcash_voting::delegate::DelegationSubmission {
+                    proof_key_fingerprint: None,
                     proof: vec![4],
                     rk: [5; 32],
                     nf_signed: [8; 32],
@@ -2988,6 +3045,23 @@ mod tests {
             .unwrap_err();
 
         assert!(err.message.contains("Voting hotkey reconstruction failed"));
+    }
+
+    #[tokio::test]
+    async fn ledger_repair_can_retry_when_the_snapshot_route_is_unavailable() {
+        let _policy = crate::network_privacy::test_route_policy::lock_route_policy();
+        crate::network_privacy::begin_tor_enable();
+        crate::network_privacy::fail_tor_enable();
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("voting.sqlite");
+        let ctx = test_round_context(&path, "regtest", "wallet-1");
+        let hotkey = generate_voting_hotkey("regtest".to_owned()).unwrap();
+        let error = recover_rejected_ledger_delegation(ctx, hotkey, 0, vec![1; 32])
+            .await
+            .unwrap_err();
+        assert!(error.retryable, "{}", error.message);
+        assert!(error.message.contains("Tor"), "{}", error.message);
+        assert!(!path.exists());
     }
 
     #[test]

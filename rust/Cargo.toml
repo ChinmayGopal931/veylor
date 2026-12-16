@@ -8,13 +8,18 @@ rust-version = "1.97"
 crate-type = ["cdylib", "staticlib", "rlib"]
 
 [dependencies]
-zakura-pir-protocol = { version = "=0.0.1-rc7", default-features = false, features = ["http-endpoint"] }
-zakura-pir-config = "=0.1.3"
-zakura-service-config = "=0.1.0"
-zakura-pir-client = { version = "=0.0.1-rc7", default-features = false, features = ["enhance", "status", "transparent", "wallet", "sqlite", "lightwalletd", "receiver-wallet"] }
-zakura-one-time-ivk = "=0.0.1-rc5"
-zakura-near-intents = "=0.0.1-rc6"
-zcash_note_encryption = { package = "zakura-note-encryption", version = "=5.4.0" }
+postcard = { version = "1", default-features = false, features = ["alloc"], optional = true }
+blake2s_simd = { version = "1", optional = true }
+polyval = { version = "=0.6.2", features = ["zeroize"] }
+ghash = { version = "=0.5.1", features = ["zeroize"] }
+zakura-pq-keys = { version = "=0.2.0-rc.3", optional = true }
+zakura-pir-protocol = { version = "=0.2.0-rc.3", default-features = false, features = ["http-endpoint"] }
+zakura-pir-config = { version = "=0.2.0-rc.3" }
+zakura-service-config = { version = "=0.1.0" }
+zakura-pir-client = { version = "=0.2.0-rc.3", default-features = false, features = ["enhance", "status", "transparent", "wallet", "sqlite", "lightwalletd", "receiver-wallet"] }
+zakura-one-time-ivk = { version = "=0.2.0-rc.3" }
+zakura-near-intents = { version = "=0.2.0-rc.3" }
+zcash_note_encryption = { package = "zakura-note-encryption", version = "=7.0.0" }
 # The app installs its own redacting logger and panic hook.
 # Supported targets provide the atomic widths used by FRB.
 flutter_rust_bridge = { version = "=2.11.1", default-features = false, features = [
@@ -26,17 +31,17 @@ flutter_rust_bridge = { version = "=2.11.1", default-features = false, features 
     "wasm-start",
 ] }
 
-# Common 5 uses the Zakura script fork; keep the upstream lib name.
-zcash_script = { package = "zakura-zcash-script", version = "=0.0.1" }
-voting-crypto-deps = "=0.5.0"
-sapling-crypto = { package = "zakura-sapling-crypto", version = "=5.4.0", default-features = false, features = ["circuit"] }
+# Common uses the Zakura script fork; keep the upstream lib name.
+zcash_script = { package = "zakura-zcash-script", version = "=0.0.4" }
+voting-crypto-deps = "=0.6.0"
+sapling-crypto = { package = "zakura-sapling-crypto", version = "=7.0.0", default-features = false, features = ["circuit"] }
 uuid = "1.1"
 zip32 = "0.2"
-pasta_curves = { package = "zakura-pasta-curves", version = "=5.4.0" }
+pasta_curves = { package = "zakura-pasta-curves", version = "=7.0.0" }
 ff = "0.14"
 # Required by no-op Sapling prover trait impls
-jubjub = { package = "zakura-jubjub", version = "=5.4.0" }
-bls12_381 = { package = "zakura-bls12-381", version = "=5.4.0" }
+jubjub = { package = "zakura-jubjub", version = "=7.0.0" }
+bls12_381 = { package = "zakura-bls12-381", version = "=7.0.0" }
 rand_core = "0.6"
 secp256k1 = "0.33"
 
@@ -48,11 +53,11 @@ nonempty = "0.11"
 minicbor = "0.19"
 prost = "0.14"
 incrementalmerkletree = "0.8"
-shardtree = "0.7"
+shardtree = { version = "0.7.2", package = "zcashlabs-shardtree" }
 
 # Security
 secrecy = "0.8"
-zeroize = "1"
+zeroize = { version = "1.9.1", features = ["serde"] }
 aes = { version = "0.8", features = ["zeroize"] }
 aes-gcm = { version = "0.10", features = ["zeroize"] }
 base64 = "0.22"
@@ -119,9 +124,9 @@ tendermint = "0.40.4"
 tendermint-light-client-verifier = "0.40.4"
 
 # Private USD. zecswap-core comes from the branch that builds it on Zakura
-# Common 5.4 (`veylor/zakura-v5`); zecswap-railgun from `main`. It does not
+# Common 7.0 (`veylor/zakura-v7`); zecswap-railgun from `main`. It does not
 # depend on zecswap-core, so the two revs never meet in the graph.
-zecswap-core    = { git = "https://github.com/ChinmayGopal931/zecSwap", rev = "f3f896f6bf93e00881ef16bffe371d8453545d07" }
+zecswap-core    = { git = "https://github.com/ChinmayGopal931/zecSwap", rev = "84dbf244229857701ab70289fec8cb09c29f5020" }
 zecswap-railgun = { git = "https://github.com/ChinmayGopal931/zecSwap", rev = "7c3fd6810c2d19f27cd4cddf573a2c970ed15f68" }
 # The Railgun wallet's BIP-32 path, over the same secp256k1 as the rest of the
 # wallet: the bip32 and secp256k1 releases the Zakura transparent crates use.
@@ -138,29 +143,29 @@ rand_0_10 = { package = "rand", version = "0.10", default-features = false, feat
 # `use orchard` / `use zcash_client_backend` keep working.
 [dependencies.zcash_primitives]
 package = "zakura-primitives"
-version = "=5.4.0"
+version = "=7.0.0"
 features = ["non-standard-fees"]
 
 [dependencies.zcash_address]
 package = "zakura-address"
-version = "=5.4.0"
+version = "=7.0.0"
 
 [dependencies.zcash_keys]
 package = "zakura-keys"
-version = "=5.4.0"
+version = "=7.0.0"
 features = ["orchard"]
 
 [dependencies.zcash_protocol]
 package = "zakura-protocol"
-version = "=5.4.0"
+version = "=7.0.0"
 
 [dependencies.transparent]
 package = "zakura-transparent"
-version = "=5.4.0"
+version = "=7.0.0"
 
 [dependencies.zcash_client_backend]
 package = "zakura-client-backend"
-version = "=0.1.0-rc9.8"
+version = "=0.2.0-rc.3"
 features = [
     "orchard",
     "transparent-inputs",
@@ -173,26 +178,27 @@ features = [
 
 [dependencies.zcash_client_sqlite]
 package = "zakura-client-sqlite"
-version = "=0.1.0-rc9.8"
+version = "=0.2.0-rc.3"
 features = ["orchard", "transparent-inputs", "unstable", "serde"]
 
 [dependencies.zcash_voting]
-version = "=5.4.0"
+git = "https://github.com/valargroup/zcash_voting.git"
+rev = "678f140c40890c89cdf5f3cea4285eba5e4c766e"
 
 [dependencies.orchard]
 package = "zakura-orchard"
-version = "=5.4.0"
+version = "=7.0.0"
 # Cargo unifies this feature with wallet-library Orchard and Ironwood tree hashing.
 features = ["weighted-merkle"]
 
 [dependencies.zcash_proofs]
 package = "zakura-proofs"
-version = "=5.4.0"
+version = "=7.0.0"
 features = ["local-prover"]
 
 [dependencies.pczt]
 package = "zakura-pczt"
-version = "=0.1.0-rc9.1"
+version = "=0.2.0-rc.3"
 features = [
     "orchard",
     "io-finalizer",
@@ -210,6 +216,11 @@ package = "ur-registry"
 default-features = false
 features = ["std"]
 
+# Keep runtime CPU detection and software fallback on supported ASM targets.
+# Windows is unsupported; 32-bit SHA-512 requires unchecked SSSE3.
+[target.'cfg(all(not(target_os = "windows"), target_endian = "little", any(target_arch = "x86_64", all(target_arch = "aarch64", target_vendor = "apple"))))'.dependencies]
+sha2 = { version = "0.10", features = ["asm"] }
+
 # The platform log backends FRB 2.11.1 uses, at the versions it already pulls in.
 [target.'cfg(any(target_os = "ios", target_os = "macos"))'.dependencies]
 oslog = { version = "0.2.0", default-features = false }
@@ -224,6 +235,8 @@ security-framework = { version = "3.7", features = ["OSX_10_15"] }
 hidapi = { version = "2.6.1", default-features = false, features = ["linux-static-hidraw"] }
 
 [dev-dependencies]
+# Structural checks are test-only and never linked into the wallet.
+vizor-rust-bridge-guard = { path = "../tools/rust-bridge-guard" }
 hyper = { version = "1", features = ["server", "http2"] }
 # Deterministic signatures for validator-rotation verification tests.
 ed25519-consensus = "2.1"
@@ -245,39 +258,41 @@ regex = "1"
 # Builds wallets through real private recovery for the history mapping tests.
 [dev-dependencies.zcash_client_sqlite]
 package = "zakura-client-sqlite"
-version = "=0.1.0-rc9.8"
+version = "=0.2.0-rc.3"
 features = ["test-dependencies"]
 
 [dev-dependencies.zcash_client_backend]
 package = "zakura-client-backend"
-version = "=0.1.0-rc9.8"
+version = "=0.2.0-rc.3"
 features = ["test-dependencies"]
 
 [dev-dependencies.zcash_voting]
-version = "=5.4.0"
+git = "https://github.com/valargroup/zcash_voting.git"
+rev = "678f140c40890c89cdf5f3cea4285eba5e4c766e"
 features = ["test-fixtures"]
 
 # Real adapter batches for the coordinator's fixture source, the fake txid
 # display publication the loop-4 tests serve, and a real shard service in
 # process. Keep the version aligned with the runtime dependency above.
 [dev-dependencies.zakura-pir-client]
-version = "=0.0.1-rc7"
+version = "=0.2.0-rc.3"
 default-features = false
 features = ["testing"]
 
 [dev-dependencies.zakura-pir-query-server]
-version = "=0.0.1-rc7"
+version = "=0.2.0-rc.3"
 features = ["receiver"]
 
 [dev-dependencies.zakura-pir-publisher]
-version = "=0.0.1-rc7"
+version = "=0.2.0-rc.3"
 features = ["receiver-crypto"]
 
 [dev-dependencies.ipir-sp]
 version = "=0.1.0-rc.8"
 
 [dev-dependencies.vote-commitment-tree]
-version = "=0.9.0"
+git = "https://github.com/valargroup/zcash_voting.git"
+rev = "678f140c40890c89cdf5f3cea4285eba5e4c766e"
 default-features = false
 features = ["zakura"]
 
@@ -310,7 +325,13 @@ opt-level = 3
 
 [profile.dev.package."*"]
 opt-level = 3
-# `zakura-client-backend` is the published 0.1.0-rc9.8 as `cargo vendor`
+
+[features]
+default = ["bonsai-hardware"]
+bonsai-hardware = ["bonsai-regtest", "dep:postcard", "dep:blake2s_simd"]
+bonsai-regtest = ["dep:zakura-pq-keys", "pczt/v3"]
+
+# `zakura-client-backend` is the published 0.2.0-rc.3 as `cargo vendor`
 # writes it, vendored with one change: `tor::Client::connect_stream`, the raw
 # Tor stream the Railgun bridge tunnels through
 # (`vendor/zakura-client-backend.patch`). The SQLite, PIR, voting and private

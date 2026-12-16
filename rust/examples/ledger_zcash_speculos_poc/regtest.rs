@@ -46,11 +46,7 @@ pub(super) fn run(args: &[String]) -> Result<(), String> {
 }
 
 fn export(client: &SpeculosClient) -> Result<Value, String> {
-    let mut plan = ledger_build_ufvk_apdu_plan(0)?;
-    // Two length-prefixed, three-component paths: m/32'/1'/0' and m/44'/1'/0'.
-    for offset in [5, 18] {
-        plan.first.data[offset..offset + 4].copy_from_slice(&0x8000_0001u32.to_be_bytes());
-    }
+    let plan = ledger_build_ufvk_apdu_plan(0, "regtest".into())?;
     let approval = ApprovalWorker::start(client.clone());
     let first = client.exchange_apdu(&plan.first);
     let approved = approval.finish()?;
@@ -84,7 +80,8 @@ fn export(client: &SpeculosClient) -> Result<Value, String> {
     let ufvk = String::from_utf8(payload[2..].to_vec()).map_err(|e| e.to_string())?;
     let ufvk = UnifiedFullViewingKey::decode(&WalletNetwork::Test, &ufvk)
         .map_err(|e| format!("Invalid testnet UFVK: {e}"))?
-        .encode(&WalletNetwork::Regtest);
+        .encode(&WalletNetwork::Regtest)
+        .map_err(|e| format!("Encode Regtest UFVK: {e:?}"))?;
     let mut fingerprint = Sha256::new();
     fingerprint.update(b"vizor-ledger-account-fingerprint-v1\0");
     fingerprint.update(0u32.to_be_bytes());

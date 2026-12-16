@@ -142,6 +142,36 @@ final kMainnetRpcEndpointPresets = List<RpcEndpointPreset>.unmodifiable([
     url: 'https://ap.zec.rocks:443',
   ),
   const RpcEndpointPreset(
+    id: 'fastz',
+    region: RpcEndpointRegion.global,
+    label: 'Zcash Labs', // l10n-ignore: provider name
+    url: 'https://rpc.fastz.cash:443',
+  ),
+  const RpcEndpointPreset(
+    id: 'na-fastz',
+    region: RpcEndpointRegion.americas,
+    label: 'Zcash Labs North America', // l10n-ignore: provider name
+    url: 'https://na.fastz.cash:443',
+  ),
+  const RpcEndpointPreset(
+    id: 'sa-fastz',
+    region: RpcEndpointRegion.americas,
+    label: 'Zcash Labs South America', // l10n-ignore: provider name
+    url: 'https://sa.fastz.cash:443',
+  ),
+  const RpcEndpointPreset(
+    id: 'eu-fastz',
+    region: RpcEndpointRegion.europe,
+    label: 'Zcash Labs Europe', // l10n-ignore: provider name
+    url: 'https://eu.fastz.cash:443',
+  ),
+  const RpcEndpointPreset(
+    id: 'ap-fastz',
+    region: RpcEndpointRegion.asiaPacific,
+    label: 'Zcash Labs Asia Pacific', // l10n-ignore: provider name
+    url: 'https://ap.fastz.cash:443',
+  ),
+  const RpcEndpointPreset(
     id: 'z3-deepikaw',
     region: RpcEndpointRegion.community,
     label: 'Deepikaw Z3', // l10n-ignore: provider name
@@ -162,18 +192,18 @@ final kMainnetRpcEndpointPresets = List<RpcEndpointPreset>.unmodifiable([
 ]);
 
 final kTestnetRpcEndpointPresets = List<RpcEndpointPreset>.unmodifiable([
-  const RpcEndpointPreset(
+  RpcEndpointPreset(
     id: 'default-testnet',
     region: RpcEndpointRegion.testnet,
-    label: 'Zec Rocks Testnet', // l10n-ignore: provider name
-    url: 'https://testnet.zec.rocks:443',
+    label: 'FastZ Testnet', // l10n-ignore: provider name
+    url: ZcashNetwork.testnet.lightwalletdUrl,
     isDefault: true,
   ),
   const RpcEndpointPreset(
-    id: 'mysideoftheweb-testnet',
-    region: RpcEndpointRegion.community,
-    label: 'My Side of the Web Testnet', // l10n-ignore: provider name
-    url: 'https://zcash.mysideoftheweb.com:19067',
+    id: 'fastz-use-testnet',
+    region: RpcEndpointRegion.testnet,
+    label: 'FastZ Testnet US East', // l10n-ignore: provider name
+    url: 'https://use.testnet.fastz.cash:443',
   ),
 ]);
 
@@ -241,6 +271,11 @@ List<RpcEndpointConfig> automaticRpcEndpointCandidatesFor(
     'ap-zec-rocks',
     'na-zec-rocks',
     'sa-zec-rocks',
+    'fastz',
+    'eu-fastz',
+    'ap-fastz',
+    'na-fastz',
+    'sa-fastz',
   ];
   return List.unmodifiable([
     for (final id in ids)
@@ -269,8 +304,40 @@ String? automaticRpcEndpointOperatorForUrl(String url) =>
       'ap.zec.rocks' ||
       'na.zec.rocks' ||
       'sa.zec.rocks' => 'zec-rocks',
+      'rpc.fastz.cash' ||
+      'eu.fastz.cash' ||
+      'ap.fastz.cash' ||
+      'na.fastz.cash' ||
+      'sa.fastz.cash' => 'zcash-labs',
       _ => null,
     };
+
+/// Explicit deployment regions for Gift Card fallback. UI region groups merge
+/// North/South America, and global aliases may route to a regional deployment,
+/// so neither the UI group nor a different URL alone proves regional diversity.
+enum RpcEndpointVerificationRegion {
+  europe,
+  northAmerica,
+  southAmerica,
+  asiaPacific,
+}
+
+RpcEndpointVerificationRegion? rpcEndpointVerificationRegionForUrl(
+  String url,
+) => switch (Uri.tryParse(url)?.host.toLowerCase()) {
+  'eu.zec.stardust.rest' ||
+  'eu.zec.rocks' ||
+  'eu.fastz.cash' => RpcEndpointVerificationRegion.europe,
+  'us.zec.stardust.rest' ||
+  'na.zec.rocks' ||
+  'na.fastz.cash' => RpcEndpointVerificationRegion.northAmerica,
+  'sa.zec.rocks' ||
+  'sa.fastz.cash' => RpcEndpointVerificationRegion.southAmerica,
+  'kr.zec.stardust.rest' ||
+  'ap.zec.rocks' ||
+  'ap.fastz.cash' => RpcEndpointVerificationRegion.asiaPacific,
+  _ => null,
+};
 
 RpcEndpointPreset? explicitRpcEndpointPresetFor(RpcEndpointConfig config) {
   final presetId = config.presetId?.trim();
@@ -363,6 +430,10 @@ RpcEndpointConfig resolveStoredRpcEndpointConfig({
       );
     }
     if (_kRetiredMainnetRpcEndpointPresetIds.contains(presetId)) {
+      return defaultRpcEndpointConfig(network.name);
+    }
+    if (network == ZcashNetwork.testnet &&
+        presetId == 'mysideoftheweb-testnet') {
       return defaultRpcEndpointConfig(network.name);
     }
   }
