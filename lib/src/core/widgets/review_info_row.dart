@@ -394,7 +394,7 @@ class ReviewInfoRow extends StatelessWidget {
     double leadingIconWidth,
   ) {
     // Keeps its natural width but never pushes past the strip, so a long or
-    // scaled label ellipsizes instead of overflowing.
+    // scaled label wraps instead of overflowing.
     return ConstrainedBox(
       constraints: BoxConstraints(
         maxWidth: (constraints.maxWidth - leadingIconWidth).clamp(
@@ -424,8 +424,9 @@ class ReviewInfoRow extends StatelessWidget {
             padding: const EdgeInsets.symmetric(horizontal: AppSpacing.xxs),
             child: Text(
               trailingActionLabel!,
-              maxLines: 1,
-              softWrap: false,
+              // Gotham sets it wider than the Figma face, so on a narrow
+              // phone at large text it can need a second line.
+              maxLines: 2,
               overflow: TextOverflow.ellipsis,
               // Explicit Label M style per Figma — the small button's own
               // token is Label S; the ghost label color still flows in from

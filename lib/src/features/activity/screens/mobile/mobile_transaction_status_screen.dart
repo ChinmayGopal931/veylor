@@ -696,7 +696,9 @@ class _MobileTransactionStatusScreenState
               children: [
                 MobileTopNav.back(
                   title: _titleFor(giftCard),
-                  titleMaxLines: giftCard == null && vault == null ? 1 : 2,
+                  // The spaced upper-case page title needs a third line for
+                  // a vault receipt's title on a phone.
+                  titleMaxLines: vault != null ? 3 : giftCard == null ? 1 : 2,
                   onBack: () => Navigator.of(context).maybePop(),
                 ),
                 Expanded(

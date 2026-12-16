@@ -461,8 +461,9 @@ const _routeLastStepHeight = 24.0;
 /// Room for the current step's sublines.
 const _routeActiveStepHeight = 112.0;
 
-/// Step to step above the current one. Every step there is done and one row
-/// tall, so the light's path down to the spinner is known without measuring.
+/// Step to step above the current one. Every step there is done and, unless
+/// its title wraps at a large text size, one row tall, so the light's path
+/// down to the spinner is known without measuring.
 const _routePitch = _routeStepHeight + _routeStepGap;
 
 /// The lit feed above the first marker, drawn into the panel's top padding,
@@ -745,16 +746,16 @@ class _NeonProgressStep extends StatelessWidget {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              SizedBox(
+              ConstrainedBox(
                 key: ValueKey('swap_activity_route_step_${index}_title_row'),
-                height: _routeMarkerBox,
+                constraints: const BoxConstraints(minHeight: _routeMarkerBox),
                 child: Row(
                   children: [
                     Expanded(
+                      // Wraps at large text sizes; the step grows from its
+                      // minimum height.
                       child: Text(
                         step.titleForState(state),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
                         // Gotham Light throughout: the current step lit,
                         // done steps in the primary text, steps ahead quiet.
                         style: AppTypography.labelLarge.copyWith(

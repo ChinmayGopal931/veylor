@@ -1219,9 +1219,12 @@ class _ReceiveAddressSummary extends StatelessWidget {
                 excluding: !quantumSafe,
                 child: AnimatedOpacity(
                   opacity: quantumSafe ? 1 : 0,
-                  duration: MediaQuery.disableAnimationsOf(context)
-                      ? Duration.zero
-                      : _MobileReceiveMotion.noteFade,
+                  // Fades in with the vault's address but leaves at once, so
+                  // a newly chosen Legacy address never carries the note.
+                  duration:
+                      quantumSafe && !MediaQuery.disableAnimationsOf(context)
+                      ? _MobileReceiveMotion.noteFade
+                      : Duration.zero,
                   curve: Curves.easeOutCubic,
                   child: Padding(
                     padding: const EdgeInsets.only(top: AppSpacing.xs),

@@ -430,7 +430,7 @@ class QuantumVaultStorageRoute extends ConsumerWidget {
     return QuantumVaultView(
       amountText: _amount(displayed, hidden),
       balanceTooltip: incoming && !hidden
-          ? '${context.l10n.homeQuantumSafeAvailable(_balance(available, hidden))} · '
+          ? '${context.l10n.homeQuantumSafeAvailable(_balance(available, hidden))} · ' // l10n-ignore: separators between localized labels
                 '${context.l10n.commonConfirming}: ${_balance(confirming, hidden)}'
           : null,
       fiatText: _fiat(ref, displayed, hidden),

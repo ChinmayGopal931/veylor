@@ -110,7 +110,8 @@ class WalletFeePolicyNotifier
   /// reports every batch, and each read opens the wallet DB.
   final Duration readAgainInterval;
 
-  /// A read from an earlier network or wallet does not land after a rebuild.
+  /// A read from an earlier network or wallet does not land after a rebuild,
+  /// and no read lands once the provider is invalidated or disposed.
   int _generation = 0;
   bool _reading = false;
   bool _readAgain = false;
@@ -131,7 +132,12 @@ class WalletFeePolicyNotifier
     // A move while this first read runs asks for another after it, never
     // one beside it: the older of two reads could land last.
     _reading = true;
-    ref.onDispose(() => _pause?.cancel());
+    // An invalidation runs this before any rebuild, maybe while this build's
+    // read is still out: that read then changes nothing when it lands.
+    ref.onDispose(() {
+      _generation++;
+      _pause?.cancel();
+    });
     // Every move counts, not only the target's: a sync scans up to a tip the
     // poller already reported, after recording it in the DB.
     ref.listen(

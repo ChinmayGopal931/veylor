@@ -811,13 +811,20 @@ class _VaultAction extends StatelessWidget {
                 ),
               ),
               const SizedBox(height: 16),
-              Text(
-                label,
-                textAlign: TextAlign.center,
-                style: AppTypography.labelLarge.copyWith(
-                  fontWeight: FontWeight.w400,
-                  letterSpacing: _mobile ? -.04 : -.06,
-                  color: context.colors.text.primary,
+              // One line: Gotham sets "Withdraw" wider than the slot, so a
+              // label that does not fit scales down instead of breaking
+              // mid-word.
+              FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Text(
+                  label,
+                  maxLines: 1,
+                  textAlign: TextAlign.center,
+                  style: AppTypography.labelLarge.copyWith(
+                    fontWeight: FontWeight.w400,
+                    letterSpacing: _mobile ? -.04 : -.06,
+                    color: context.colors.text.primary,
+                  ),
                 ),
               ),
             ],
