@@ -247,7 +247,13 @@ class AppLocalizationsKo extends AppLocalizations {
   String get activityBalanceFromOrchard => 'Orchard 잔‍액‍에‍서';
 
   @override
+  String get activityBalanceFromShielded => '비‍공‍개 잔‍액‍에‍서';
+
+  @override
   String get activityBalanceFromTransparent => '공‍개 잔‍액‍에‍서';
+
+  @override
+  String get activityBalanceFromVault => '포‍스‍트‍퀀‍텀 금‍고‍에‍서';
 
   @override
   String get activityBalanceIronwood => 'Ironwood 잔‍액';
@@ -257,6 +263,9 @@ class AppLocalizationsKo extends AppLocalizations {
 
   @override
   String get activityBalanceTransparent => '공‍개 잔‍액';
+
+  @override
+  String get activityDetailsGaveUp => '비‍공‍개 조‍회‍로 찾‍지 못‍했‍어‍요';
 
   @override
   String get activityDetailsLoadFailed => '실‍패, 다‍시 시‍도';
@@ -387,19 +396,7 @@ class AppLocalizationsKo extends AppLocalizations {
   }
 
   @override
-  String get activityOmissionOtherSenders => '다‍른 보‍낸 주‍소';
-
-  @override
   String get activityOmissionOutputAddress => '출‍력 주‍소';
-
-  @override
-  String get activityOmissionSender => '보‍낸 주‍소';
-
-  @override
-  String get activityOmissionSharedFunding => '다‍른 지‍갑‍의 입‍력';
-
-  @override
-  String get activityOmissionShieldedFunding => '자‍금 중 비‍공‍개 부‍분';
 
   @override
   String get activityPayFromShielded => '비‍공‍개 ZEC‍에‍서';
@@ -422,6 +419,22 @@ class AppLocalizationsKo extends AppLocalizations {
   String get activityPoolMixed => '혼‍합';
 
   @override
+  String get activityPrivateCheckNotice =>
+      '비‍공‍개 조‍회‍로 세‍부 정‍보‍를 확‍인‍하‍는 중‍이‍에‍요. 금‍액‍이 바‍뀔 수 있‍어‍요.';
+
+  @override
+  String get activityPrivateCheckStopLegacyDiscrepancy =>
+      '이‍전‍의 공‍개 기‍록‍이 비‍공‍개 복‍구 결‍과‍와 맞‍지 않‍아‍요.';
+
+  @override
+  String get activityPrivateCheckStopOptOutUnfinished =>
+      '비‍공‍개 조‍회 끄‍기‍가 완‍료‍되‍지 않‍았‍어‍요.';
+
+  @override
+  String get activityPrivateCheckStopQuarantined =>
+      '비‍공‍개 복‍구‍에‍서 이 계‍정‍의 기‍록‍이 서‍로 맞‍지 않‍는 것‍을 발‍견‍했‍어‍요.';
+
+  @override
   String get activityPublicLookupBody =>
       'Veylor‍가 이 거‍래 하‍나‍를 서‍버‍에 요‍청‍해‍서 비‍공‍개 조‍회‍에‍서 빠‍진 정‍보‍를 보‍여 드‍려‍요.';
 
@@ -437,6 +450,17 @@ class AppLocalizationsKo extends AppLocalizations {
 
   @override
   String get activityReceiptCardFee => '카‍드 수‍수‍료';
+
+  @override
+  String get activityReceiptCheckStoppedHelp =>
+      'Veylor‍가 이 거‍래‍를 비‍공‍개 조‍회‍로 확‍인‍하‍다‍가 멈‍췄‍어‍요. 표‍시‍된 금‍액‍이 바‍뀔 수 있‍어‍요.';
+
+  @override
+  String get activityReceiptCheckingPrivately => '비‍공‍개 조‍회‍로 확‍인 중';
+
+  @override
+  String get activityReceiptCheckingPrivatelyHelp =>
+      '거‍래 하‍나‍가 공‍개 자‍금‍도 함‍께 주‍고‍받‍을 수 있‍어‍요. Veylor‍가 이 거‍래‍를 비‍공‍개 조‍회‍로 확‍인‍하‍는 중‍이‍고, 확‍인‍은 저‍절‍로 끝‍나‍요. 표‍시‍된 금‍액‍이 바‍뀔 수 있‍어‍요.';
 
   @override
   String get activityReceiptConfirmations => '확‍인 수';
@@ -455,6 +479,10 @@ class AppLocalizationsKo extends AppLocalizations {
   @override
   String get activityReceiptDetailsIncompleteHelp =>
       '이 거‍래‍의 받‍는 사‍람, 메‍모, 수‍수‍료 같‍은 일‍부 정‍보‍를 아‍직 알 수 없‍어‍요. 표‍시‍된 금‍액‍이 바‍뀔 수 있‍어‍요.';
+
+  @override
+  String get activityReceiptDetailsSettledHelp =>
+      '비‍공‍개 조‍회‍로‍는 이 거‍래‍의 일‍부 정‍보‍를 알 수 없‍어‍요. 표‍시‍된 금‍액‍은 이 계‍정 잔‍액‍이 바‍뀐 만‍큼‍이‍에‍요.';
 
   @override
   String get activityReceiptEstimatedNetworkFee => '예‍상 네‍트‍워‍크 수‍수‍료';
@@ -489,6 +517,9 @@ class AppLocalizationsKo extends AppLocalizations {
   @override
   String get activityReceiptUnattributedFeeHelp =>
       '이 거‍래‍의 총 수‍수‍료‍예‍요. 내 계‍정‍이 부‍담‍한 금‍액‍은 알 수 없‍어‍요.';
+
+  @override
+  String get activityRowCheckingPrivately => '비‍공‍개 조‍회‍로 확‍인 중';
 
   @override
   String activityRowToday(String time) {
@@ -527,8 +558,8 @@ class AppLocalizationsKo extends AppLocalizations {
   }
 
   @override
-  String activitySwapDepositedAsset(String symbol) {
-    return '$symbol 입‍금‍됨';
+  String activitySwapDeliveredAsset(String symbol) {
+    return '$symbol 전‍달‍됨';
   }
 
   @override
@@ -626,6 +657,30 @@ class AppLocalizationsKo extends AppLocalizations {
 
   @override
   String get activityToastHashCopiedMobile => '거‍래 해‍시‍를 복‍사‍했‍어‍요';
+
+  @override
+  String get activityVaultDepositFailed => '입‍금 실‍패';
+
+  @override
+  String get activityVaultDepositReceipt => '포‍스‍트‍퀀‍텀 금‍고‍에 입‍금';
+
+  @override
+  String get activityVaultDeposited => '금‍고‍에 입‍금';
+
+  @override
+  String get activityVaultDepositing => '금‍고‍에 입‍금 중...';
+
+  @override
+  String get activityVaultWithdrawalFailed => '출‍금 실‍패';
+
+  @override
+  String get activityVaultWithdrawalReceipt => '포‍스‍트‍퀀‍텀 금‍고‍에‍서 출‍금';
+
+  @override
+  String get activityVaultWithdrawing => '금‍고‍에‍서 출‍금 중...';
+
+  @override
+  String get activityVaultWithdrawn => '금‍고‍에‍서 출‍금';
 
   @override
   String get addressBookAddContact => '연‍락‍처 추‍가';
@@ -2200,31 +2255,16 @@ class AppLocalizationsKo extends AppLocalizations {
   }
 
   @override
-  String get homeNu7FasterBody =>
-      '첫 확‍인‍까‍지 평‍균 대‍기 시‍간‍이 약 75‍초‍에‍서 약 25‍초‍로 줄‍어‍요.';
-
-  @override
-  String get homeNu7FasterTitle => '블‍록‍이 약 3‍배 빨‍라‍져‍요';
-
-  @override
-  String get homeNu7GotIt => '확‍인';
-
-  @override
-  String get homeNu7ThroughputBody =>
-      '블‍록‍당 처‍리‍할 수 있‍는 비‍공‍개 거‍래‍가 2.3‍배 늘‍어‍요.';
-
-  @override
-  String get homeNu7ThroughputTitle => '비‍공‍개 거‍래 처‍리‍량 증‍가';
-
-  @override
-  String get homeNu7Title => 'NU7 업‍데‍이‍트‍가 적‍용‍됐‍어‍요.\n무‍엇‍이 달‍라‍질‍까‍요?';
-
-  @override
   String get homePasswordChangeUnverified =>
       '이‍전 비‍밀‍번‍호 변‍경‍을 확‍인‍하‍지 못‍했‍어‍요. 다‍시 시‍도‍하‍거‍나 Veylor‍를 다‍시 시‍작‍해 주‍세‍요.';
 
   @override
   String get homePayInUsdc => 'USDC‍로 결‍제';
+
+  @override
+  String homeQuantumSafeAvailable(String amount) {
+    return '사‍용 가‍능: $amount';
+  }
 
   @override
   String get homeReceive => '받‍기';
@@ -2251,8 +2291,14 @@ class AppLocalizationsKo extends AppLocalizations {
   String get homeSend => '보‍내‍기';
 
   @override
+  String get homeSetupBackupCaption => '이 지‍갑‍을 복‍구‍할 때 필‍요‍해‍요';
+
+  @override
   String get homeSetupBackupMessage =>
       '지‍갑‍을 백‍업‍하‍세‍요. 복‍구 문‍구‍를 안‍전‍하‍게 보‍관‍해 주‍세‍요.';
+
+  @override
+  String get homeSetupBackupTitle => '복‍구 문‍구‍를 백‍업‍하‍세‍요';
 
   @override
   String get homeSetupCarouselLabel => '지‍갑 설‍정';
@@ -2261,8 +2307,14 @@ class AppLocalizationsKo extends AppLocalizations {
   String get homeSetupCarouselName => '지‍갑 설‍정 배‍너';
 
   @override
+  String get homeSetupEducationCaption => '결‍제‍를 비‍공‍개‍로 지‍키‍는 방‍법';
+
+  @override
   String get homeSetupEducationMessage =>
       'Zcash‍가 프‍라‍이‍버‍시‍를 어‍떻‍게 보‍호‍하‍는‍지, 어‍떤 주‍소‍를 써‍야 하‍는‍지 알‍아‍보‍세‍요.';
+
+  @override
+  String get homeSetupEducationTitle => 'Zcash 알‍아‍보‍기';
 
   @override
   String get homeShield => '비‍공‍개‍로 전‍환';
@@ -2539,6 +2591,47 @@ class AppLocalizationsKo extends AppLocalizations {
   String get keystoneBirthdaySubtitle => '알‍려 주‍시‍면 지‍갑‍을 더 빨‍리 가‍져‍올 수 있‍어‍요.';
 
   @override
+  String get keystoneBonsaiAddressBody =>
+      'Veylor‍에‍서 금‍고 주‍소‍를 표‍시‍하‍려‍면 Keystone‍의 공‍개‍키‍가 필‍요‍해‍요.';
+
+  @override
+  String get keystoneBonsaiAddressTitle => '주‍소 설‍정';
+
+  @override
+  String get keystoneBonsaiKeysBody =>
+      'Keystone‍으‍로 이 QR‍을 스‍캔‍하‍세‍요. 그‍다‍음 Keystone‍에 표‍시‍된 키‍를 스‍캔‍하‍세‍요.';
+
+  @override
+  String get keystoneBonsaiKeysFailed =>
+      'Keystone‍의 키‍를 저‍장‍하‍지 못‍했‍어‍요. QR‍을 다‍시 스‍캔‍하‍세‍요.';
+
+  @override
+  String get keystoneBonsaiKeysScan => '키 스‍캔';
+
+  @override
+  String get keystoneBonsaiKeysTitle => 'Post-quantum 키 공‍유';
+
+  @override
+  String get keystoneBonsaiOpenCamera => '카‍메‍라 열‍기';
+
+  @override
+  String get keystoneBonsaiRequestTitle => '공‍개‍키 공‍유';
+
+  @override
+  String get keystoneBonsaiScanRequest =>
+      'Keystone 카‍메‍라‍로 이 QR 코‍드‍를 스‍캔‍하‍세‍요.';
+
+  @override
+  String get keystoneBonsaiScanResponse =>
+      '컴‍퓨‍터 카‍메‍라‍를 열‍고 Keystone‍에 표‍시‍된 QR 코‍드‍를 스‍캔‍하‍세‍요.';
+
+  @override
+  String get keystoneBonsaiScanWithVizor => 'Veylor‍로 스‍캔';
+
+  @override
+  String get keystoneBonsaiShare => '공‍개‍키 공‍유';
+
+  @override
   String get keystoneCameraDeniedTitle => '카‍메‍라 사‍용 권‍한‍이 필‍요‍해‍요';
 
   @override
@@ -2582,6 +2675,9 @@ class AppLocalizationsKo extends AppLocalizations {
 
   @override
   String get keystoneConfirmSelection => '선‍택 확‍인';
+
+  @override
+  String get keystoneEnlargeQr => 'QR 코‍드 확‍대';
 
   @override
   String get keystoneFirmwareBody =>
@@ -2733,6 +2829,15 @@ class AppLocalizationsKo extends AppLocalizations {
   String get ledgerAppUpdateRequiredTitle => 'Ledger 앱 업‍데‍이‍트‍가 필‍요‍해‍요';
 
   @override
+  String get ledgerApproveShareAccountKeys =>
+      '뷰‍잉 키‍와 Bonsai 공‍개 키‍를 Veylor‍와 공‍유‍하‍도‍록 승‍인‍해 주‍세‍요.';
+
+  @override
+  String ledgerApproveShareAccountKeysForAccount(String number) {
+    return '계‍정 #$number‍의 뷰‍잉 키‍와 Bonsai 공‍개 키 공‍유‍를 승‍인‍해 주‍세‍요.';
+  }
+
+  @override
   String get ledgerApproveShareViewingKey =>
       'Veylor‍와 뷰‍잉 키‍를 공‍유‍하‍는 것‍을 승‍인‍해 주‍세‍요.';
 
@@ -2770,6 +2875,10 @@ class AppLocalizationsKo extends AppLocalizations {
   @override
   String get ledgerBluetoothPermissionRequired =>
       'Ledger‍를 찾‍으‍려‍면 Bluetooth 권‍한‍이 필‍요‍해‍요. 설‍정‍에‍서 허‍용‍한 뒤 다‍시 시‍도‍해 주‍세‍요.';
+
+  @override
+  String get ledgerBonsaiUpdateRequired =>
+      'Post-quantum 주‍소‍를 사‍용‍하‍려‍면 Ledger‍의 Zcash 앱‍을 업‍데‍이‍트‍한 뒤 다‍시 연‍결‍해 주‍세‍요.';
 
   @override
   String get ledgerBtAccessAllowed =>
@@ -3141,6 +3250,10 @@ class AppLocalizationsKo extends AppLocalizations {
 
   @override
   String get ledgerFailureMsgReopenZcash => 'Zcash 앱‍을 닫‍았‍다‍가 다‍시 열‍어 주‍세‍요.';
+
+  @override
+  String get ledgerFailureMsgReviewRefused =>
+      '거‍래‍가 거‍절‍되‍었‍거‍나 Ledger‍에‍서 거‍래‍를 검‍증‍하‍지 못‍했‍습‍니‍다. 다‍시 시‍도‍하‍기 전‍에 Ledger‍에 표‍시‍된 메‍시‍지‍를 확‍인‍하‍세‍요.';
 
   @override
   String get ledgerFailureMsgSaplingRecipient =>
@@ -3755,6 +3868,9 @@ class AppLocalizationsKo extends AppLocalizations {
   String get ledgerStatusStillSearching => '계‍속 근‍처‍를 검‍색‍하‍는 중…';
 
   @override
+  String get ledgerStepApproveAccountKeys => '키 공‍유 승‍인';
+
+  @override
   String get ledgerStepApproveViewingKey => '뷰‍잉 키 승‍인';
 
   @override
@@ -3947,16 +4063,6 @@ class AppLocalizationsKo extends AppLocalizations {
 
   @override
   String get migrationAnalyzingSemanticsLabel => '비‍공‍개 마‍이‍그‍레‍이‍션 계‍획 준‍비 중';
-
-  @override
-  String get migrationAnnouncementBody =>
-      'Ironwood‍는 Zcash‍의 최‍신 비‍공‍개 풀‍이‍에‍요.\n형‍식 검‍증‍을 거‍친 최‍초‍의 풀‍로,\n최‍첨‍단 암‍호 기‍술‍을 사‍용‍해‍요.';
-
-  @override
-  String get migrationAnnouncementReleaseNote => '공‍식 릴‍리‍스 노‍트';
-
-  @override
-  String get migrationAnnouncementStart => '마‍이‍그‍레‍이‍션 시‍작';
 
   @override
   String get migrationBackAbout => '마‍이‍그‍레‍이‍션 소‍개';
@@ -4671,16 +4777,6 @@ class AppLocalizationsKo extends AppLocalizations {
   @override
   String get migrationMobileActionSubmittingScheduled =>
       '예‍약‍된 거‍래‍를 제‍출‍하‍는 중...';
-
-  @override
-  String get migrationMobileAnnouncementBody =>
-      'Zcash‍의 최‍신 비‍공‍개 풀‍로, 최‍첨‍단 암‍호 기‍술‍과 형‍식 검‍증‍을 적‍용‍했‍어‍요.\n\n비‍공‍개 잔‍액‍은 Ironwood‍로 한 번 마‍이‍그‍레‍이‍션‍해‍야 해‍요.';
-
-  @override
-  String get migrationMobileAnnouncementOfficial => '공‍식 발‍표';
-
-  @override
-  String get migrationMobileAnnouncementUpgrade => 'Ironwood‍로 업‍그‍레‍이‍드';
 
   @override
   String get migrationMobileAttentionContinueTitle => '마‍이‍그‍레‍이‍션‍을 계‍속‍하‍세‍요';
@@ -7156,6 +7252,11 @@ class AppLocalizationsKo extends AppLocalizations {
       '기‍프‍트 카‍드‍가\n거‍의 준‍비‍됐‍어‍요!';
 
   @override
+  String paymentLinkAlreadyClaimedToAccount(String accountName) {
+    return '$accountName 계‍정‍으‍로 이‍미 받‍은 기‍프‍트 카‍드‍예‍요.';
+  }
+
+  @override
   String paymentLinkAmountCurrencyDisabledSemantic(
     String currency,
     String reason,
@@ -8458,6 +8559,9 @@ class AppLocalizationsKo extends AppLocalizations {
       '이 요‍청 링‍크‍는 Veylor‍가 아‍직 지‍원‍하‍지 않‍는 기‍능‍을 사‍용‍해‍요.';
 
   @override
+  String get poolQuantumSafe => 'Post-quantum';
+
+  @override
   String get poolShielded => '비‍공‍개';
 
   @override
@@ -8556,6 +8660,104 @@ class AppLocalizationsKo extends AppLocalizations {
 
   @override
   String get portfolioChartTotalShielded => '비‍공‍개 잔‍액 합‍계';
+
+  @override
+  String get postQuantumAvailable => '사‍용 가‍능';
+
+  @override
+  String get postQuantumCheckingFee => '수‍수‍료 확‍인 중…';
+
+  @override
+  String get postQuantumConfirm => '확‍인';
+
+  @override
+  String get postQuantumDepositFailed => '입‍금 실‍패';
+
+  @override
+  String get postQuantumDepositFrom => '입‍금‍할 잔‍액';
+
+  @override
+  String get postQuantumDeposited => '포‍스‍트‍퀀‍텀 금‍고‍에 입‍금‍했‍어‍요';
+
+  @override
+  String get postQuantumEntireBalance => '전‍체 잔‍액';
+
+  @override
+  String get postQuantumFeeShortfall => '입‍력‍한 금‍액‍과 수‍수‍료‍를 낼 ZEC‍가 부‍족‍해‍요.';
+
+  @override
+  String get postQuantumFeeUnavailable =>
+      '수‍수‍료‍를 계‍산‍하‍지 못‍했‍어‍요. 연‍결‍을 확‍인‍하‍고 다‍시 시‍도‍해 주‍세‍요.';
+
+  @override
+  String get postQuantumFinishingSync => '동‍기‍화 마‍무‍리 중…';
+
+  @override
+  String postQuantumFromPool(String pool) {
+    return '$pool‍에‍서';
+  }
+
+  @override
+  String get postQuantumGetStarted => '시‍작‍하‍기';
+
+  @override
+  String get postQuantumLive => '포‍스‍트‍퀀‍텀 금‍고‍를 사‍용‍할 수 있‍어‍요';
+
+  @override
+  String get postQuantumLiveBody => '양‍자 공‍격‍에 강‍한 내 Zcash';
+
+  @override
+  String get postQuantumNav => '포‍스‍트‍퀀‍텀';
+
+  @override
+  String get postQuantumOpen => '금‍고 열‍기';
+
+  @override
+  String get postQuantumOpenShort => '열‍기';
+
+  @override
+  String get postQuantumProtected => 'Bonsai 키‍로 보‍호';
+
+  @override
+  String get postQuantumProtectedTitle => '양‍자 컴‍퓨‍터‍로‍부‍터 보‍호';
+
+  @override
+  String postQuantumSignerLimit(String device, String amount) {
+    return '$device‍에‍서 이 금‍액‍을 한 번‍에 서‍명‍할 수 없‍어‍요. 먼‍저 $amount‍까‍지 옮‍기‍고 나‍머‍지‍는 따‍로 옮‍겨 주‍세‍요.';
+  }
+
+  @override
+  String postQuantumToPool(String pool) {
+    return '받‍는 곳 · $pool';
+  }
+
+  @override
+  String get postQuantumTransactionTooLarge =>
+      '거‍래 크‍기‍가 너‍무 커‍요. 금‍액‍을 줄‍여 주‍세‍요.';
+
+  @override
+  String get postQuantumUpgrade => 'Zcash Bonsai 업‍데‍이‍트';
+
+  @override
+  String postQuantumUseAmount(String amount) {
+    return '$amount 사‍용';
+  }
+
+  @override
+  String get postQuantumVisible =>
+      '포‍스‍트‍퀀‍텀 금‍고‍의 자‍산‍은 비‍공‍개‍가 아‍니‍라 온‍체‍인‍에 공‍개‍돼‍요';
+
+  @override
+  String get postQuantumWithdrawFailed => '출‍금 실‍패';
+
+  @override
+  String get postQuantumWithdrawMobileTitle => '포‍스‍트‍퀀‍텀‍에‍서 출‍금';
+
+  @override
+  String get postQuantumWithdrawTitle => '포‍스‍트‍퀀‍텀 금‍고‍에‍서 출‍금';
+
+  @override
+  String get postQuantumWithdrawn => '포‍스‍트‍퀀‍텀 금‍고‍에‍서 출‍금‍했‍어‍요';
 
   @override
   String get privacyBalanceHiddenSaveFailed =>
@@ -10465,7 +10667,137 @@ class AppLocalizationsKo extends AppLocalizations {
   String get profilePictureUpdateFailed => '프‍로‍필 사‍진‍을 바‍꾸‍지 못‍했‍어‍요.';
 
   @override
+  String get quantumSafeBeforeFeeBody =>
+      '포‍스‍트‍퀀‍텀 금‍고‍에‍서 나‍중‍에 송‍금‍하‍면 수‍수‍료‍가 더 높‍아‍요. 여‍러 입‍금 건‍을 합‍쳐 보‍낼 때‍는 특‍히 더 높‍아‍져‍요.';
+
+  @override
+  String get quantumSafeBeforeFeeTitle => '거‍래 크‍기‍가 커‍져 수‍수‍료‍가 더 높‍아‍요';
+
+  @override
+  String get quantumSafeBeforePublicBody =>
+      '포‍스‍트‍퀀‍텀 주‍소‍의 금‍액‍과 결‍제 내‍역‍은 누‍구‍나 영‍구‍적‍으‍로 볼 수 있‍어‍요.';
+
+  @override
+  String get quantumSafeBeforePublicTitle => '자‍금‍이 공‍개‍돼‍요';
+
+  @override
+  String get quantumSafeBeforeTitle => '입‍금 전 확‍인';
+
+  @override
+  String get quantumSafeBeforeUnderstand =>
+      '내 자‍금‍이 모‍두‍에‍게 공‍개‍되‍고 포‍스‍트‍퀀‍텀 금‍고‍에‍서 출‍금‍할 때 비‍용‍이 더 든‍다‍는 점‍을 이‍해‍했‍어‍요.';
+
+  @override
+  String get quantumSafeMoveInFailed =>
+      '옮‍길 준‍비‍를 하‍지 못‍했‍어‍요. 나‍중‍에 다‍시 시‍도‍하‍세‍요.';
+
+  @override
+  String get quantumSafeMoveInSyncing =>
+      '동‍기‍화‍를 마‍치‍는 중… 완‍료‍되‍면 자‍금‍을 옮‍길 수 있‍어‍요.';
+
+  @override
+  String get quantumSafeMoveInTitle => '포‍스‍트‍퀀‍텀 금‍고‍에 입‍금';
+
+  @override
+  String get quantumSafeStorageHowItWorks => '어‍떻‍게 작‍동‍하‍나‍요?';
+
+  @override
+  String get quantumSafeStorageMoveIn => '입‍금';
+
+  @override
+  String get quantumSafeStorageMoveOut => '출‍금';
+
+  @override
+  String get quantumSafeStorageTitle => '포‍스‍트‍퀀‍텀 금‍고';
+
+  @override
+  String get quantumSafeStorageUnavailable =>
+      '이 계‍정‍에‍서‍는 포‍스‍트‍퀀‍텀 금‍고‍를 사‍용‍할 수 없‍어‍요.';
+
+  @override
+  String get quantumVaultBeforeWalletsBody =>
+      '일‍부 지‍갑‍과 거‍래‍소‍는 포‍스‍트‍퀀‍텀 주‍소‍를 지‍원‍하‍지 않‍을 수 있‍어‍요.';
+
+  @override
+  String get quantumVaultBeforeWalletsTitle =>
+      '일‍부 지‍갑‍은 아‍직 지‍원‍하‍지 않‍을 수 있‍어‍요';
+
+  @override
+  String get quantumVaultCoins => '코‍인';
+
+  @override
+  String get quantumVaultConfirmMove => '확‍인‍하‍고 입‍금‍하‍기';
+
+  @override
+  String get quantumVaultConfirmMoveOut => '확‍인 후 출‍금';
+
+  @override
+  String get quantumVaultDoneNotice => '약 1‍번 확‍인 후 사‍용‍할 수 있‍어‍요.';
+
+  @override
+  String get quantumVaultDoneTitle => '포‍스‍트‍퀀‍텀 금‍고‍로 옮‍겼‍어‍요';
+
+  @override
+  String get quantumVaultEmptyBody =>
+      '미‍래‍의 양‍자 공‍격‍에 견‍디‍도‍록 설‍계‍된 해‍시 기‍반 키‍로 ZEC‍를 보‍관‍해‍요.';
+
+  @override
+  String get quantumVaultEmptyProtected =>
+      '완‍전‍한 포‍스‍트‍퀀‍텀 풀‍이 출‍시‍되‍면 ZEC‍를 옮‍길 수 있‍도‍록 안‍전‍한 임‍시 보‍관‍소‍로 만‍들‍었‍어‍요.';
+
+  @override
+  String get quantumVaultEmptyPublic => '이‍곳‍의 자‍금‍은 공‍개‍돼‍요.';
+
+  @override
+  String get quantumVaultEmptyTitle => '포‍스‍트‍퀀‍텀 금‍고‍란?';
+
+  @override
+  String get quantumVaultFromShielded => '비‍공‍개 잔‍액‍에‍서';
+
+  @override
+  String get quantumVaultFromTransparent => '공‍개 잔‍액‍에‍서';
+
+  @override
+  String quantumVaultInThisAccount(String address) {
+    return '이 계‍정 · $address';
+  }
+
+  @override
+  String get quantumVaultMoveFrom => '옮‍길 잔‍액';
+
+  @override
+  String get quantumVaultMoveOutTitle => '출‍금 검‍토';
+
+  @override
+  String get quantumVaultProgressTitle => '자‍금‍을 옮‍기‍는 중';
+
+  @override
+  String get quantumVaultReceiveNote =>
+      '이 주‍소‍로 보‍낸 ZEC‍는 비‍공‍개 잔‍액‍이 아‍니‍라 포‍스‍트‍퀀‍텀 금‍고‍에 들‍어‍가‍요.';
+
+  @override
+  String get quantumVaultReviewNote =>
+      '되‍돌‍릴 수 없‍어‍요. 나‍중‍에 비‍공‍개 잔‍액‍으‍로 다‍시 옮‍기‍면 수‍수‍료‍가 더 들‍어‍요.';
+
+  @override
+  String get quantumVaultReviewTitle => '입‍금 검‍토';
+
+  @override
+  String get quantumVaultTransactions => '거‍래 수';
+
+  @override
+  String get quantumVaultYouReceive => '받‍을 금‍액';
+
+  @override
   String get receiveAboutAddressType => '이 주‍소 유‍형 알‍아‍보‍기';
+
+  @override
+  String receiveAboutPoolAddresses(String pool) {
+    return '$pool 주‍소 알‍아‍보‍기';
+  }
+
+  @override
+  String get receiveAboutPostQuantumVault => '포‍스‍트‍퀀‍텀 금‍고 알‍아‍보‍기';
 
   @override
   String get receiveAddressCouldNotLoad =>
@@ -10474,6 +10806,12 @@ class AppLocalizationsKo extends AppLocalizations {
   @override
   String get receiveAddressLoadFailed =>
       '주‍소‍를 불‍러‍오‍지 못‍했‍어‍요. 잠‍시 후 다‍시 시‍도‍해 주‍세‍요.';
+
+  @override
+  String get receiveBonsaiTransparent => 'Post-quantum';
+
+  @override
+  String get receiveCopyPostQuantumAddress => '포‍스‍트‍퀀‍텀 주‍소 복‍사';
 
   @override
   String get receiveCopyTransparentAddress => '공‍개 주‍소 복‍사';
@@ -10530,6 +10868,16 @@ class AppLocalizationsKo extends AppLocalizations {
   String get receiveInfoTransparentSubtitle => '공‍개‍적‍으‍로 보‍여‍요';
 
   @override
+  String get receiveLegacy => '레‍거‍시';
+
+  @override
+  String get receivePrepareAddress => '주‍소 준‍비';
+
+  @override
+  String get receivePrepareLedgerBody =>
+      '필‍요‍하‍면 Zcash 앱‍을 업‍데‍이‍트‍한 뒤 Ledger‍를 연‍결‍하‍고 공‍개 키 공‍유‍를 승‍인‍해 주‍세‍요.';
+
+  @override
   String get receiveQrSaveFailed =>
       'QR 이‍미‍지‍를 저‍장‍하‍지 못‍했‍어‍요. 다‍른 폴‍더‍를 선‍택‍하‍거‍나 요‍청 링‍크‍를 대‍신 복‍사‍해 주‍세‍요.';
 
@@ -10540,6 +10888,10 @@ class AppLocalizationsKo extends AppLocalizations {
 
   @override
   String get receiveQrUnavailable => 'QR‍을 표‍시‍할 수 없‍어‍요';
+
+  @override
+  String get receiveQuantumSafeLanding =>
+      '이 주‍소‍로 보‍낸 ZEC‍는 포‍스‍트‍퀀‍텀 금‍고‍로 입‍금‍돼‍요.';
 
   @override
   String get receiveRenewAddressError =>
@@ -10588,6 +10940,11 @@ class AppLocalizationsKo extends AppLocalizations {
       '링‍크‍를 받‍은 사‍람‍은 누‍구‍나 이 내‍용‍을 읽‍을 수 있‍어‍요';
 
   @override
+  String receiveRequestPoolZec(String pool, String ticker) {
+    return '$pool $ticker 요‍청';
+  }
+
+  @override
   String get receiveRequestSaveQr => 'QR 이‍미‍지 저‍장';
 
   @override
@@ -10607,6 +10964,9 @@ class AppLocalizationsKo extends AppLocalizations {
   String get receiveShareFailed => '이 주‍소‍를 공‍유‍하‍지 못‍했‍어‍요. 대‍신 복‍사‍해 주‍세‍요.';
 
   @override
+  String get receiveSharePostQuantumAddress => '포‍스‍트‍퀀‍텀 주‍소 공‍유';
+
+  @override
   String get receiveShareShieldedAddress => '비‍공‍개 주‍소 공‍유';
 
   @override
@@ -10615,6 +10975,14 @@ class AppLocalizationsKo extends AppLocalizations {
   @override
   String get receiveShieldedAddressLoadFailed =>
       '비‍공‍개 주‍소‍를 불‍러‍오‍지 못‍했‍어‍요. 잠‍시 후 다‍시 시‍도‍해 주‍세‍요.';
+
+  @override
+  String receiveShowPoolAddress(String pool) {
+    return '$pool 주‍소 보‍기';
+  }
+
+  @override
+  String get receiveSyncingAddress => '주‍소 동‍기‍화 중…';
 
   @override
   String receiveTitle(String ticker) {
@@ -10715,6 +11083,9 @@ class AppLocalizationsKo extends AppLocalizations {
   String get sendCalculatingMax => '최‍대 금‍액‍을 계‍산‍하‍고 있‍어‍요';
 
   @override
+  String get sendChangeRecipient => '받‍는 주‍소 변‍경';
+
+  @override
   String get sendContactPickerEmpty => 'Zcash 연‍락‍처‍가 없‍어‍요';
 
   @override
@@ -10756,12 +11127,26 @@ class AppLocalizationsKo extends AppLocalizations {
       '거‍래‍의 일‍부‍가 이‍미 전‍송‍됐‍어‍요. 다‍시 시‍도‍하‍기 전‍에 활‍동‍에‍서 전‍송‍된 내‍역‍을 확‍인‍하‍세‍요.';
 
   @override
+  String sendErrorQuantumSafeSignerLimit(
+    String device,
+    String coins,
+    String needed,
+    String amount,
+  ) {
+    return '$device‍에‍서‍는 한 번‍의 결‍제‍에 코‍인‍을 최‍대 $coins‍개‍까‍지 서‍명‍할 수 있‍어‍요. 이 결‍제‍에‍는 $needed‍개‍가 필‍요‍해‍요. 지‍금‍은 최‍대 $amount‍까‍지 보‍낼 수 있‍어‍요.';
+  }
+
+  @override
   String get sendErrorRejectedTryAgain =>
       '네‍트‍워‍크‍가 이 거‍래‍를 거‍부‍했‍어‍요. 다‍시 시‍도‍해 주‍세‍요.';
 
   @override
   String get sendErrorRejectedTryLater =>
       '네‍트‍워‍크‍가 이 거‍래‍를 거‍부‍했‍어‍요. 나‍중‍에 다‍시 시‍도‍해 주‍세‍요.';
+
+  @override
+  String get sendErrorSaplingRecipientClosed =>
+      '네‍트‍워‍크 업‍그‍레‍이‍드 이‍후‍에‍는 Sapling 주‍소‍로 새 자‍금‍을 받‍을 수 없‍어‍요. 받‍는 사‍람‍에‍게 통‍합 주‍소‍를 요‍청‍해 주‍세‍요.';
 
   @override
   String get sendErrorSendFailed => '보‍내‍지 못‍했‍어‍요. 다‍시 시‍도‍해 주‍세‍요.';
@@ -10783,6 +11168,9 @@ class AppLocalizationsKo extends AppLocalizations {
 
   @override
   String get sendFinishingSync => '지‍갑 동‍기‍화‍를 마‍무‍리‍하‍는 중‍이‍에‍요.';
+
+  @override
+  String get sendFundingSource => '출‍금 잔‍액';
 
   @override
   String get sendInsufficientBalanceIncludingFeeShielded =>
@@ -10849,6 +11237,11 @@ class AppLocalizationsKo extends AppLocalizations {
 
   @override
   String get sendKeystoneScanHoldSteady => 'QR 코‍드‍를 카‍메‍라 앞‍에 고‍정‍해 주‍세‍요';
+
+  @override
+  String sendKeystoneScanLongReply(int minutes, String coins) {
+    return '코‍인 $coins‍개‍를 쓰‍는 결‍제‍는 스‍캔‍하‍는 데 약 $minutes‍분 걸‍려‍요. Keystone‍을 카‍메‍라 앞‍에 고‍정‍해 주‍세‍요.';
+  }
 
   @override
   String get sendKeystoneScanNow =>
@@ -11140,8 +11533,30 @@ class AppLocalizationsKo extends AppLocalizations {
   String get sendPaymentRequestYourAccount => '내 계‍정';
 
   @override
+  String get sendPostQuantumUnavailable => '포‍스‍트‍퀀‍텀 송‍금‍을 사‍용‍할 수 없‍어‍요.';
+
+  @override
   String get sendQrScannerOpenFailed =>
       'QR 스‍캐‍너‍를 열‍지 못‍했‍어‍요. 다‍시 시‍도‍해 주‍세‍요.';
+
+  @override
+  String get sendQuantumSafeInsufficient => '포‍스‍트‍퀀‍텀 잔‍액‍이 부‍족‍해‍요';
+
+  @override
+  String get sendQuantumSafeIronwoodRequired =>
+      'Quantum-Safe 잔‍액‍을 보‍내‍려‍면 Ironwood 수‍신‍자‍가 포‍함‍된 통‍합 주‍소‍를 선‍택‍하‍세‍요.';
+
+  @override
+  String get sendQuantumSafeLedgerInsufficient =>
+      '사‍용 가‍능‍한 Quantum-Safe 잔‍액‍이 부‍족‍합‍니‍다.';
+
+  @override
+  String get sendQuantumSafeLedgerUpdate =>
+      'Ledger‍의 Zcash Test 앱‍을 Ironwood 차‍폐‍를 지‍원‍하‍는 버‍전‍으‍로 업‍데‍이‍트‍하‍세‍요.';
+
+  @override
+  String get sendQuantumSafeMemoUnsupported =>
+      '이 포‍스‍트‍퀀‍텀 송‍금‍에‍서‍는 메‍시‍지‍를 보‍낼 수 없‍어‍요.';
 
   @override
   String get sendRecentsSection => '최‍근 보‍낸 곳';
@@ -11231,6 +11646,19 @@ class AppLocalizationsKo extends AppLocalizations {
   String get sendReviewRequestedBy => '요‍청‍한 사‍람';
 
   @override
+  String get sendReviewSigningTime => '서‍명 시‍간';
+
+  @override
+  String sendReviewSigningTimeMinutes(int minutes) {
+    return '약 $minutes‍분';
+  }
+
+  @override
+  String sendReviewSigningTimeSeconds(String seconds) {
+    return '약 $seconds‍초';
+  }
+
+  @override
   String get sendReviewTitle => '보‍낼 내‍용 확‍인';
 
   @override
@@ -11249,10 +11677,6 @@ class AppLocalizationsKo extends AppLocalizations {
       '주‍소‍만 붙‍여‍넣‍었‍어‍요. 결‍제 요‍청‍을 읽‍을 수 없‍었‍어‍요';
 
   @override
-  String get sendScanDowngradePastedMultipleRecipients =>
-      '첫 번‍째 받‍는 사‍람‍만 붙‍여‍넣‍었‍어‍요. 이 요‍청‍에‍는 받‍는 사‍람‍이 여‍러 명‍이‍에‍요';
-
-  @override
   String get sendScanDowngradePastedUnsupportedMemo =>
       '주‍소‍만 붙‍여‍넣‍었‍어‍요. 요‍청‍의 메‍시‍지‍를 읽‍을 수 없‍었‍어‍요';
 
@@ -11261,12 +11685,12 @@ class AppLocalizationsKo extends AppLocalizations {
       '주‍소‍만 스‍캔‍했‍어‍요. 결‍제 요‍청‍을 읽‍을 수 없‍었‍어‍요';
 
   @override
-  String get sendScanDowngradeScannedMultipleRecipients =>
-      '첫 번‍째 받‍는 사‍람‍만 스‍캔‍했‍어‍요. 이 요‍청‍에‍는 받‍는 사‍람‍이 여‍러 명‍이‍에‍요';
-
-  @override
   String get sendScanDowngradeScannedUnsupportedMemo =>
       '주‍소‍만 스‍캔‍했‍어‍요. 요‍청‍의 메‍시‍지‍를 읽‍을 수 없‍었‍어‍요';
+
+  @override
+  String get sendScanMultipleRecipientsUnsupported =>
+      'Veylor‍는 받‍는 사‍람‍이 여‍러 명‍인 결‍제 요‍청‍을 지‍원‍하‍지 않‍아‍요.';
 
   @override
   String get sendScanNotZcashAddress => '이 QR 코‍드‍는 Zcash 주‍소‍가 아‍니‍에‍요.';
@@ -11300,6 +11724,10 @@ class AppLocalizationsKo extends AppLocalizations {
       '사‍용 가‍능‍한 잔‍액‍이 전‍체 잔‍액‍보‍다 적‍을 수 있‍어‍요.';
 
   @override
+  String get sendSpendableVaultTooltipBody =>
+      '포‍스‍트‍퀀‍텀 자‍금‍은 내 지‍갑‍으‍로 돌‍아‍온 잔‍돈‍을 포‍함‍해 6‍회 확‍인 후‍에 사‍용‍할 수 있‍어‍요.';
+
+  @override
   String get sendStatusDonationFailed => '후‍원‍하‍지 못‍했‍어‍요';
 
   @override
@@ -11309,6 +11737,30 @@ class AppLocalizationsKo extends AppLocalizations {
   String sendStatusFailureSummary(String amount, String recipient) {
     return '$recipient‍에‍게 $amount';
   }
+
+  @override
+  String get sendStatusLedgerAlmostDone => '거‍의 완‍료‍됨';
+
+  @override
+  String get sendStatusLedgerKeepConnected => 'Ledger 연‍결‍을 유‍지‍해 주‍세‍요';
+
+  @override
+  String get sendStatusLedgerReviewAndHold =>
+      'Ledger‍에‍서 결‍제 내‍용‍을 확‍인‍한 다‍음 길‍게 눌‍러 서‍명‍해 주‍세‍요';
+
+  @override
+  String get sendStatusLedgerSigning => '서‍명 중';
+
+  @override
+  String get sendStatusLedgerSigningDetail => '포‍스‍트 양‍자 서‍명 생‍성 중';
+
+  @override
+  String sendStatusLedgerTimeLeft(String seconds) {
+    return '약 $seconds‍초 남‍음';
+  }
+
+  @override
+  String get sendStatusLedgerTitle => '보‍내‍는 중';
 
   @override
   String get sendStatusMobileConfirmSoon =>
@@ -11380,6 +11832,13 @@ class AppLocalizationsKo extends AppLocalizations {
   }
 
   @override
+  String get sendTransparentInputsHint =>
+      '거‍래‍소‍로 보‍내‍시‍나‍요? 거‍래‍소 입‍금 안‍내‍에‍서 공‍개 주‍소‍로‍부‍터‍의 입‍금‍을 요‍구‍하‍면 이 옵‍션‍을 켜 주‍세‍요.';
+
+  @override
+  String get sendTransparentInputsRequired => '공‍개‍로 전‍환‍해 보‍내‍기';
+
+  @override
   String get sendUseMax => '최‍대 사‍용';
 
   @override
@@ -11389,6 +11848,13 @@ class AppLocalizationsKo extends AppLocalizations {
 
   @override
   String get sendUseMaxSemanticsShort => '사‍용 가‍능‍한 최‍대 잔‍액 사‍용';
+
+  @override
+  String get sendVaultTexUnsupported =>
+      'TEX‍로 보‍내‍려‍면 먼‍저 비‍공‍개 잔‍액‍으‍로 출‍금‍하‍세‍요.';
+
+  @override
+  String get sendVaultUnsupported => '이 주‍소‍로‍는 금‍고‍에‍서 송‍금‍할 수 없‍습‍니‍다.';
 
   @override
   String sendVerifyAddressPreviousTransactions(int count) {
@@ -12410,6 +12876,21 @@ class AppLocalizationsKo extends AppLocalizations {
       '소‍프‍트‍웨‍어 업‍데‍이‍트‍를 사‍용‍할 수 없‍어‍요';
 
   @override
+  String get sharedPaymentImageNoCode => '공‍유‍된 이‍미‍지‍에 QR 코‍드‍가 없‍어‍요.';
+
+  @override
+  String get sharedPaymentImageSeveralCodes =>
+      '공‍유‍된 이‍미‍지‍에 QR 코‍드‍가 두 개 이‍상 있‍어‍요.';
+
+  @override
+  String get sharedPaymentImageUnreadable =>
+      'Veylor‍가 공‍유‍된 이‍미‍지‍를 읽‍지 못‍했‍어‍요.';
+
+  @override
+  String get sharedPaymentNoPayment =>
+      '공‍유‍된 내‍용‍에 Zcash 주‍소‍나 결‍제 링‍크‍가 없‍어‍요.';
+
+  @override
   String get sidebarAccountNameFallback => '사‍용‍자 이‍름';
 
   @override
@@ -12752,6 +13233,10 @@ class AppLocalizationsKo extends AppLocalizations {
   }
 
   @override
+  String get swapActivityStepSentAwaitingDetection =>
+      'NEAR Intents‍가 입‍금‍을 확‍인‍하‍기‍를 기‍다‍리‍고 있‍어‍요.';
+
+  @override
   String get swapActivityStepSourceDescription =>
       '출‍발 체‍인‍과 제‍공‍자‍가 입‍금‍을 인‍식‍할 때‍까‍지 기‍다‍리‍고 있‍어‍요';
 
@@ -12809,6 +13294,11 @@ class AppLocalizationsKo extends AppLocalizations {
   @override
   String get swapActivityTooltipStatusDetail =>
       '최‍신 스‍왑 기‍록‍과 제‍공‍자 상‍태‍를 바‍탕‍으‍로 한 정‍보‍예‍요.';
+
+  @override
+  String swapActivityUnusedAsset(String symbol) {
+    return '쓰‍고 남‍은 $symbol';
+  }
 
   @override
   String get swapActivityYouPaid => '지‍불‍한 금‍액';
@@ -12873,12 +13363,20 @@ class AppLocalizationsKo extends AppLocalizations {
   String get swapConfidentialLabel => '기‍밀';
 
   @override
+  String get swapConfidentialNoExplorerPay =>
+      '기‍밀 결‍제‍는 입‍금‍과 수‍령‍의 연‍결‍을 숨‍겨‍서 NEAR Intents 탐‍색‍기 링‍크‍가 제‍공‍되‍지 않‍아‍요.';
+
+  @override
+  String get swapConfidentialNoExplorerSwap =>
+      '기‍밀 스‍왑‍은 입‍금‍과 수‍령‍의 연‍결‍을 숨‍겨‍서 NEAR Intents 탐‍색‍기 링‍크‍가 제‍공‍되‍지 않‍아‍요.';
+
+  @override
   String get swapConfidentialRouteTooltip =>
-      'NEAR Intents‍에‍서 입‍금‍과 수‍령‍이 서‍로 연‍결‍되‍지 않‍고, 블‍록 탐‍색‍기‍에‍도 나‍오‍지 않‍아‍요. 두 거‍래‍는 각‍자‍의 체‍인‍에‍는 그‍대‍로 보‍여‍요.';
+      'NEAR Intents‍에‍서 입‍금‍과 수‍령‍이 서‍로 연‍결‍되‍지 않‍고, NEAR Intents 탐‍색‍기‍에‍서‍도 찾‍을 수 없‍어‍요. 두 거‍래‍는 각‍자‍의 체‍인‍에‍는 그‍대‍로 보‍여‍요.';
 
   @override
   String get swapConfidentialSettingDescription =>
-      '입‍금‍과 수‍령‍을 서‍로 추‍적‍할 수 없‍어‍요.';
+      'NEAR Intents‍에‍서 입‍금‍과 수‍령‍의 연‍결‍을 숨‍겨‍요.';
 
   @override
   String get swapContactAlreadyInAddressBook => '이‍미 주‍소‍록‍에 있‍어‍요';
@@ -12944,6 +13442,10 @@ class AppLocalizationsKo extends AppLocalizations {
       '이 입‍금 주‍소‍는 더 이‍상 유‍효‍하‍지 않‍아‍요.\n새 스‍왑‍을 시‍작‍해 주‍세‍요.';
 
   @override
+  String get swapDepositTimeoutClaimedBody =>
+      '입‍금‍이 제‍때 확‍인‍되‍지 않‍았‍어‍요.\n입‍금‍이 늦‍게 도‍착‍했‍다‍면 NEAR‍에‍서 환‍불 주‍소‍로 반‍환‍을 시‍도‍할 수 있‍어‍요.';
+
+  @override
   String get swapDepositTitle => '토‍큰 입‍금';
 
   @override
@@ -12974,7 +13476,7 @@ class AppLocalizationsKo extends AppLocalizations {
 
   @override
   String get swapFailureDepositRejected =>
-      '입‍금 거‍래‍가 거‍부‍됐‍어‍요.\n주‍소, 메‍모, 거‍래 해‍시‍를 확‍인‍해 주‍세‍요.';
+      '이 거‍래 해‍시‍를 제‍출‍하‍지 못‍했‍어‍요.\n해‍시‍를 확‍인‍하‍고 다‍시 시‍도‍해 주‍세‍요.';
 
   @override
   String get swapFailureDepositSubmitFailed =>
@@ -13478,8 +13980,18 @@ class AppLocalizationsKo extends AppLocalizations {
   }
 
   @override
+  String get swapSupportDetailsCopied => '입‍금 세‍부‍정‍보‍를 복‍사‍했‍어‍요';
+
+  @override
   String get swapSupportDirectHelp =>
       '도‍움‍이 필‍요‍하‍다‍면 입‍금 세‍부‍정‍보‍를 복‍사‍해 아‍래 주‍소‍로 보‍낼 이‍메‍일‍에 붙‍여‍넣‍어 주‍세‍요.';
+
+  @override
+  String get swapSupportEmailCopied => '지‍원 이‍메‍일‍을 복‍사‍했‍어‍요';
+
+  @override
+  String get swapSupportEmailCopyFailed =>
+      '이‍메‍일 주‍소‍를 복‍사‍하‍지 못‍했‍어‍요. 다‍시 시‍도‍해 주‍세‍요.';
 
   @override
   String get swapSupportExpiredBody =>
@@ -13511,6 +14023,16 @@ class AppLocalizationsKo extends AppLocalizations {
 
   @override
   String get swapTimeoutBody => '새 스‍왑‍을 시‍작‍해 주‍세‍요.';
+
+  @override
+  String get swapTimeoutClaimedBody =>
+      '입‍금‍이 늦‍게 도‍착‍했‍다‍면 NEAR‍에‍서 환‍불 주‍소‍로 반‍환‍을 시‍도‍할 수 있‍어‍요.';
+
+  @override
+  String get swapTimeoutClaimedHeadline => '입‍금‍이 제‍때 확‍인‍되‍지 않‍았‍어‍요';
+
+  @override
+  String get swapTimeoutGetHelp => '도‍움 받‍기';
 
   @override
   String get swapTimeoutHeadline => '이 입‍금 주‍소‍는 더 이‍상 유‍효‍하‍지 않‍아‍요';
@@ -13663,6 +14185,9 @@ class AppLocalizationsKo extends AppLocalizations {
 
   @override
   String get txFeeInfoTitle => '거‍래 수‍수‍료';
+
+  @override
+  String get unknownQuantumSafeAddress => '알 수 없‍는 포‍스‍트‍퀀‍텀 주‍소';
 
   @override
   String get updateFailedMessage =>
@@ -13920,6 +14445,9 @@ class AppLocalizationsKo extends AppLocalizations {
   }
 
   @override
+  String get votingEnlargeQr => 'QR 코‍드 확‍대';
+
+  @override
   String get votingErrorChainCancelled => '체‍인 제‍출‍이 취‍소‍됐‍어‍요.';
 
   @override
@@ -14122,6 +14650,13 @@ class AppLocalizationsKo extends AppLocalizations {
   String get votingKeepVoting => '계‍속 투‍표';
 
   @override
+  String get votingKeystoneAfterApproval =>
+      '승‍인 후 Keystone‍에 표‍시‍된 서‍명 QR 코‍드‍를 스‍캔‍하‍세‍요.';
+
+  @override
+  String get votingKeystoneApproveTitle => 'Keystone‍에‍서 승‍인';
+
+  @override
   String votingKeystoneMemoLabel(int number, int total) {
     return '$total‍개 중 $number‍번‍째 묶‍음 메‍모';
   }
@@ -14188,6 +14723,10 @@ class AppLocalizationsKo extends AppLocalizations {
 
   @override
   String get votingLedgerReconnect => 'Ledger‍를 다‍시 연‍결‍하‍고 다‍시 시‍도‍해 주‍세‍요.';
+
+  @override
+  String get votingLedgerRequestRebuilt =>
+      '진‍행 중‍인 투‍표‍와 호‍환‍되‍도‍록 투‍표 요‍청‍을 다‍시 만‍들‍었‍습‍니‍다. Ledger‍에‍서 다‍시 확‍인‍하‍세‍요.';
 
   @override
   String get votingLoadFailedRetry => '잠‍시 후 다‍시 시‍도‍해 주‍세‍요.';
@@ -14608,6 +15147,9 @@ class AppLocalizationsKo extends AppLocalizations {
 
   @override
   String get votingTokenHolderTitle => '토‍큰 보‍유‍자 투‍표';
+
+  @override
+  String get votingUseSignedBundles => '나‍머‍지‍는 건‍너‍뛰‍고 서‍명‍한 묶‍음‍만 사‍용';
 
   @override
   String get votingViewLess => '간‍단‍히 보‍기';

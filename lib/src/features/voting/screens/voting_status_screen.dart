@@ -5,11 +5,13 @@ import '../../../providers/account_provider.dart';
 import '../../ledger/services/ledger_device_selection.dart';
 import '../../ledger/widgets/ledger_access_recovery_modal.dart';
 import 'dart:async';
+import 'dart:math' as math;
 import '../../../core/navigation/mobile_sidebar_exit.dart';
 
 import '../../ledger/services/ledger_signing_progress.dart';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
@@ -20,11 +22,15 @@ import '../../../core/theme/app_theme.dart';
 import '../../../core/widgets/app_button.dart';
 import '../../../core/widgets/app_icon.dart';
 import '../../../core/widgets/app_modal_shape.dart';
+import '../../../core/widgets/app_modal_card.dart';
+import '../../../core/widgets/app_pane_modal_overlay.dart';
 import '../../../core/widgets/untranslated_details.dart';
 import '../../../providers/voting/voting_submission_job_provider.dart';
 import '../../../providers/voting/voting_state.dart';
 import '../../keystone/widgets/keystone_pczt_qr_stage.dart';
-import '../../keystone/widgets/keystone_scan_help_overlay.dart';
+import '../../keystone/services/keystone_qr_sizing.dart';
+import '../../keystone/widgets/keystone_scan_help.dart';
+import '../../keystone/widgets/keystone_signing_focus.dart';
 import '../../ledger/services/ledger_app_readiness_service.dart';
 import '../../ledger/services/ledger_failure_guidance.dart';
 import '../voting_error_messages.dart';
@@ -41,6 +47,8 @@ import '../../../core/widgets/neon_page_title.dart';
 // It is re-exported so the platform progress screens keep importing it from the
 // screen that hands them the presentation.
 export '../voting_progress_presentation.dart' show VotingSubmissionProgressStep;
+
+part 'desktop_keystone_voting_signing.dart';
 
 typedef VotingStatusContentWrapper =
     Widget Function(BuildContext context, Widget content);
@@ -172,6 +180,7 @@ class VotingStatusView extends ConsumerStatefulWidget {
 }
 
 class _VotingStatusViewState extends ConsumerState<VotingStatusView> {
+  bool _keystoneScanInFlight = false;
   bool _startScheduled = false;
   int _startGeneration = 0;
   VotingSessionKey? _jobKey;
@@ -267,14 +276,22 @@ class _VotingStatusViewState extends ConsumerState<VotingStatusView> {
   }
 
   Future<void> _scanKeystoneSignature() async {
+    if (_keystoneScanInFlight) return;
     final key = _selectedJobKey();
     if (key == null) return;
-    final responseCbor = await context.push<List<int>>('/voting/keystone/scan');
-    if (!mounted || _selectedJobKey() != key) return;
-    if (responseCbor == null || responseCbor.isEmpty) return;
-    await ref
-        .read(votingSubmissionJobsProvider.notifier)
-        .handleKeystoneBatchSignResponse(key, responseCbor);
+    _keystoneScanInFlight = true;
+    try {
+      final responseCbor = await context.push<List<int>>(
+        '/voting/keystone/scan',
+      );
+      if (!mounted || _selectedJobKey() != key) return;
+      if (responseCbor == null || responseCbor.isEmpty) return;
+      await ref
+          .read(votingSubmissionJobsProvider.notifier)
+          .handleKeystoneBatchSignResponse(key, responseCbor);
+    } finally {
+      _keystoneScanInFlight = false;
+    }
   }
 
   Future<void> _handleInlineKeystoneSignature(List<int> responseCbor) async {
@@ -541,6 +558,7 @@ class _VotingStatusViewState extends ConsumerState<VotingStatusView> {
             LedgerVotingSigningPanel(
               accountUuid: job!.key?.accountUuid,
               displayMemo: job.ledgerDisplayMemo ?? '',
+              requestRebuilt: job.ledgerRequestRebuilt,
               bundleIndex: job.ledgerBundleIndex!,
               bundleCount: job.ledgerBundleCount,
               onCancel: _cancelLedgerSigning,
@@ -591,6 +609,7 @@ class _VotingStatusViewState extends ConsumerState<VotingStatusView> {
           keystoneScanError: state.keystoneScanError?.text(context.l10n),
           ledgerAccountUuid: job?.key?.accountUuid,
           ledgerDisplayMemo: job?.ledgerDisplayMemo,
+          ledgerRequestRebuilt: job?.ledgerRequestRebuilt ?? false,
           ledgerSigningBundleIndex: job?.ledgerBundleIndex,
           ledgerSigningBundleCount: job?.ledgerBundleCount ?? 0,
           walletScannedHeight: state.walletScannedHeight,
@@ -882,6 +901,7 @@ class VotingStatusContent extends StatelessWidget {
     this.keystoneScanError,
     this.ledgerAccountUuid,
     this.ledgerDisplayMemo,
+    this.ledgerRequestRebuilt = false,
     this.ledgerSigningBundleIndex,
     this.ledgerSigningBundleCount = 0,
     this.walletScannedHeight,
@@ -927,6 +947,7 @@ class VotingStatusContent extends StatelessWidget {
   final String? keystoneScanError;
   final String? ledgerAccountUuid;
   final String? ledgerDisplayMemo;
+  final bool ledgerRequestRebuilt;
   final int? ledgerSigningBundleIndex;
   final int ledgerSigningBundleCount;
   final int? walletScannedHeight;
@@ -953,6 +974,27 @@ class VotingStatusContent extends StatelessWidget {
       return Padding(
         padding: EdgeInsets.symmetric(horizontal: horizontalPadding),
         child: const _SoftwareAccountRequiredContent(),
+      );
+    }
+    if (kAppFormFactor == AppFormFactor.desktop &&
+        isHardwareAccount &&
+        !isLedgerAccount &&
+        phase == VotingSessionPhase.keystoneSigning &&
+        keystoneSigningBundleIndex != null) {
+      return ExternalActionGuardHold(
+        child: _DesktopKeystoneVotingSigning(
+          bundleIndex: keystoneSigningBundleIndex!,
+          urParts: keystoneUrParts,
+          batchMemos: keystoneBatchMemos,
+          batchMessageCount: keystoneBatchMessageCount,
+          batchTotalCount: keystoneBatchTotalCount,
+          qrError: keystoneQrError,
+          scanError: keystoneScanError,
+          terminalNotice: terminalDelegationNotice,
+          canSkipRemainingBundles: canSkipRemainingKeystoneBundles,
+          onScan: onScanKeystone,
+          onSkipRemainingBundles: onSkipKeystoneBundles,
+        ),
       );
     }
     final terminalNotice = terminalDelegationNotice;
@@ -1047,6 +1089,7 @@ class VotingStatusContent extends StatelessWidget {
                   child: LedgerVotingSigningPanel(
                     accountUuid: ledgerAccountUuid,
                     displayMemo: ledgerDisplayMemo ?? '',
+                    requestRebuilt: ledgerRequestRebuilt,
                     bundleIndex: ledgerSigningBundleIndex!,
                     bundleCount: ledgerSigningBundleCount,
                     onCancel: onCancelLedger,
@@ -1236,6 +1279,7 @@ class LedgerVotingSigningPanel extends ConsumerWidget {
   const LedgerVotingSigningPanel({
     this.accountUuid,
     required this.displayMemo,
+    this.requestRebuilt = false,
     required this.bundleIndex,
     required this.bundleCount,
     required this.onCancel,
@@ -1244,6 +1288,7 @@ class LedgerVotingSigningPanel extends ConsumerWidget {
 
   final String? accountUuid;
   final String displayMemo;
+  final bool requestRebuilt;
   final int bundleIndex;
   final int bundleCount;
   final VoidCallback? onCancel;
@@ -1329,6 +1374,7 @@ class LedgerVotingSigningPanel extends ConsumerWidget {
           ),
           const SizedBox(height: AppSpacing.sm),
           MobileLedgerMessage(context.l10n.votingLedgerApprovalNotice),
+          if (requestRebuilt) Text(context.l10n.votingLedgerRequestRebuilt),
           if (displayMemo.trim().isNotEmpty) ...[
             const SizedBox(height: AppSpacing.sm),
             SelectableText(
@@ -1389,6 +1435,7 @@ class LedgerVotingSigningPanel extends ConsumerWidget {
                 color: colors.text.secondary,
               ),
             ),
+            if (requestRebuilt) Text(context.l10n.votingLedgerRequestRebuilt),
             if (displayMemo.trim().isNotEmpty) ...[
               const SizedBox(height: AppSpacing.sm),
               SizedBox(
@@ -1702,15 +1749,17 @@ class _KeystoneSigningPanelState extends State<_KeystoneSigningPanel> {
               ),
             ],
             const SizedBox(height: AppSpacing.sm),
-            KeystoneScanHelpOverlay(
+            KeystonePcztQrStage(
+              phase: qrPhase,
+              urParts: urParts,
+              error: qrError,
+            ),
+            const SizedBox(height: AppSpacing.xs),
+            KeystoneScanHelp(
+              urParts: urParts,
               visible:
                   qrPhase == KeystonePcztQrStagePhase.ready &&
                   urParts.isNotEmpty,
-              child: KeystonePcztQrStage(
-                phase: qrPhase,
-                urParts: urParts,
-                error: qrError,
-              ),
             ),
             if (scanError != null) ...[
               const SizedBox(height: AppSpacing.xs),

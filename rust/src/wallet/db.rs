@@ -100,6 +100,52 @@ pub(crate) fn open_existing_wallet_db_with_timeout(
     Ok(wallet_db(conn, db_path, network))
 }
 
+/// Bind public-lookup consent to the existing database for the lifetime of
+/// the returned wallet. SQLite owns the Unix descriptor that pins the inode.
+pub(crate) fn open_wallet_for_public_lookup(
+    db_path: &str,
+    network: WalletNetwork,
+) -> Result<(WalletDatabase, WalletFileId), String> {
+    #[cfg(not(unix))]
+    let file = wallet_file_id(db_path).map_err(|e| e.to_string())?;
+    let conn = open_existing_wallet_connection(db_path)?;
+    #[cfg(unix)]
+    let file = opened_wallet_file_id(&conn)?;
+    configure_wallet_connection(&conn, WALLET_DB_BUSY_TIMEOUT, true)?;
+    ensure_mined_transaction_history(&conn)?;
+    Ok((wallet_db(conn, db_path, network), file))
+}
+
+#[cfg(unix)]
+fn opened_wallet_file_id(conn: &rusqlite::Connection) -> Result<WalletFileId, String> {
+    use rusqlite::ffi;
+
+    // Use the name SQLite opened (including symlink resolution). The caller
+    // separately checks its requested path against this identity.
+    let path = conn.path().ok_or("the wallet has no database path")?;
+    let file = wallet_file_id(path).map_err(|e| e.to_string())?;
+    let mut moved: std::ffi::c_int = 0;
+    // SAFETY: conn owns the live SQLite handle and HAS_MOVED writes one int.
+    let rc = unsafe {
+        ffi::sqlite3_file_control(
+            conn.handle(),
+            c"main".as_ptr(),
+            ffi::SQLITE_FCNTL_HAS_MOVED,
+            (&mut moved as *mut std::ffi::c_int).cast(),
+        )
+    };
+    if rc != ffi::SQLITE_OK {
+        return Err(format!(
+            "cannot verify opened wallet: {}",
+            ffi::Error::new(rc)
+        ));
+    }
+    if moved != 0 {
+        return Err("the wallet changed before the lookup; nothing was sent".to_owned());
+    }
+    Ok(file)
+}
+
 /// Preserve mined evidence before backend rewinds clear it, including sends
 /// without change. Spend links alone also exist for never-mined transactions.
 /// Install on writable open before any scan or rewind; an uninitialized DB has
@@ -242,13 +288,17 @@ pub(crate) fn open_existing_wallet_raw_conn_with_timeout(
     db_path: &str,
     timeout: Duration,
 ) -> Result<rusqlite::Connection, String> {
-    let conn = rusqlite::Connection::open_with_flags(
+    let conn = open_existing_wallet_connection(db_path)?;
+    configure_wallet_connection(&conn, timeout, true)?;
+    Ok(conn)
+}
+
+fn open_existing_wallet_connection(db_path: &str) -> Result<rusqlite::Connection, String> {
+    rusqlite::Connection::open_with_flags(
         db_path,
         rusqlite::OpenFlags::default().difference(rusqlite::OpenFlags::SQLITE_OPEN_CREATE),
     )
-    .map_err(|e| format!("Failed to open wallet DB: {e}"))?;
-    configure_wallet_connection(&conn, timeout, true)?;
-    Ok(conn)
+    .map_err(|e| format!("Failed to open wallet DB: {e}"))
 }
 
 fn configure_wallet_connection(
@@ -475,6 +525,56 @@ fn report_wallet_db_write_hold(operation: &'static str, held: Duration) {
     }
 }
 
+#[cfg(unix)]
+pub(crate) type WalletFileId = (u64, u64);
+#[cfg(not(unix))]
+pub(crate) type WalletFileId = same_file::Handle;
+
+#[cfg(unix)]
+pub(crate) fn wallet_file_id(path: &str) -> std::io::Result<WalletFileId> {
+    use std::os::unix::fs::MetadataExt;
+    // Closing even a separate descriptor can release SQLite's process-wide
+    // POSIX locks on this inode. Check its metadata without opening it.
+    let metadata = std::fs::metadata(path)?;
+    Ok((metadata.dev(), metadata.ino()))
+}
+
+#[cfg(not(unix))]
+pub(crate) fn wallet_file_id(path: &str) -> std::io::Result<WalletFileId> {
+    same_file::Handle::from_path(path)
+}
+
+/// An autocommit reader owned by one sync attempt. Open on first use so
+/// skipped reads cannot fail a sync. Statements and transactions stay local
+/// to their callers, allowing the next read to see intervening commits.
+pub(crate) struct WalletDbReader<'a> {
+    path: &'a str,
+    opened: Option<(WalletFileId, rusqlite::Connection)>,
+}
+
+impl<'a> WalletDbReader<'a> {
+    pub(crate) fn new(path: &'a str) -> Self {
+        Self { path, opened: None }
+    }
+
+    pub(crate) fn path(&self) -> &'a str {
+        self.path
+    }
+
+    pub(crate) fn connection(&mut self) -> Result<&rusqlite::Connection, String> {
+        let file = wallet_file_id(self.path).map_err(|e| format!("Failed to open DB: {e}"))?;
+        if self
+            .opened
+            .as_ref()
+            .is_none_or(|(previous, _)| previous != &file)
+        {
+            let conn = open_readonly_conn_with_timeout(self.path, Some(SYNC_DB_BUSY_TIMEOUT))?;
+            self.opened = Some((file, conn));
+        }
+        Ok(&self.opened.as_ref().expect("reader was opened above").1)
+    }
+}
+
 pub(crate) fn open_readonly_conn_with_timeout(
     db_path: &str,
     timeout: Option<Duration>,
@@ -498,6 +598,111 @@ pub(crate) fn open_readonly_conn_with_timeout(
 mod tests {
     use super::*;
     use std::panic::{catch_unwind, AssertUnwindSafe};
+
+    #[cfg(unix)]
+    #[test]
+    fn public_lookup_rejects_replacement_before_file_identity_is_recorded() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("wallet.db");
+        let path = path.to_str().unwrap();
+        drop(rusqlite::Connection::open(path).unwrap());
+        let conn = open_existing_wallet_connection(path).unwrap();
+        let original = wallet_file_id(path).unwrap();
+        assert_eq!(opened_wallet_file_id(&conn).unwrap(), original);
+
+        std::fs::remove_file(path).unwrap();
+        drop(rusqlite::Connection::open(path).unwrap());
+        // The lookup's SQLite connection alone keeps the original inode live.
+        assert_ne!(wallet_file_id(path).unwrap(), original);
+        assert!(opened_wallet_file_id(&conn)
+            .unwrap_err()
+            .contains("wallet changed before the lookup"));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn reusing_sync_reader_preserves_sqlite_lock_against_another_process() {
+        const PROBE_PATH: &str = "VIZOR_TEST_SYNC_READER_LOCK_DB";
+        if let Some(path) = std::env::var_os(PROBE_PATH) {
+            let probe = rusqlite::Connection::open_with_flags(
+                path,
+                rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY,
+            )
+            .unwrap();
+            probe.busy_timeout(Duration::ZERO).unwrap();
+            let result = probe.query_row("SELECT count(*) FROM events", [], |row| {
+                row.get::<_, i64>(0)
+            });
+            assert_eq!(
+                result.unwrap_err().sqlite_error_code(),
+                Some(rusqlite::ErrorCode::DatabaseBusy)
+            );
+            return;
+        }
+
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("wallet.db");
+        let writer = rusqlite::Connection::open(&path).unwrap();
+        writer
+            .execute_batch("PRAGMA journal_mode=DELETE; CREATE TABLE events(id INTEGER)")
+            .unwrap();
+        let mut reader = WalletDbReader::new(path.to_str().unwrap());
+        reader.connection().unwrap();
+        writer.execute_batch("BEGIN EXCLUSIVE").unwrap();
+        reader.connection().unwrap();
+
+        let test =
+            "wallet::db::tests::reusing_sync_reader_preserves_sqlite_lock_against_another_process";
+        let probe = std::process::Command::new(std::env::current_exe().unwrap())
+            .args(["--exact", test])
+            .env(PROBE_PATH, &path)
+            .output()
+            .unwrap();
+        let stdout = String::from_utf8_lossy(&probe.stdout);
+        assert!(
+            probe.status.success() && stdout.contains("1 passed"),
+            "{stdout}"
+        );
+    }
+
+    #[test]
+    fn sync_reader_retries_open_and_observes_commits_between_reads() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("wallet.db");
+        let mut reader = WalletDbReader::new(path.to_str().unwrap());
+        assert!(reader.connection().is_err());
+        let writer = rusqlite::Connection::open(&path).unwrap();
+        writer
+            .execute_batch("CREATE TABLE events(id INTEGER)")
+            .unwrap();
+        let count = |conn: &rusqlite::Connection| {
+            conn.query_row("SELECT COUNT(*) FROM events", [], |r| r.get::<_, i64>(0))
+                .unwrap()
+        };
+        let conn = reader.connection().unwrap();
+        conn.pragma_update(None, "cache_size", -1234).unwrap();
+        assert_eq!(count(conn), 0);
+        assert!(conn.execute("INSERT INTO events VALUES (1)", []).is_err());
+        writer.execute("INSERT INTO events VALUES (2)", []).unwrap();
+        let conn = reader.connection().unwrap();
+        assert_eq!(count(conn), 1);
+        let size: i64 = conn
+            .pragma_query_value(None, "cache_size", |r| r.get(0))
+            .unwrap();
+        assert_eq!(size, -1234);
+        // Unix permits moving a database while SQLite still has it open.
+        #[cfg(unix)]
+        {
+            drop(writer);
+            std::fs::rename(&path, dir.path().join("old.db")).unwrap();
+            assert!(reader.connection().is_err());
+            let replacement = rusqlite::Connection::open(&path).unwrap();
+            replacement
+                .execute_batch("CREATE TABLE events(id INTEGER)")
+                .unwrap();
+            assert_eq!(count(reader.connection().unwrap()), 0);
+        }
+    }
 
     /// Every handle the app opens on one wallet counts Enhance content
     /// failures in the same session: three unreadable replies recorded

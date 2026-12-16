@@ -99,6 +99,7 @@ rust_sync.TransactionInfo _tx({
   rust_sync.TransactionFeeState feeState = rust_sync.TransactionFeeState.known,
   bool detailsComplete = true,
   bool provisional = false,
+  bool awaitsPrivateCheck = false,
   bool amountIncludesFee = false,
   BigInt? displayAmount,
   int accountBalanceDelta = 0,
@@ -112,6 +113,7 @@ rust_sync.TransactionInfo _tx({
     feeState: feeState,
     detailsComplete: detailsComplete,
     provisional: provisional,
+    awaitsPrivateCheck: awaitsPrivateCheck,
     amountIncludesFee: amountIncludesFee,
     blockTime: blockTime ?? BigInt.from(1750000000),
     isTransparent: displayPool == 'transparent',
@@ -189,6 +191,7 @@ Widget _app(
   bool pricingEnabled = true,
   bool privacyEnabled = false,
   bool privateQueriesEnabled = false,
+  rust_sync.TransparentStopReason? transparentStop,
   String? routeTxid,
   List<rust_sync.TransactionInfo>? history,
   Map<String, ReceivedSpendableWait>? spendableWaits,
@@ -209,7 +212,11 @@ Widget _app(
       appBootstrapProvider.overrideWithValue(_bootstrap()),
       syncProvider.overrideWith(
         () => FakeSyncNotifier(
-          SyncState(accountUuid: 'account-1', hasAccountScopedData: true),
+          SyncState(
+            accountUuid: 'account-1',
+            hasAccountScopedData: true,
+            transparentStop: transparentStop,
+          ),
         ),
       ),
       addressBookRepositoryProvider.overrideWithValue(
@@ -742,13 +749,7 @@ void main() {
       find.byKey(const ValueKey('mobile_tx_status_show_full_address')),
       findsNothing,
     );
-    expect(
-      find.text(
-        '${_address.substring(0, 6)} ... '
-        '${_address.substring(_address.length - 5)}',
-      ),
-      findsNothing,
-    );
+    expect(find.text(truncatedAddress(_address)), findsNothing);
     expect(find.byType(PaymentLinkGiftCard), findsOneWidget);
     // The card replaces the type icon, at 70% of the full-width card.
     expect(find.byType(TransactionTypeHero), findsNothing);
@@ -857,6 +858,54 @@ void main() {
     expect(tester.widget<Text>(fiat).data, fixedPrivacyMask());
   });
 
+  for (final hidden in [false, true]) {
+    for (final (kind, pool, title, from, to) in [
+      (
+        'vault_deposit',
+        'transparent',
+        'Deposited to post-quantum vault',
+        'Transparent balance',
+        'Post-quantum vault',
+      ),
+      (
+        'vault_withdrawal',
+        'ironwood',
+        'Withdrawn from post-quantum vault',
+        'Post-quantum vault',
+        'Shielded balance',
+      ),
+    ]) {
+      testWidgets('$kind shows source and destination, privacy $hidden', (
+        tester,
+      ) async {
+        await tester.pumpWidget(
+          _app(
+            _tx(
+              kind: kind,
+              activityPool: pool,
+              displayPool: kind == 'vault_deposit' ? 'quantum_safe' : pool,
+            ),
+            privacyEnabled: hidden,
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(find.text(title), findsOneWidget);
+        expect(find.text(from), findsOneWidget);
+        expect(find.text(to), findsOneWidget);
+        expect(_poolIcon('Post-quantum'), findsOneWidget);
+        expect(find.text('Recipient'), findsNothing);
+        final amount = tester
+            .widget<Text>(find.byKey(const ValueKey('mobile_tx_status_amount')))
+            .textSpan!
+            .toPlainText();
+        expect(amount.contains('123.12'), !hidden);
+        expect(
+          find.text('0.00015 ZEC'),
+          hidden ? findsNothing : findsOneWidget,
+        );
+      });
+    }
+  }
 
   testWidgets('mined sent tx shows success title, chip, fee, and address', (
     tester,
@@ -876,14 +925,9 @@ void main() {
       '123.12 ZEC',
     );
     expect(find.text('Recipient'), findsOneWidget);
-    // Figma-style 6 ... 5 truncation of the recipient.
+    // The recipient in the shared short address form.
     expect(find.text('u1l8xu ... d5gh'.replaceAll('  ', ' ')), findsNothing);
-    expect(
-      find.text(
-        '${_address.substring(0, 6)} ... ${_address.substring(_address.length - 5)}',
-      ),
-      findsOneWidget,
-    );
+    expect(find.text(truncatedAddress(_address)), findsOneWidget);
     expect(_poolIcon('Shielded'), findsOneWidget);
     expect(find.text('Tx fee'), findsOneWidget);
     expect(find.text('0.00015 ZEC'), findsOneWidget);
@@ -1146,6 +1190,62 @@ void main() {
     );
   });
 
+  testWidgets('a receipt waiting on the private check says so', (tester) async {
+    await tester.pumpWidget(
+      _app(
+        // Not read again yet: nothing known, as right after Private queries
+        // is turned on.
+        _tx(
+          provisional: true,
+          awaitsPrivateCheck: true,
+          detailsComplete: false,
+        ),
+        privateQueriesEnabled: true,
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(
+      find.byKey(const ValueKey('mobile_tx_status_details_incomplete')),
+      findsOneWidget,
+    );
+    expect(
+      find.text(testL10n.activityReceiptCheckingPrivately),
+      findsOneWidget,
+    );
+
+    await tester.tap(find.text(testL10n.activityReceiptCheckingPrivately));
+    await tester.pumpAndSettle();
+    expect(
+      find.text(testL10n.activityReceiptCheckingPrivatelyHelp),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('a stopped private recovery keeps the incomplete row', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      _app(
+        _tx(provisional: true, awaitsPrivateCheck: true),
+        privateQueriesEnabled: true,
+        transparentStop: rust_sync.TransparentStopReason.stalled,
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Incomplete'), findsOneWidget);
+    expect(find.text(testL10n.activityReceiptCheckingPrivately), findsNothing);
+
+    // Its help says why.
+    await tester.tap(find.text('Incomplete'));
+    await tester.pumpAndSettle();
+    expect(
+      find.textContaining(testL10n.homeTransparentStopStalled),
+      findsOneWidget,
+    );
+  });
+
   testWidgets('a complete receipt has no incomplete-details row', (
     tester,
   ) async {
@@ -1171,12 +1271,7 @@ void main() {
     expect(find.text('SENT ZEC'), findsOneWidget);
     expect(_poolIcon('TEX'), findsOneWidget);
     expect(find.text('Transparent'), findsNothing);
-    expect(
-      find.text(
-        '${_texAddress.substring(0, 6)} ... ${_texAddress.substring(_texAddress.length - 5)}',
-      ),
-      findsOneWidget,
-    );
+    expect(find.text(truncatedAddress(_texAddress)), findsOneWidget);
   });
 
   testWidgets('sent receipt shows the exact pool without adding rows', (
@@ -1291,9 +1386,7 @@ void main() {
     );
 
     final addressText = tester.widget<Text>(
-      find.text(
-        '${_address.substring(0, 6)} ... ${_address.substring(_address.length - 5)}',
-      ),
+      find.text(truncatedAddress(_address)),
     );
     expect(addressText.style?.decoration, TextDecoration.lineThrough);
   });
@@ -1404,55 +1497,50 @@ void main() {
     semantics.dispose();
   });
 
-  testWidgets('received tx separates transparent sender and shielded receiver', (
-    tester,
-  ) async {
-    await tester.pumpWidget(
-      _app(
-        _tx(kind: 'received', fee: BigInt.zero),
-        detail: _detail(
-          kind: 'received',
-          sourceAddress: _transparentSenderAddress,
-          sourcePool: 'transparent',
-          outputs: [
-            rust_sync.TransactionDetailOutput(
-              usesOrchardReceiver: false,
-              address: _receivingShieldedAddress,
-              amountZatoshi: BigInt.from(12312000000),
-              pool: 'shielded',
-            ),
-          ],
+  testWidgets(
+    'received tx separates transparent sender and shielded receiver',
+    (tester) async {
+      await tester.pumpWidget(
+        _app(
+          _tx(kind: 'received', fee: BigInt.zero),
+          detail: _detail(
+            kind: 'received',
+            sourceAddress: _transparentSenderAddress,
+            sourcePool: 'transparent',
+            outputs: [
+              rust_sync.TransactionDetailOutput(
+                usesOrchardReceiver: false,
+                address: _receivingShieldedAddress,
+                amountZatoshi: BigInt.from(12312000000),
+                pool: 'shielded',
+              ),
+            ],
+          ),
         ),
-      ),
-    );
-    await tester.pumpAndSettle();
+      );
+      await tester.pumpAndSettle();
 
-    expect(
-      find.text(
-        '${_transparentSenderAddress.substring(0, 6)} ... '
-        '${_transparentSenderAddress.substring(_transparentSenderAddress.length - 5)}',
-      ),
-      findsOneWidget,
-    );
-    // The wallet's own receiving address is not shown: under the amount it
-    // read as the sender, whom Zcash never reveals.
-    expect(
-      find.text(
-        '${_receivingShieldedAddress.substring(0, 6)} ... '
-        '${_receivingShieldedAddress.substring(_receivingShieldedAddress.length - 5)}',
-      ),
-      findsNothing,
-    );
-    // The sender's pool is named by its row glyph alone.
-    expect(find.text('Transparent'), findsNothing);
-    expect(_poolIcon('Transparent'), findsOneWidget);
-    expect(
-      tester
-          .getTopLeft(find.byKey(const ValueKey('mobile_tx_status_amount')))
-          .dy,
-      lessThan(tester.getTopLeft(find.text('From')).dy),
-    );
-  });
+      expect(
+        find.text(truncatedAddress(_transparentSenderAddress)),
+        findsOneWidget,
+      );
+      // The wallet's own receiving address is not shown: under the amount it
+      // read as the sender, whom Zcash never reveals.
+      expect(
+        find.text(truncatedAddress(_receivingShieldedAddress)),
+        findsNothing,
+      );
+      // The sender's pool is named by its row glyph alone.
+      expect(find.text('Transparent'), findsNothing);
+      expect(_poolIcon('Transparent'), findsOneWidget);
+      expect(
+        tester
+            .getTopLeft(find.byKey(const ValueKey('mobile_tx_status_amount')))
+            .dy,
+        lessThan(tester.getTopLeft(find.text('From')).dy),
+      );
+    },
+  );
 
   testWidgets('memo renders a message row that expands', (tester) async {
     const memo = 'Zcash is a privacy protecting digital currency.';
@@ -1594,10 +1682,7 @@ void main() {
     // the desktop receipt); its chevron still opens the full address.
     expect(find.text('Mom'), findsOneWidget);
     expect(
-      find.text(
-        '${_transparentSenderAddress.substring(0, 6)} ... '
-        '${_transparentSenderAddress.substring(_transparentSenderAddress.length - 5)}',
-      ),
+      find.text(truncatedAddress(_transparentSenderAddress)),
       findsNothing,
     );
     expect(_poolIcon('Transparent'), findsOneWidget);

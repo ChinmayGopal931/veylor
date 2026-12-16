@@ -25,6 +25,7 @@ class PayAmountStep extends StatelessWidget {
     required this.controller,
     required this.focusNode,
     required this.onAmountChanged,
+    this.waitDetails,
     required this.onFiatAmountChanged,
     required this.onToggleFiatInputMode,
     required this.onOpenAssetSelector,
@@ -35,6 +36,7 @@ class PayAmountStep extends StatelessWidget {
   final TextEditingController controller;
   final FocusNode focusNode;
   final ValueChanged<String> onAmountChanged;
+  final Widget? waitDetails;
   final ValueChanged<String> onFiatAmountChanged;
   final VoidCallback onToggleFiatInputMode;
   final VoidCallback onOpenAssetSelector;
@@ -354,6 +356,7 @@ class PayAmountStep extends StatelessWidget {
                         color: colors.text.accent,
                       ),
                     ),
+                    ?waitDetails,
                   ],
                 ),
               ),
@@ -377,11 +380,13 @@ class PayAmountAction extends StatelessWidget {
   const PayAmountAction({
     required this.state,
     required this.onContinue,
+    this.waitLabel,
     super.key,
   });
 
   final SwapState state;
   final VoidCallback onContinue;
+  final String? waitLabel;
 
   @override
   Widget build(BuildContext context) {
@@ -390,8 +395,10 @@ class PayAmountAction extends StatelessWidget {
       variant: AppButtonVariant.primary,
       size: AppButtonSize.large,
       minWidth: 196,
-      onPressed: payAmountCanContinue(state) ? onContinue : null,
-      child: Text(context.l10n.commonContinue),
+      onPressed: waitLabel == null && payAmountCanContinue(state)
+          ? onContinue
+          : null,
+      child: Text(waitLabel ?? context.l10n.commonContinue),
     );
   }
 }

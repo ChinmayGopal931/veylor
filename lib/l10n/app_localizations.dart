@@ -514,11 +514,23 @@ abstract class AppLocalizations {
   /// **'From Orchard balance'**
   String get activityBalanceFromOrchard;
 
+  /// Activity. Desktop deposit receipt, source under the amount.
+  ///
+  /// In en, this message translates to:
+  /// **'From shielded balance'**
+  String get activityBalanceFromShielded;
+
   /// Sub-line under the amount of a shielding receipt: the funds came from the transparent balance.
   ///
   /// In en, this message translates to:
   /// **'From transparent balance'**
   String get activityBalanceFromTransparent;
+
+  /// Activity. Desktop withdrawal receipt, source under the amount.
+  ///
+  /// In en, this message translates to:
+  /// **'From post-quantum vault'**
+  String get activityBalanceFromVault;
 
   /// Value of the To row of a migration receipt.
   ///
@@ -537,6 +549,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Transparent balance'**
   String get activityBalanceTransparent;
+
+  /// Value of the Details row when the private lookup of a transaction's transparent outputs was given up; no later sync retries it.
+  ///
+  /// In en, this message translates to:
+  /// **'Couldn\'t be looked up privately'**
+  String get activityDetailsGaveUp;
 
   /// Row value shown after a public load of the transaction details failed; the row stays tappable.
   ///
@@ -759,35 +777,11 @@ abstract class AppLocalizations {
   /// **'{count, plural, =1{1 more output} other{{count} more outputs}}'**
   String activityOmissionMoreOutputs(int count);
 
-  /// Item in the list of what private details leave out: further sender addresses.
-  ///
-  /// In en, this message translates to:
-  /// **'other sending addresses'**
-  String get activityOmissionOtherSenders;
-
   /// Item in the list of what private details leave out: an output address.
   ///
   /// In en, this message translates to:
   /// **'an output address'**
   String get activityOmissionOutputAddress;
-
-  /// Item in the list of what private details leave out: the sender address.
-  ///
-  /// In en, this message translates to:
-  /// **'the sending address'**
-  String get activityOmissionSender;
-
-  /// Item in the list of what private details leave out: inputs owned by other wallets.
-  ///
-  /// In en, this message translates to:
-  /// **'inputs from other wallets'**
-  String get activityOmissionSharedFunding;
-
-  /// Item in the list of what private details leave out: the shielded part of the funds.
-  ///
-  /// In en, this message translates to:
-  /// **'the shielded part of the funding'**
-  String get activityOmissionShieldedFunding;
 
   /// Subtitle of a Pay activity row: the payment was made from shielded ZEC.
   ///
@@ -825,6 +819,30 @@ abstract class AppLocalizations {
   /// **'Mixed'**
   String get activityPoolMixed;
 
+  /// Short notice above Activity lists (Home's recent activity and the Activity tab) while Private queries is still checking several entries; replaces the label on each of them. Avoid leaving one word alone on a second line.
+  ///
+  /// In en, this message translates to:
+  /// **'Checking details privately. Amounts may still change.'**
+  String get activityPrivateCheckNotice;
+
+  /// Short notice above Activity lists when private recovery stopped because earlier public records don't match it; a button to the Private queries setting follows. Home's homeTransparentStopLegacyDiscrepancy says the same at length.
+  ///
+  /// In en, this message translates to:
+  /// **'Earlier public records don\'t match private recovery.'**
+  String get activityPrivateCheckStopLegacyDiscrepancy;
+
+  /// Short notice above Activity lists when turning off Private queries did not finish; a button to the Private queries setting follows. Home's homeTransparentStopOptOutUnfinished says the same at length.
+  ///
+  /// In en, this message translates to:
+  /// **'Turning off Private queries didn\'t finish.'**
+  String get activityPrivateCheckStopOptOutUnfinished;
+
+  /// Short notice above Activity lists when private recovery stopped on conflicting records; a button to the Private queries setting follows. Home's homeTransparentStopQuarantined says the same at length.
+  ///
+  /// In en, this message translates to:
+  /// **'Private recovery found conflicting records for this account.'**
+  String get activityPrivateCheckStopQuarantined;
+
   /// Body of the dialog that confirms loading one transaction's details from the server.
   ///
   /// In en, this message translates to:
@@ -855,6 +873,24 @@ abstract class AppLocalizations {
   /// **'Card fee'**
   String get activityReceiptCardFee;
 
+  /// Help for a receipt whose private check stopped before it finished; the reason follows as its own paragraph.
+  ///
+  /// In en, this message translates to:
+  /// **'Veylor stopped checking this transaction privately before it finished. The amount shown may change.'**
+  String get activityReceiptCheckStoppedHelp;
+
+  /// Value of the Details row on a receipt, and the title of its help sheet, while Private queries is still checking the transaction. Short.
+  ///
+  /// In en, this message translates to:
+  /// **'Checking privately'**
+  String get activityReceiptCheckingPrivately;
+
+  /// Explains a receipt whose Details row says Private queries is still checking it.
+  ///
+  /// In en, this message translates to:
+  /// **'A transaction can also involve your transparent funds. Veylor is still checking this one privately, and the check finishes on its own. The amount shown may change.'**
+  String get activityReceiptCheckingPrivatelyHelp;
+
   /// Label of a row on the receipt of a received transaction that cannot be spent yet: how many network confirmations it has.
   ///
   /// In en, this message translates to:
@@ -884,6 +920,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Some details of this transaction, such as its recipients, memos, or fee, are not known yet. The amount shown may change.'**
   String get activityReceiptDetailsIncompleteHelp;
+
+  /// Help for a receipt whose details stay incomplete although nothing is still being scanned or checked privately.
+  ///
+  /// In en, this message translates to:
+  /// **'Private queries can\'t work out every detail of this transaction, so some stay unknown. The amount shown is how much this account\'s balance changed.'**
+  String get activityReceiptDetailsSettledHelp;
 
   /// Part of the gift card batch cost breakdown: the network fee while the batch is pending or failed.
   ///
@@ -951,6 +993,12 @@ abstract class AppLocalizations {
   /// **'Total fee for this transaction. Your account\'s share of this fee is unknown.'**
   String get activityReceiptUnattributedFeeHelp;
 
+  /// Short label under the amount of an Activity row, in place of its date, while Private queries is still checking that transaction. Keep it as short as the date.
+  ///
+  /// In en, this message translates to:
+  /// **'Checking privately'**
+  String get activityRowCheckingPrivately;
+
   /// Timestamp of an activity row from today on desktop.
   ///
   /// In en, this message translates to:
@@ -1011,11 +1059,11 @@ abstract class AppLocalizations {
   /// **'{symbol} on {chain}'**
   String activitySwapAssetOnChain(String symbol, String chain);
 
-  /// Title of the sub-row of a completed swap that shows the deposited asset.
+  /// Title of the sub-row of a completed swap that sent ZEC: the asset delivered to the recipient.
   ///
   /// In en, this message translates to:
-  /// **'Deposited {symbol}'**
-  String activitySwapDepositedAsset(String symbol);
+  /// **'Delivered {symbol}'**
+  String activitySwapDeliveredAsset(String symbol);
 
   /// Timestamp of a swap sub-row that settled some minutes ago.
   ///
@@ -1196,6 +1244,54 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Transaction Hash Copied'**
   String get activityToastHashCopiedMobile;
+
+  /// Activity. Failed vault deposit title.
+  ///
+  /// In en, this message translates to:
+  /// **'Deposit failed'**
+  String get activityVaultDepositFailed;
+
+  /// Activity. Completed internal deposit receipt title.
+  ///
+  /// In en, this message translates to:
+  /// **'Deposited to post-quantum vault'**
+  String get activityVaultDepositReceipt;
+
+  /// Activity. Short completed deposit title in the activity list.
+  ///
+  /// In en, this message translates to:
+  /// **'Deposited to vault'**
+  String get activityVaultDeposited;
+
+  /// Activity. Pending vault deposit title.
+  ///
+  /// In en, this message translates to:
+  /// **'Depositing to vault...'**
+  String get activityVaultDepositing;
+
+  /// Activity. Failed vault withdrawal title.
+  ///
+  /// In en, this message translates to:
+  /// **'Withdrawal failed'**
+  String get activityVaultWithdrawalFailed;
+
+  /// Activity. Completed internal withdrawal receipt title.
+  ///
+  /// In en, this message translates to:
+  /// **'Withdrawn from post-quantum vault'**
+  String get activityVaultWithdrawalReceipt;
+
+  /// Activity. Pending vault withdrawal title.
+  ///
+  /// In en, this message translates to:
+  /// **'Withdrawing from vault...'**
+  String get activityVaultWithdrawing;
+
+  /// Activity. Short completed withdrawal title in the activity list.
+  ///
+  /// In en, this message translates to:
+  /// **'Withdrawn from vault'**
+  String get activityVaultWithdrawn;
 
   /// Button and dialog title that adds a new contact.
   ///
@@ -3842,42 +3938,6 @@ abstract class AppLocalizations {
   /// **'{amount} still migrating'**
   String homeMigrationStillMigrating(String amount);
 
-  /// Body of the first NU7 announcement point; s means seconds.
-  ///
-  /// In en, this message translates to:
-  /// **'Average wait for first confirmation drops from ~75s to ~25s.'**
-  String get homeNu7FasterBody;
-
-  /// Heading of the first NU7 announcement point: blocks arrive about three times as often.
-  ///
-  /// In en, this message translates to:
-  /// **'~3× faster blocks'**
-  String get homeNu7FasterTitle;
-
-  /// Button that dismisses the NU7 announcement.
-  ///
-  /// In en, this message translates to:
-  /// **'Got it'**
-  String get homeNu7GotIt;
-
-  /// Body of the second NU7 announcement point.
-  ///
-  /// In en, this message translates to:
-  /// **'Network can handle 2.3x more shielded transactions per block.'**
-  String get homeNu7ThroughputBody;
-
-  /// Heading of the second NU7 announcement point. See the glossary entry for shielded.
-  ///
-  /// In en, this message translates to:
-  /// **'Higher shielded throughput'**
-  String get homeNu7ThroughputTitle;
-
-  /// Two-line title of the announcement shown after the NU7 network upgrade activates.
-  ///
-  /// In en, this message translates to:
-  /// **'NU7 Update is live.\nWhat does this mean?'**
-  String get homeNu7Title;
-
   /// [security] Notice on desktop Home when the outcome of an earlier wallet password change could not be confirmed.
   ///
   /// In en, this message translates to:
@@ -3889,6 +3949,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Pay in USDC'**
   String get homePayInUsdc;
+
+  /// Detail line of the Quantum-Safe row in the Home balance breakdown: available funds. The amount is privacy-masked when balances are hidden.
+  ///
+  /// In en, this message translates to:
+  /// **'Available: {amount}'**
+  String homeQuantumSafeAvailable(String amount);
 
   /// Home action button for receiving. On desktop it opens the receive screen; on mobile it opens a sheet of ways to receive, and is also that sheet's title.
   ///
@@ -3938,11 +4004,23 @@ abstract class AppLocalizations {
   /// **'Send'**
   String get homeSend;
 
+  /// [security] Desktop Home setup carousel card, backup reminder: one-line caption under the title.
+  ///
+  /// In en, this message translates to:
+  /// **'You need it to restore this wallet'**
+  String get homeSetupBackupCaption;
+
   /// [security] Card text in the desktop Home setup carousel reminding the user to back up their secret passphrase.
   ///
   /// In en, this message translates to:
   /// **'Back up your wallet. Keep your secret passphrase safe.'**
   String get homeSetupBackupMessage;
+
+  /// [security] Desktop Home setup carousel card, backup reminder: bold title. Opens the backup flow.
+  ///
+  /// In en, this message translates to:
+  /// **'Back up your secret passphrase'**
+  String get homeSetupBackupTitle;
 
   /// Screen-reader name of the desktop Home carousel with wallet setup reminders.
   ///
@@ -3956,11 +4034,23 @@ abstract class AppLocalizations {
   /// **'wallet setup banner'**
   String get homeSetupCarouselName;
 
+  /// Desktop Home setup carousel card, Zcash introduction: one-line caption under the title.
+  ///
+  /// In en, this message translates to:
+  /// **'How it keeps your payments private'**
+  String get homeSetupEducationCaption;
+
   /// Card text in the desktop Home setup carousel that opens the Zcash introduction.
   ///
   /// In en, this message translates to:
   /// **'Learn how Zcash protects your privacy and which address to use.'**
   String get homeSetupEducationMessage;
+
+  /// Desktop Home setup carousel card, Zcash introduction: bold title. Opens the introduction.
+  ///
+  /// In en, this message translates to:
+  /// **'Get to know Zcash'**
+  String get homeSetupEducationTitle;
 
   /// Label of the mobile Home button that shields the transparent balance.
   ///
@@ -4424,6 +4514,78 @@ abstract class AppLocalizations {
   /// **'It helps us import your wallet faster.'**
   String get keystoneBirthdaySubtitle;
 
+  /// Explanation inside the Receive folder when a Keystone address is unavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'Veylor needs a public key from your Keystone to show your vault address.'**
+  String get keystoneBonsaiAddressBody;
+
+  /// Short heading inside the post-quantum Receive folder.
+  ///
+  /// In en, this message translates to:
+  /// **'Set up your address'**
+  String get keystoneBonsaiAddressTitle;
+
+  /// Body of the Regtest dialog that asks Keystone for Quantum-Safe receiver keys.
+  ///
+  /// In en, this message translates to:
+  /// **'Scan this QR with your Keystone. Then scan the keys it shows.'**
+  String get keystoneBonsaiKeysBody;
+
+  /// Error in the Regtest Quantum-Safe keys dialog when the scanned reply could not be stored.
+  ///
+  /// In en, this message translates to:
+  /// **'Keystone\'s keys couldn\'t be saved. Scan the QR again.'**
+  String get keystoneBonsaiKeysFailed;
+
+  /// Button in the Regtest Quantum-Safe keys dialog that opens the camera to scan Keystone's reply.
+  ///
+  /// In en, this message translates to:
+  /// **'Scan keys'**
+  String get keystoneBonsaiKeysScan;
+
+  /// Title of the Regtest dialog that asks Keystone for Quantum-Safe receiver keys.
+  ///
+  /// In en, this message translates to:
+  /// **'Share Post-quantum keys'**
+  String get keystoneBonsaiKeysTitle;
+
+  /// Desktop public key request button to scan the Keystone response.
+  ///
+  /// In en, this message translates to:
+  /// **'Open camera'**
+  String get keystoneBonsaiOpenCamera;
+
+  /// Desktop dialog heading for the selected Keystone account.
+  ///
+  /// In en, this message translates to:
+  /// **'Share a public key'**
+  String get keystoneBonsaiRequestTitle;
+
+  /// First step of the desktop public key request.
+  ///
+  /// In en, this message translates to:
+  /// **'Point your Keystone camera at this QR code.'**
+  String get keystoneBonsaiScanRequest;
+
+  /// Second step of the desktop public key request.
+  ///
+  /// In en, this message translates to:
+  /// **'Open this computer’s camera and scan the QR code on your Keystone.'**
+  String get keystoneBonsaiScanResponse;
+
+  /// Second step heading in the desktop Keystone public key request.
+  ///
+  /// In en, this message translates to:
+  /// **'Scan with Veylor'**
+  String get keystoneBonsaiScanWithVizor;
+
+  /// Receive action in place of Copy address when Keystone has not shared its public key.
+  ///
+  /// In en, this message translates to:
+  /// **'Share public key'**
+  String get keystoneBonsaiShare;
+
   /// Title when camera access was denied.
   ///
   /// In en, this message translates to:
@@ -4501,6 +4663,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Confirm selection'**
   String get keystoneConfirmSelection;
+
+  /// Button below a Keystone signing request QR, opens a larger QR for the hardware wallet to scan.
+  ///
+  /// In en, this message translates to:
+  /// **'Enlarge QR'**
+  String get keystoneEnlargeQr;
 
   /// Sentence ending in a trailing space, followed by an inline link button labelled 'link' that opens the firmware download page. Keep the trailing space.
   ///
@@ -4760,6 +4928,18 @@ abstract class AppLocalizations {
   /// **'Ledger app update required'**
   String get ledgerAppUpdateRequiredTitle;
 
+  /// [security] Ledger account setup. Ask for both keys named in the combined device prompt.
+  ///
+  /// In en, this message translates to:
+  /// **'Approve sharing your viewing key and Bonsai public key with Veylor.'**
+  String get ledgerApproveShareAccountKeys;
+
+  /// [security] Ledger account setup. Both keys in the device prompt belong to the displayed account number.
+  ///
+  /// In en, this message translates to:
+  /// **'Approve sharing the viewing key and Bonsai public key for Account #{number}.'**
+  String ledgerApproveShareAccountKeysForAccount(String number);
+
   /// [security] Instruction to approve on the Ledger sharing the viewing key with Veylor.
   ///
   /// In en, this message translates to:
@@ -4819,6 +4999,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Bluetooth permission is required to find your Ledger. Allow it in Settings, then try again.'**
   String get ledgerBluetoothPermissionRequired;
+
+  /// Ledger address setup. The connected app cannot provide a Quantum-Safe public key.
+  ///
+  /// In en, this message translates to:
+  /// **'Update the Zcash app on your Ledger to use post-quantum addresses. Then reconnect and try again.'**
+  String get ledgerBonsaiUpdateRequired;
 
   /// Shown in the Bluetooth access checker when permission is granted.
   ///
@@ -5425,6 +5611,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Close and reopen the Zcash app.'**
   String get ledgerFailureMsgReopenZcash;
+
+  /// Signing failure after a review-packet Deny on Ledger Zcash app 3.11.1 or newer; the response cannot distinguish user decline from device verification failure.
+  ///
+  /// In en, this message translates to:
+  /// **'The transaction was declined or your Ledger could not verify it. Check the message on your Ledger before trying again.'**
+  String get ledgerFailureMsgReviewRefused;
 
   /// Message when a Ledger cannot send to a Sapling address. 'Sapling' is a Zcash pool name.
   ///
@@ -6440,6 +6632,12 @@ abstract class AppLocalizations {
   /// **'Still searching nearby…'**
   String get ledgerStatusStillSearching;
 
+  /// Ledger account setup step for combined export of two keys.
+  ///
+  /// In en, this message translates to:
+  /// **'Approve key sharing'**
+  String get ledgerStepApproveAccountKeys;
+
   /// [security] Procedure step label: the user approves sharing the viewing key on the Ledger device.
   ///
   /// In en, this message translates to:
@@ -6769,24 +6967,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Preparing private migration plan'**
   String get migrationAnalyzingSemanticsLabel;
-
-  /// Body of the announcement modal about the new Ironwood pool, split over three lines.
-  ///
-  /// In en, this message translates to:
-  /// **'Ironwood is the latest Zcash shielded pool.\nIt\'s the first formally verified pool with\ncutting edge cryptography.'**
-  String get migrationAnnouncementBody;
-
-  /// Button in the announcement modal that opens the official release note.
-  ///
-  /// In en, this message translates to:
-  /// **'Official Release Note'**
-  String get migrationAnnouncementReleaseNote;
-
-  /// Button in the announcement modal that starts the migration.
-  ///
-  /// In en, this message translates to:
-  /// **'Start Migration'**
-  String get migrationAnnouncementStart;
 
   /// Back-link label that returns to the migration introduction.
   ///
@@ -7842,24 +8022,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Submitting scheduled transaction...'**
   String get migrationMobileActionSubmittingScheduled;
-
-  /// Body of the bottom sheet announcing the Ironwood pool; two paragraphs separated by a blank line. The apostrophe is a curly one.
-  ///
-  /// In en, this message translates to:
-  /// **'Zcash’s latest shielded pool, bringing cutting-edge cryptography and formal verification.\n\nYour shielded balance needs a one-time migration to Ironwood.'**
-  String get migrationMobileAnnouncementBody;
-
-  /// Ghost button of the Ironwood announcement sheet that opens the official announcement in the browser.
-  ///
-  /// In en, this message translates to:
-  /// **'Official announcement'**
-  String get migrationMobileAnnouncementOfficial;
-
-  /// Primary button of the Ironwood announcement sheet that starts the migration flow.
-  ///
-  /// In en, this message translates to:
-  /// **'Upgrade to Ironwood'**
-  String get migrationMobileAnnouncementUpgrade;
 
   /// Title of the Home sheet asking the user to continue the Ironwood migration.
   ///
@@ -11954,6 +12116,12 @@ abstract class AppLocalizations {
   /// **'Your Gift Card\nis almost ready!'**
   String get paymentLinkAlmostReadyReceivedHeading;
 
+  /// Error shown when the user redeems a Gift Card that this wallet already claimed. {accountName} is the name of the account that received it.
+  ///
+  /// In en, this message translates to:
+  /// **'This gift card was already claimed to {accountName}.'**
+  String paymentLinkAlreadyClaimedToAccount(String accountName);
+
   /// Screen reader label of a disabled currency toggle on the Gift Card amount field; {currency} is USD and {reason} explains why it is unavailable.
   ///
   /// In en, this message translates to:
@@ -14060,6 +14228,12 @@ abstract class AppLocalizations {
   /// **'This request link uses a feature Veylor doesn\'t support yet.'**
   String get paymentUriUnsupported;
 
+  /// Address or funds type label for a Bonsai post-quantum transparent receiver; does not imply transaction privacy.
+  ///
+  /// In en, this message translates to:
+  /// **'Post-quantum'**
+  String get poolQuantumSafe;
+
   /// Badge naming a shielded pool or address. See the glossary entry for shielded.
   ///
   /// In en, this message translates to:
@@ -14239,6 +14413,180 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Total shielded'**
   String get portfolioChartTotalShielded;
+
+  /// Vault deposit and withdrawal. Label above the spendable balance.
+  ///
+  /// In en, this message translates to:
+  /// **'Available'**
+  String get postQuantumAvailable;
+
+  /// Vault deposit and withdrawal. Fee estimate in progress.
+  ///
+  /// In en, this message translates to:
+  /// **'Checking the fee…'**
+  String get postQuantumCheckingFee;
+
+  /// Post-quantum flow: postQuantumConfirm. Figma-authored copy.
+  ///
+  /// In en, this message translates to:
+  /// **'Confirm'**
+  String get postQuantumConfirm;
+
+  /// Status heading when a post-quantum vault deposit fails.
+  ///
+  /// In en, this message translates to:
+  /// **'Deposit failed'**
+  String get postQuantumDepositFailed;
+
+  /// Post-quantum vault: postQuantumDepositFrom. Figma-authored UI copy.
+  ///
+  /// In en, this message translates to:
+  /// **'Deposit from'**
+  String get postQuantumDepositFrom;
+
+  /// Success heading after a vault deposit is broadcast.
+  ///
+  /// In en, this message translates to:
+  /// **'Deposited to\npost-quantum vault'**
+  String get postQuantumDeposited;
+
+  /// Post-quantum vault: postQuantumEntireBalance. Figma-authored UI copy.
+  ///
+  /// In en, this message translates to:
+  /// **'Entire balance'**
+  String get postQuantumEntireBalance;
+
+  /// Vault deposit and withdrawal. Amount fits but the fee does not.
+  ///
+  /// In en, this message translates to:
+  /// **'Not enough ZEC to cover the amount and fee.'**
+  String get postQuantumFeeShortfall;
+
+  /// Vault deposit and withdrawal. Fee estimation failed.
+  ///
+  /// In en, this message translates to:
+  /// **'Couldn’t estimate the fee. Check your connection and try again.'**
+  String get postQuantumFeeUnavailable;
+
+  /// Vault deposit and withdrawal. Wallet is catching up.
+  ///
+  /// In en, this message translates to:
+  /// **'Finishing sync…'**
+  String get postQuantumFinishingSync;
+
+  /// Source above the amount on a vault transfer review.
+  ///
+  /// In en, this message translates to:
+  /// **'From {pool}'**
+  String postQuantumFromPool(String pool);
+
+  /// Post-quantum vault: postQuantumGetStarted. Figma-authored UI copy.
+  ///
+  /// In en, this message translates to:
+  /// **'Get Started'**
+  String get postQuantumGetStarted;
+
+  /// Post-quantum vault: postQuantumLive. Figma-authored UI copy.
+  ///
+  /// In en, this message translates to:
+  /// **'Post-quantum vault is live'**
+  String get postQuantumLive;
+
+  /// Post-quantum vault: postQuantumLiveBody. Figma-authored UI copy.
+  ///
+  /// In en, this message translates to:
+  /// **'Your Zcash, quantum-resistant'**
+  String get postQuantumLiveBody;
+
+  /// Post-quantum vault: postQuantumNav. Figma-authored UI copy.
+  ///
+  /// In en, this message translates to:
+  /// **'Post-quantum'**
+  String get postQuantumNav;
+
+  /// Post-quantum vault: postQuantumOpen. Figma-authored UI copy.
+  ///
+  /// In en, this message translates to:
+  /// **'Open vault'**
+  String get postQuantumOpen;
+
+  /// Compact Open action beside the Post-quantum balance on mobile Home. Opens the vault.
+  ///
+  /// In en, this message translates to:
+  /// **'Open'**
+  String get postQuantumOpenShort;
+
+  /// Post-quantum vault: postQuantumProtected. Figma-authored UI copy.
+  ///
+  /// In en, this message translates to:
+  /// **'Protected by Bonsai keys'**
+  String get postQuantumProtected;
+
+  /// Post-quantum vault: postQuantumProtectedTitle. Figma-authored UI copy.
+  ///
+  /// In en, this message translates to:
+  /// **'Protected against quantum computers'**
+  String get postQuantumProtectedTitle;
+
+  /// Vault deposit and withdrawal. Device signing limit. Amount includes the currency or a privacy mask.
+  ///
+  /// In en, this message translates to:
+  /// **'{device} can’t sign the full amount at once. Move up to {amount} now and the rest in a separate transaction.'**
+  String postQuantumSignerLimit(String device, String amount);
+
+  /// Destination in the vault amount card.
+  ///
+  /// In en, this message translates to:
+  /// **'To {pool}'**
+  String postQuantumToPool(String pool);
+
+  /// Vault deposit and withdrawal. Transaction size limit.
+  ///
+  /// In en, this message translates to:
+  /// **'This transaction is too large. Try a smaller amount.'**
+  String get postQuantumTransactionTooLarge;
+
+  /// Post-quantum vault: postQuantumUpgrade. Figma-authored UI copy.
+  ///
+  /// In en, this message translates to:
+  /// **'Zcash Bonsai Update'**
+  String get postQuantumUpgrade;
+
+  /// Vault deposit and withdrawal. Apply the suggested amount including currency or privacy mask.
+  ///
+  /// In en, this message translates to:
+  /// **'Use {amount}'**
+  String postQuantumUseAmount(String amount);
+
+  /// Post-quantum vault: postQuantumVisible. Figma-authored UI copy.
+  ///
+  /// In en, this message translates to:
+  /// **'Assets in the post-quantum vault are not shielded, and are visible onchain'**
+  String get postQuantumVisible;
+
+  /// Status heading when a post-quantum vault withdrawal fails.
+  ///
+  /// In en, this message translates to:
+  /// **'Withdrawal failed'**
+  String get postQuantumWithdrawFailed;
+
+  /// Compact title on the mobile vault withdrawal page.
+  ///
+  /// In en, this message translates to:
+  /// **'Withdraw from post-quantum'**
+  String get postQuantumWithdrawMobileTitle;
+
+  /// Post-quantum flow: postQuantumWithdrawTitle. Figma-authored copy.
+  ///
+  /// In en, this message translates to:
+  /// **'Withdraw from post-quantum vault'**
+  String get postQuantumWithdrawTitle;
+
+  /// Success heading after a vault withdrawal is broadcast.
+  ///
+  /// In en, this message translates to:
+  /// **'Withdrawn from\npost-quantum vault'**
+  String get postQuantumWithdrawn;
 
   /// [security] Mobile flip-to-hide error toast: amounts are hidden for this session, but persisting that choice failed.
   ///
@@ -17227,11 +17575,239 @@ abstract class AppLocalizations {
   /// **'Couldn\'t update profile picture.'**
   String get profilePictureUpdateFailed;
 
+  /// Move-in "Before you move" page of Quantum-Safe storage (Bonsai Regtest). Body of the second trade-off. Do not state a number; fees depend on the network.
+  ///
+  /// In en, this message translates to:
+  /// **'Sending from the post-quantum vault later costs more, especially when combining multiple deposits.'**
+  String get quantumSafeBeforeFeeBody;
+
+  /// Move-in "Before you move" page of Quantum-Safe storage (Bonsai Regtest). Title of the second trade-off.
+  ///
+  /// In en, this message translates to:
+  /// **'Higher fees due to bigger transactions'**
+  String get quantumSafeBeforeFeeTitle;
+
+  /// [security] Move-in "Before you move" page of Quantum-Safe storage (Bonsai Regtest). Body of the first trade-off.
+  ///
+  /// In en, this message translates to:
+  /// **'Amounts and payments on a post-quantum address are visible to anyone, forever.'**
+  String get quantumSafeBeforePublicBody;
+
+  /// [security] Move-in "Before you move" page of Quantum-Safe storage (Bonsai Regtest). Title of the first trade-off.
+  ///
+  /// In en, this message translates to:
+  /// **'Your funds become public'**
+  String get quantumSafeBeforePublicTitle;
+
+  /// Move-in "Before you move" page of Quantum-Safe storage (Bonsai Regtest). Page title.
+  ///
+  /// In en, this message translates to:
+  /// **'Before you deposit'**
+  String get quantumSafeBeforeTitle;
+
+  /// [security] Move-in "Before you move" page of Quantum-Safe storage (Bonsai Regtest). Acknowledgement the user must select before Continue opens Review.
+  ///
+  /// In en, this message translates to:
+  /// **'I understand that my funds will be visible to everyone, and that withdrawing assets from a post-quantum vault will be more costly.'**
+  String get quantumSafeBeforeUnderstand;
+
+  /// Move-in Overview page of Quantum-Safe storage (Bonsai Regtest). Status when the move could not be quoted for another reason.
+  ///
+  /// In en, this message translates to:
+  /// **'Couldn\'t prepare the move. Try again later.'**
+  String get quantumSafeMoveInFailed;
+
+  /// Move-in Overview page of Quantum-Safe storage (Bonsai Regtest). Status while the wallet is syncing; Continue is disabled.
+  ///
+  /// In en, this message translates to:
+  /// **'Finishing sync… You can move funds when it\'s done.'**
+  String get quantumSafeMoveInSyncing;
+
+  /// Move-in Overview page of Quantum-Safe storage (Bonsai Regtest). Page title.
+  ///
+  /// In en, this message translates to:
+  /// **'Deposit to post-quantum vault'**
+  String get quantumSafeMoveInTitle;
+
+  /// Storage page (Settings › Quantum-Safe storage, Bonsai Regtest). Row and page title explaining Quantum-Safe storage.
+  ///
+  /// In en, this message translates to:
+  /// **'How it works?'**
+  String get quantumSafeStorageHowItWorks;
+
+  /// Storage page (Settings › Quantum-Safe storage, Bonsai Regtest). Row and button that start moving transparent funds into storage.
+  ///
+  /// In en, this message translates to:
+  /// **'Deposit'**
+  String get quantumSafeStorageMoveIn;
+
+  /// Storage page (Settings › Quantum-Safe storage, Bonsai Regtest). Disabled row: moving storage funds back to shielded (the intro paragraph names shielded). Keep short; it shares the row with the not-supported label.
+  ///
+  /// In en, this message translates to:
+  /// **'Withdraw'**
+  String get quantumSafeStorageMoveOut;
+
+  /// Settings row, desktop sidebar item and page title of Quantum-Safe storage (Bonsai Regtest software accounts only).
+  ///
+  /// In en, this message translates to:
+  /// **'Post-quantum vault'**
+  String get quantumSafeStorageTitle;
+
+  /// Storage page (Settings › Quantum-Safe storage, Bonsai Regtest). Shown when the page opens for an account or build without Quantum-Safe support.
+  ///
+  /// In en, this message translates to:
+  /// **'The post-quantum vault isn\'t available for this account.'**
+  String get quantumSafeStorageUnavailable;
+
+  /// Move-in "Before you move" page of the quantum vault (Bonsai Regtest). Body of the trade-off about other wallets.
+  ///
+  /// In en, this message translates to:
+  /// **'Some wallets and exchanges may not support post-quantum addresses.'**
+  String get quantumVaultBeforeWalletsBody;
+
+  /// Move-in "Before you move" page of the quantum vault (Bonsai Regtest). Title of the trade-off about other wallets.
+  ///
+  /// In en, this message translates to:
+  /// **'Some wallets may not support it yet'**
+  String get quantumVaultBeforeWalletsTitle;
+
+  /// Move-out review of the quantum vault (Bonsai Regtest). Row label: how many coins (notes) the move spends.
+  ///
+  /// In en, this message translates to:
+  /// **'Coins'**
+  String get quantumVaultCoins;
+
+  /// Move-in review of the quantum vault (Bonsai Regtest). Primary button that sends the move.
+  ///
+  /// In en, this message translates to:
+  /// **'Confirm & deposit'**
+  String get quantumVaultConfirmMove;
+
+  /// Move-out review of the quantum vault (Bonsai Regtest). Primary button that sends the move out.
+  ///
+  /// In en, this message translates to:
+  /// **'Confirm & withdraw'**
+  String get quantumVaultConfirmMoveOut;
+
+  /// Move-in result of the quantum vault (Bonsai Regtest). Note under the completed move.
+  ///
+  /// In en, this message translates to:
+  /// **'Spendable after about 1 confirmation.'**
+  String get quantumVaultDoneNotice;
+
+  /// Move-in result of the quantum vault (Bonsai Regtest). Page title when the move succeeded.
+  ///
+  /// In en, this message translates to:
+  /// **'Moved to your post-quantum vault'**
+  String get quantumVaultDoneTitle;
+
+  /// Quantum vault first visit (Bonsai Regtest). First paragraph explaining what the vault is.
+  ///
+  /// In en, this message translates to:
+  /// **'Holds your ZEC under hash-based keys designed to resist future quantum attacks.'**
+  String get quantumVaultEmptyBody;
+
+  /// Quantum vault first visit (Bonsai Regtest). Second paragraph: the benefit.
+  ///
+  /// In en, this message translates to:
+  /// **'Built as secure, temporary storage so you can move your ZEC into a full post-quantum pool once it’s live.'**
+  String get quantumVaultEmptyProtected;
+
+  /// [security] Quantum vault first visit (Bonsai Regtest). Note that vault funds are public.
+  ///
+  /// In en, this message translates to:
+  /// **'Funds here are public.'**
+  String get quantumVaultEmptyPublic;
+
+  /// Quantum vault first visit (Bonsai Regtest). Heading above the explanation.
+  ///
+  /// In en, this message translates to:
+  /// **'What’s a post-quantum vault?'**
+  String get quantumVaultEmptyTitle;
+
+  /// Move-in review of the quantum vault (Bonsai Regtest). Row label for the shielded part of a Move all.
+  ///
+  /// In en, this message translates to:
+  /// **'From shielded'**
+  String get quantumVaultFromShielded;
+
+  /// Move-in review of the quantum vault (Bonsai Regtest). Row label for the transparent part of a Move all.
+  ///
+  /// In en, this message translates to:
+  /// **'From transparent'**
+  String get quantumVaultFromTransparent;
+
+  /// Move-in review of the quantum vault (Bonsai Regtest). Line under the To value; address is a shortened tu1 address.
+  ///
+  /// In en, this message translates to:
+  /// **'In this account · {address}'**
+  String quantumVaultInThisAccount(String address);
+
+  /// Move-in page of the quantum vault (Bonsai Regtest). Label left of the Shielded / Transparent switch.
+  ///
+  /// In en, this message translates to:
+  /// **'Move from'**
+  String get quantumVaultMoveFrom;
+
+  /// Quantum vault (Bonsai Regtest). Secondary button on the vault page and title of the move-out review.
+  ///
+  /// In en, this message translates to:
+  /// **'Review withdraw'**
+  String get quantumVaultMoveOutTitle;
+
+  /// Move-in progress of the quantum vault (Bonsai Regtest). Page title while the move is being sent.
+  ///
+  /// In en, this message translates to:
+  /// **'Moving your funds'**
+  String get quantumVaultProgressTitle;
+
+  /// Receive page, Transparent tab, Quantum-Safe option (Bonsai Regtest). Note under the address.
+  ///
+  /// In en, this message translates to:
+  /// **'ZEC sent to this address lands in your post-quantum vault, not your shielded balance.'**
+  String get quantumVaultReceiveNote;
+
+  /// Move-in review of the quantum vault (Bonsai Regtest). Note above the buttons.
+  ///
+  /// In en, this message translates to:
+  /// **'This can\'t be undone. Moving back to shielded later costs a higher fee.'**
+  String get quantumVaultReviewNote;
+
+  /// Move-in and move-out review of the quantum vault (Bonsai Regtest). Page title.
+  ///
+  /// In en, this message translates to:
+  /// **'Review deposit'**
+  String get quantumVaultReviewTitle;
+
+  /// Move-in review of the quantum vault (Bonsai Regtest). Row label: how many transactions the move sends.
+  ///
+  /// In en, this message translates to:
+  /// **'Transactions'**
+  String get quantumVaultTransactions;
+
+  /// Move-out review of the quantum vault (Bonsai Regtest). Row label for the amount that arrives in the shielded balance after the fee.
+  ///
+  /// In en, this message translates to:
+  /// **'You\'ll receive'**
+  String get quantumVaultYouReceive;
+
   /// Accessibility label of the help button that explains shielded versus transparent addresses.
   ///
   /// In en, this message translates to:
   /// **'About this address type'**
   String get receiveAboutAddressType;
+
+  /// Receive overflow menu: receiveAboutPoolAddresses. Uses the selected address pool.
+  ///
+  /// In en, this message translates to:
+  /// **'About {pool} addresses'**
+  String receiveAboutPoolAddresses(String pool);
+
+  /// Receive overflow menu: opens the Post-quantum vault explanation.
+  ///
+  /// In en, this message translates to:
+  /// **'About post-quantum vault'**
+  String get receiveAboutPostQuantumVault;
 
   /// Text shown in the address line when the address is empty because loading failed.
   ///
@@ -17244,6 +17820,18 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'We couldn\'t load your address. Try again in a moment.'**
   String get receiveAddressLoadFailed;
+
+  /// Regtest receive option for a transparent address secured by Bonsai.
+  ///
+  /// In en, this message translates to:
+  /// **'Post-quantum'**
+  String get receiveBonsaiTransparent;
+
+  /// Receive: accessibility label of Copy address when Post-quantum is selected.
+  ///
+  /// In en, this message translates to:
+  /// **'Copy post-quantum address'**
+  String get receiveCopyPostQuantumAddress;
 
   /// Button label and accessibility label that copies the transparent address.
   ///
@@ -17329,6 +17917,24 @@ abstract class AppLocalizations {
   /// **'Publicly visible'**
   String get receiveInfoTransparentSubtitle;
 
+  /// Receive page. The legacy address option in the subordinate Legacy / Quantum-Safe selector within Transparent. Keep short.
+  ///
+  /// In en, this message translates to:
+  /// **'Legacy'**
+  String get receiveLegacy;
+
+  /// Button to start a user-approved Ledger address request.
+  ///
+  /// In en, this message translates to:
+  /// **'Prepare address'**
+  String get receivePrepareAddress;
+
+  /// Shown when the Ledger account has no saved receiving key.
+  ///
+  /// In en, this message translates to:
+  /// **'Update the Zcash app if needed, then connect your Ledger and approve sharing your public key.'**
+  String get receivePrepareLedgerBody;
+
   /// Error toast on the Receive screen when saving the payment-request QR image fails.
   ///
   /// In en, this message translates to:
@@ -17346,6 +17952,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'QR unavailable'**
   String get receiveQrUnavailable;
+
+  /// Receive: receiveQuantumSafeLanding label or explanation.
+  ///
+  /// In en, this message translates to:
+  /// **'ZEC sent to this address lands in your post-quantum vault.'**
+  String get receiveQuantumSafeLanding;
 
   /// Toast and inline error on the Receive screen when generating a new shielded address fails.
   ///
@@ -17425,6 +18037,12 @@ abstract class AppLocalizations {
   /// **'Anyone you send the link to can read this'**
   String get receiveRequestMessageHint;
 
+  /// Receive overflow menu: receiveRequestPoolZec. Uses the selected address pool.
+  ///
+  /// In en, this message translates to:
+  /// **'Request {pool} {ticker}'**
+  String receiveRequestPoolZec(String pool, String ticker);
+
   /// Button on the desktop payment request result that saves the QR code as an image file.
   ///
   /// In en, this message translates to:
@@ -17461,6 +18079,12 @@ abstract class AppLocalizations {
   /// **'Couldn\'t share this address. Copy it instead.'**
   String get receiveShareFailed;
 
+  /// Mobile Receive address options: share the selected Post-quantum address through the system share sheet.
+  ///
+  /// In en, this message translates to:
+  /// **'Share post-quantum address'**
+  String get receiveSharePostQuantumAddress;
+
   /// Tooltip and accessibility label of the button that shares the shielded address.
   ///
   /// In en, this message translates to:
@@ -17478,6 +18102,18 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Couldn’t load your shielded address. Try again in a moment.'**
   String get receiveShieldedAddressLoadFailed;
+
+  /// Receive overflow menu: receiveShowPoolAddress. Uses the selected address pool.
+  ///
+  /// In en, this message translates to:
+  /// **'Show {pool} address'**
+  String receiveShowPoolAddress(String pool);
+
+  /// A saved receiving key is awaiting wallet discovery.
+  ///
+  /// In en, this message translates to:
+  /// **'Syncing your address…'**
+  String get receiveSyncingAddress;
 
   /// Title of the Receive screen, and the card title in the mobile Home Receive sheet that opens that screen. {ticker} is the currency ticker such as ZEC.
   ///
@@ -17641,6 +18277,12 @@ abstract class AppLocalizations {
   /// **'Calculating max amount'**
   String get sendCalculatingMax;
 
+  /// Button on the mobile Send amount screen that returns to recipient entry to edit the address or its transparent-input requirement.
+  ///
+  /// In en, this message translates to:
+  /// **'Change recipient'**
+  String get sendChangeRecipient;
+
   /// Empty-state title in the contact picker when the user has no Zcash contacts.
   ///
   /// In en, this message translates to:
@@ -17713,6 +18355,17 @@ abstract class AppLocalizations {
   /// **'Some parts of this transaction were sent. Open Activity to see what went through before you try again.'**
   String get sendErrorPartiallySent;
 
+  /// Send amount error when a Quantum-Safe payment spends more coins (notes) than the account's hardware wallet signs in one payment. {device} is the device name, {coins} how many coins it signs, {needed} how many this amount needs, and {amount} the most the account can send now, with its ticker.
+  ///
+  /// In en, this message translates to:
+  /// **'Your {device} can sign up to {coins} coins in one payment. This one needs {needed}. You can send up to {amount} now.'**
+  String sendErrorQuantumSafeSignerLimit(
+    String device,
+    String coins,
+    String needed,
+    String amount,
+  );
+
   /// Error when the network rejected the transaction while it was being prepared.
   ///
   /// In en, this message translates to:
@@ -17724,6 +18377,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'The network rejected this transaction. Try again later.'**
   String get sendErrorRejectedTryLater;
+
+  /// Error when a send to a Sapling address is refused because the network upgrade closed the Sapling pool to new funds. Retrying cannot help. 'Sapling' is a Zcash pool name.
+  ///
+  /// In en, this message translates to:
+  /// **'Sapling addresses can’t receive new funds after the network upgrade. Ask the recipient for a unified address.'**
+  String get sendErrorSaplingRecipientClosed;
 
   /// Generic error when a send could not be completed.
   ///
@@ -17760,6 +18419,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Finishing wallet sync.'**
   String get sendFinishingSync;
+
+  /// Source label on the Post-quantum vault Send review.
+  ///
+  /// In en, this message translates to:
+  /// **'From'**
+  String get sendFundingSource;
 
   /// [security] Error under the send amount field when the amount plus the network fee exceeds the spendable balance. Variant for a shielded or transparent recipient.
   ///
@@ -17868,6 +18533,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Hold the QR code steady in front of your camera'**
   String get sendKeystoneScanHoldSteady;
+
+  /// Desktop Keystone scan screen, under the title, when the signed Quantum-Safe payment's QR takes a minute or more to scan. {minutes} is the estimated scan time and {coins} how many coins (notes) the payment spends.
+  ///
+  /// In en, this message translates to:
+  /// **'Scanning takes about {minutes, plural, =1{1 minute} other{{minutes} minutes}} for {coins} coins. Hold your Keystone steady in front of the camera.'**
+  String sendKeystoneScanLongReply(int minutes, String coins);
 
   /// [security] Instruction in the desktop Keystone modal while proofs are still being prepared.
   ///
@@ -18361,11 +19032,47 @@ abstract class AppLocalizations {
   /// **'Your account'**
   String get sendPaymentRequestYourAccount;
 
+  /// The active network or hardware account cannot make a Post-quantum payment.
+  ///
+  /// In en, this message translates to:
+  /// **'Post-quantum transfers are unavailable.'**
+  String get sendPostQuantumUnavailable;
+
   /// Toast shown when the payment-request QR scanner could not be opened.
   ///
   /// In en, this message translates to:
   /// **'Couldn\'t open the QR scanner. Try again.'**
   String get sendQrScannerOpenFailed;
+
+  /// Send composer error when the selected Quantum-Safe funding route cannot cover a payment.
+  ///
+  /// In en, this message translates to:
+  /// **'Insufficient post-quantum balance'**
+  String get sendQuantumSafeInsufficient;
+
+  /// The selected recipient cannot receive a PQ transparent payment into Ironwood.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose a unified address with an Ironwood receiver to send Quantum-Safe funds.'**
+  String get sendQuantumSafeIronwoodRequired;
+
+  /// Ledger cannot add legacy transparent funds to this payment.
+  ///
+  /// In en, this message translates to:
+  /// **'Not enough spendable Quantum-Safe funds.'**
+  String get sendQuantumSafeLedgerInsufficient;
+
+  /// The Ledger app rejected a shielded bundle command on Testnet.
+  ///
+  /// In en, this message translates to:
+  /// **'Update the Zcash Test app on your Ledger to a build that supports Ironwood shielding.'**
+  String get sendQuantumSafeLedgerUpdate;
+
+  /// Explains why a previously entered message cannot accompany a cross-pool PQ payment.
+  ///
+  /// In en, this message translates to:
+  /// **'Messages aren’t supported for this post-quantum transfer.'**
+  String get sendQuantumSafeMemoUnsupported;
 
   /// Section header above recently used recipients on the mobile recipient step.
   ///
@@ -18517,6 +19224,24 @@ abstract class AppLocalizations {
   /// **'Requested by'**
   String get sendReviewRequestedBy;
 
+  /// Desktop send review card. Row label for how long the hardware wallet takes to sign this Quantum-Safe payment, including scanning its signed QR.
+  ///
+  /// In en, this message translates to:
+  /// **'Signing time'**
+  String get sendReviewSigningTime;
+
+  /// Desktop send review card. Signing time row value in whole minutes.
+  ///
+  /// In en, this message translates to:
+  /// **'{minutes, plural, =1{About 1 min} other{About {minutes} min}}'**
+  String sendReviewSigningTimeMinutes(int minutes);
+
+  /// Desktop send review card. Signing time row value in seconds.
+  ///
+  /// In en, this message translates to:
+  /// **'About {seconds} s'**
+  String sendReviewSigningTimeSeconds(String seconds);
+
   /// [security] Title of the review screen shown before the user approves an irreversible send.
   ///
   /// In en, this message translates to:
@@ -18547,12 +19272,6 @@ abstract class AppLocalizations {
   /// **'Pasted the address only — the payment request couldn\'t be read'**
   String get sendScanDowngradePastedMalformedRequest;
 
-  /// Toast shown after a pasted payment link is reduced to its first recipient because the link asks to pay several recipients.
-  ///
-  /// In en, this message translates to:
-  /// **'Pasted the first recipient only — this request asks for more than one'**
-  String get sendScanDowngradePastedMultipleRecipients;
-
   /// Toast shown after a pasted payment link is reduced to its address because the memo it carries cannot be read as text.
   ///
   /// In en, this message translates to:
@@ -18565,17 +19284,17 @@ abstract class AppLocalizations {
   /// **'Scanned the address only — the payment request couldn\'t be read'**
   String get sendScanDowngradeScannedMalformedRequest;
 
-  /// Message shown after a scanned QR payment request is reduced to its first recipient because it asks to pay several recipients.
-  ///
-  /// In en, this message translates to:
-  /// **'Scanned the first recipient only — this request asks for more than one'**
-  String get sendScanDowngradeScannedMultipleRecipients;
-
   /// Message shown after a scanned QR payment request is reduced to its address because the memo it carries cannot be read as text.
   ///
   /// In en, this message translates to:
   /// **'Scanned the address only — the request\'s message couldn\'t be read'**
   String get sendScanDowngradeScannedUnsupportedMemo;
+
+  /// [security] Error when scanning or pasting a payment request that names multiple recipients in Send.
+  ///
+  /// In en, this message translates to:
+  /// **'Veylor doesn’t support payment requests with multiple recipients.'**
+  String get sendScanMultipleRecipientsUnsupported;
 
   /// [security] Error in the mobile scanner when the scanned QR code does not hold a Zcash address.
   ///
@@ -18631,6 +19350,12 @@ abstract class AppLocalizations {
   /// **'Your spendable balance may be lower than your total balance.'**
   String get sendSpendableTooltipTitle;
 
+  /// [security] Desktop Vault Send spendable balance tooltip. All Post-quantum outputs need the same confirmation depth.
+  ///
+  /// In en, this message translates to:
+  /// **'Post-quantum funds need 6 confirmations before you can spend them, including change from your own payments.'**
+  String get sendSpendableVaultTooltipBody;
+
   /// Title on the status screen when a donation failed.
   ///
   /// In en, this message translates to:
@@ -18648,6 +19373,48 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'{amount} to {recipient}'**
   String sendStatusFailureSummary(String amount, String recipient);
+
+  /// Time estimate during the last few seconds of signing.
+  ///
+  /// In en, this message translates to:
+  /// **'Almost done'**
+  String get sendStatusLedgerAlmostDone;
+
+  /// Reminder to leave the Ledger connected while signing.
+  ///
+  /// In en, this message translates to:
+  /// **'Keep your Ledger connected'**
+  String get sendStatusLedgerKeepConnected;
+
+  /// [security] Desktop send status panel while a Ledger shows a Quantum-Safe payment for review and waits for the user to hold to sign.
+  ///
+  /// In en, this message translates to:
+  /// **'Review the payment on your Ledger, then hold to sign'**
+  String get sendStatusLedgerReviewAndHold;
+
+  /// Heading while the Ledger signs a payment.
+  ///
+  /// In en, this message translates to:
+  /// **'Signing'**
+  String get sendStatusLedgerSigning;
+
+  /// Subtitle describing the signatures the Ledger is generating.
+  ///
+  /// In en, this message translates to:
+  /// **'Generating post-quantum signatures'**
+  String get sendStatusLedgerSigningDetail;
+
+  /// Desktop send status panel, under the Ledger signing progress bar. Estimated seconds until the Ledger finishes signing.
+  ///
+  /// In en, this message translates to:
+  /// **'About {seconds} seconds left'**
+  String sendStatusLedgerTimeLeft(String seconds);
+
+  /// Desktop heading during a Ledger payment.
+  ///
+  /// In en, this message translates to:
+  /// **'Send in progress'**
+  String get sendStatusLedgerTitle;
 
   /// Subtitle on the mobile status screen after a successful send.
   ///
@@ -18769,6 +19536,18 @@ abstract class AppLocalizations {
   /// **'Send {currency}'**
   String sendTitle(String currency);
 
+  /// [security] Guidance below the Unshield and send checkbox for a validated ordinary P2PKH recipient. Always shown unchanged, whether checked or unchecked. Tell users to enable only if their exchange's deposit instructions require funds from a transparent address. Native TEX has no new UI.
+  ///
+  /// In en, this message translates to:
+  /// **'Sending to an exchange? Enable this if its deposit instructions require funds from a transparent address.'**
+  String get sendTransparentInputsHint;
+
+  /// [security] Checkbox label below a validated ordinary P2PKH recipient. Describes sending funds via a transparent address for exchanges that require it. Native TEX has no new UI.
+  ///
+  /// In en, this message translates to:
+  /// **'Unshield and send'**
+  String get sendTransparentInputsRequired;
+
   /// Button label that fills the amount field with the maximum spendable balance.
   ///
   /// In en, this message translates to:
@@ -18786,6 +19565,18 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Use maximum spendable balance'**
   String get sendUseMaxSemanticsShort;
+
+  /// Vault Send cannot pay TEX directly. Withdraw to Shielded before using ordinary Send.
+  ///
+  /// In en, this message translates to:
+  /// **'For TEX, withdraw to Shielded first.'**
+  String get sendVaultTexUnsupported;
+
+  /// Valid recipient without an output supported by Post-quantum vault Send.
+  ///
+  /// In en, this message translates to:
+  /// **'This address can’t receive funds from the vault.'**
+  String get sendVaultUnsupported;
 
   /// Sub-line under a saved contact's name in the verify-address dialog giving how many earlier transactions were sent to them.
   ///
@@ -20527,6 +21318,30 @@ abstract class AppLocalizations {
   /// **'Software updates unavailable'**
   String get settingsWinUpdateUnavailableTitle;
 
+  /// Toast shown when an image shared into Vizor from another app holds no QR code.
+  ///
+  /// In en, this message translates to:
+  /// **'The shared image doesn\'t contain a QR code.'**
+  String get sharedPaymentImageNoCode;
+
+  /// Toast shown when an image shared into Vizor from another app holds more than one QR code, so none of them is used.
+  ///
+  /// In en, this message translates to:
+  /// **'The shared image contains more than one QR code.'**
+  String get sharedPaymentImageSeveralCodes;
+
+  /// Toast shown when an image shared into Vizor from another app cannot be read.
+  ///
+  /// In en, this message translates to:
+  /// **'Veylor couldn\'t read the shared image.'**
+  String get sharedPaymentImageUnreadable;
+
+  /// Toast shown when text shared into Vizor from another app holds no Zcash address or payment link.
+  ///
+  /// In en, this message translates to:
+  /// **'Shared content doesn\'t include a Zcash address or payment link.'**
+  String get sharedPaymentNoPayment;
+
   /// Sidebar account name shown before an account has loaded.
   ///
   /// In en, this message translates to:
@@ -21053,6 +21868,12 @@ abstract class AppLocalizations {
   /// **'{symbol} sent'**
   String swapActivityStepSent(String symbol);
 
+  /// Description of the first swap progress step after the user says they sent an external deposit that NEAR Intents has not seen yet.
+  ///
+  /// In en, this message translates to:
+  /// **'Waiting for NEAR Intents to detect your deposit.'**
+  String get swapActivityStepSentAwaitingDetection;
+
   /// Description of the first swap progress step: waiting for the source chain and provider to recognise the deposit.
   ///
   /// In en, this message translates to:
@@ -21142,6 +21963,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Details are based on the latest swap record and provider status.'**
   String get swapActivityTooltipStatusDetail;
+
+  /// Label of the amount a completed swap or payment did not use and returned to the wallet: a card under its record that opens the receipt, and a sub-row under it in Activity.
+  ///
+  /// In en, this message translates to:
+  /// **'Unused {symbol}'**
+  String swapActivityUnusedAsset(String symbol);
 
   /// Label of the amount the user paid, on a completed swap or payment status screen.
   ///
@@ -21251,16 +22078,28 @@ abstract class AppLocalizations {
   /// **'Confidential'**
   String get swapConfidentialLabel;
 
+  /// Note at the bottom of a confidential payment's progress card, where a standard payment shows its View on NEAR Intents link: why NEAR Intents explorer links aren't offered. Name NEAR Intents: the deposit and payout still show in each chain's own explorer. Keep the tone polite. Up to three lines.
+  ///
+  /// In en, this message translates to:
+  /// **'Confidential payments hide the link between deposit and payout, so NEAR Intents explorer links aren\'t available.'**
+  String get swapConfidentialNoExplorerPay;
+
+  /// Note at the bottom of a confidential swap's progress card, where a standard swap shows its View on NEAR Intents link: why NEAR Intents explorer links aren't offered. Name NEAR Intents: the deposit and payout still show in each chain's own explorer. Keep the tone polite. Up to three lines.
+  ///
+  /// In en, this message translates to:
+  /// **'Confidential swaps hide the link between deposit and payout, so NEAR Intents explorer links aren\'t available.'**
+  String get swapConfidentialNoExplorerSwap;
+
   /// Tooltip on the confidential route badge between the paying and receiving rows of a swap or Pay review or status screen.
   ///
   /// In en, this message translates to:
   /// **'Your deposit and payout can\'t be matched on NEAR Intents or found in its explorer. Both still show on their own chains.'**
   String get swapConfidentialRouteTooltip;
 
-  /// Description under the Confidential toggle in the swap and Pay settings modal.
+  /// Description under the Confidential toggle in the swap and Pay settings modal: what the route hides, limited to NEAR Intents, since the deposit and payout still show on their own chains. The progress card explains the missing explorer link.
   ///
   /// In en, this message translates to:
-  /// **'Your deposit and payout can\'t be tracked to each other.'**
+  /// **'Hides the link between your deposit and payout on NEAR Intents.'**
   String get swapConfidentialSettingDescription;
 
   /// Toast on mobile after the user tries to save a swap address that is already in the address book.
@@ -21371,6 +22210,12 @@ abstract class AppLocalizations {
   /// **'This deposit address is no longer valid.\nPlease, start another swap transaction.'**
   String get swapDepositTimeoutBody;
 
+  /// Body on the desktop deposit screen after the deposit window ended, when the user said they sent the deposit but NEAR Intents never detected it. Contains a line break.
+  ///
+  /// In en, this message translates to:
+  /// **'Your deposit wasn’t detected in time.\nIf it arrives late, NEAR may try to refund it to your refund address.'**
+  String get swapDepositTimeoutClaimedBody;
+
   /// Title of the desktop screen showing the one-time deposit address for a swap.
   ///
   /// In en, this message translates to:
@@ -21419,10 +22264,10 @@ abstract class AppLocalizations {
   /// **'Deposit is not indexed yet.\nCheck again in a few minutes.'**
   String get swapFailureDepositNotIndexed;
 
-  /// [security] Swap status panel: the provider rejected the submitted deposit transaction. Tells the user which deposit details to check.
+  /// [security] Swap status: the provider did not accept a deposit transaction hash (HTTP 400, invalid input). Asks the user to check the hash and try again.
   ///
   /// In en, this message translates to:
-  /// **'Deposit transaction was rejected.\nCheck the address, memo, and tx hash.'**
+  /// **'Couldn’t submit this transaction hash.\nCheck it and try again.'**
   String get swapFailureDepositRejected;
 
   /// Swap status panel: telling the provider about the deposit transaction failed.
@@ -22247,7 +23092,7 @@ abstract class AppLocalizations {
   /// **'Copy deposit details'**
   String get swapSupportCopyAction;
 
-  /// Persistent inline message when copying support details fails.
+  /// Error when copying the deposit details from the swap support sheet fails: a toast on mobile, an inline line on desktop.
   ///
   /// In en, this message translates to:
   /// **'Couldn’t copy the details. Try again.'**
@@ -22264,11 +23109,29 @@ abstract class AppLocalizations {
     String routeDetails,
   );
 
+  /// Toast after the swap support sheet copies the deposit details for an email.
+  ///
+  /// In en, this message translates to:
+  /// **'Deposit details copied'**
+  String get swapSupportDetailsCopied;
+
   /// Instructions for copying deposit details into a support email the user writes.
   ///
   /// In en, this message translates to:
   /// **'If you still need help, copy the deposit details and paste them into an email to the address below.'**
   String get swapSupportDirectHelp;
+
+  /// Toast after the swap support sheet copies the support email address.
+  ///
+  /// In en, this message translates to:
+  /// **'Support email copied'**
+  String get swapSupportEmailCopied;
+
+  /// Error toast when copying the support email address from the swap support sheet fails.
+  ///
+  /// In en, this message translates to:
+  /// **'Couldn’t copy the email address. Try again.'**
+  String get swapSupportEmailCopyFailed;
 
   /// Existing swap refund-policy design: ExpiredBody text in the failed or expired deposit support flow.
   ///
@@ -22323,6 +23186,24 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Please, start another swap transaction.'**
   String get swapTimeoutBody;
+
+  /// Body on the mobile swap timeout screen when the user said they sent the deposit but NEAR Intents never detected it.
+  ///
+  /// In en, this message translates to:
+  /// **'If it arrives late, NEAR may try to refund it to your refund address.'**
+  String get swapTimeoutClaimedBody;
+
+  /// Serif headline on the mobile swap timeout screen when the user said they sent the deposit but NEAR Intents never detected it. Two lines at most.
+  ///
+  /// In en, this message translates to:
+  /// **'Your deposit wasn’t detected in time'**
+  String get swapTimeoutClaimedHeadline;
+
+  /// Link under the restart button on the swap timeout screen when the user said they sent the deposit; opens the support sheet with the deposit details and the support email.
+  ///
+  /// In en, this message translates to:
+  /// **'Get help'**
+  String get swapTimeoutGetHelp;
 
   /// Headline on the swap timeout screen explaining the one-time deposit address has expired.
   ///
@@ -22569,6 +23450,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Tx fee'**
   String get txFeeInfoTitle;
+
+  /// Unknown recipient title in the Send full-address verification dialog.
+  ///
+  /// In en, this message translates to:
+  /// **'Unknown post-quantum address'**
+  String get unknownQuantumSafeAddress;
 
   /// Message when installing a Veylor update failed.
   ///
@@ -23002,6 +23889,12 @@ abstract class AppLocalizations {
   /// **'Ends {date}'**
   String votingEnds(String date);
 
+  /// Button opening the enlarged desktop Keystone voting request QR.
+  ///
+  /// In en, this message translates to:
+  /// **'Enlarge QR'**
+  String get votingEnlargeQr;
+
   /// Error shown when a vote submission to the voting chain was cancelled.
   ///
   /// In en, this message translates to:
@@ -23300,6 +24193,18 @@ abstract class AppLocalizations {
   /// **'Keep voting'**
   String get votingKeepVoting;
 
+  /// Instruction beside the desktop Keystone voting request QR.
+  ///
+  /// In en, this message translates to:
+  /// **'After approval, scan the signed QR displayed on Keystone.'**
+  String get votingKeystoneAfterApproval;
+
+  /// Heading of the desktop Keystone voting approval screen.
+  ///
+  /// In en, this message translates to:
+  /// **'Approve with Keystone'**
+  String get votingKeystoneApproveTitle;
+
   /// Label above the memo of one bundle on the Keystone signing panel.
   ///
   /// In en, this message translates to:
@@ -23401,6 +24306,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Reconnect your Ledger and try again.'**
   String get votingLedgerReconnect;
+
+  /// Shown during the new Ledger approval after an unsigned voting request was repaired.
+  ///
+  /// In en, this message translates to:
+  /// **'Your vote request was rebuilt for compatibility with the live vote. Review it again on your Ledger.'**
+  String get votingLedgerRequestRebuilt;
 
   /// Shown in place of an untranslated voting SDK error when a voting screen fails to load: alone under a load-failed title, or as {error} in votingResultsLoadFailed, votingResultsRoundLoadFailed, votingReviewLoadFailed and votingConfirmationLoadFailed. The English error stays behind commonShowDetails.
   ///
@@ -24091,6 +25002,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Token holder voting'**
   String get votingTokenHolderTitle;
+
+  /// [security] Secondary desktop voting action that confirms dropping unsigned bundles and reduces voting power.
+  ///
+  /// In en, this message translates to:
+  /// **'Skip and use signed bundles only'**
+  String get votingUseSignedBundles;
 
   /// Button that collapses a long description.
   ///

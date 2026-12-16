@@ -14,6 +14,7 @@ import 'activity_amount_text.dart';
 import 'gift_card_activity_index.dart';
 import 'models/activity_row_data.dart';
 import 'transaction_completeness.dart';
+import 'vault_activity.dart';
 
 const _activityAmountPrivacyMaskLength = 3;
 
@@ -34,6 +35,7 @@ Color inboundAmountColor(AppColors colors) =>
     : colors.text.positiveStrong;
 
 ActivityRowData buildTransactionActivityRow({
+  bool homeStyle = false,
   required BuildContext context,
   required rust_sync.TransactionInfo transaction,
   GiftCardActivityKind? giftCardKind,
@@ -48,6 +50,9 @@ ActivityRowData buildTransactionActivityRow({
   bool showPendingEstimate = true,
   bool privacyModeEnabled = false,
   bool privateQueriesEnabled = false,
+  // The list shows one notice for the rows awaiting the private check,
+  // checking or stopped (see `privateCheckNotice`).
+  bool privateCheckNoticeShown = false,
   bool dateOnlyTimestamp = false,
   VoidCallback? onTap,
 }) {
@@ -65,6 +70,7 @@ ActivityRowData buildTransactionActivityRow({
   final isSent = kind == 'sent';
   final isShielded = kind == 'shielded';
   final isMigration = kind == 'migration';
+  final vault = VaultActivity.forTransaction(transaction);
   final isInbound = isReceived || isReceiving;
   final isPayment = isInbound || isSent;
   final displayPool = giftCardKind == null
@@ -79,11 +85,15 @@ ActivityRowData buildTransactionActivityRow({
       transactionFeePresentation(transaction) !=
           TransactionFeePresentation.separate;
   final replacesPool =
-      showPendingEstimate && isPending && (isInbound || isSent || isShielded);
+      showPendingEstimate &&
+      isPending &&
+      (isInbound || isSent || isShielded || vault != null);
   final subtitle = replacesPool
       ? pendingEta?.label(l10n) ??
             pendingFallbackLabel ??
             l10n.commonCheckingStatus
+      : vault != null
+      ? vault.direction(l10n)
       : isMigration
       ? 'Orchard → Ironwood' // l10n-ignore: product names only
       : isNetChange
@@ -100,7 +110,8 @@ ActivityRowData buildTransactionActivityRow({
   // in the leading slot and a progressive title, per the Content Line
   // pending variant in the design.
   final isInFlight =
-      isPending && (isInbound || isSent || isMigration || isShielded);
+      isPending &&
+      (isInbound || isSent || isMigration || isShielded || vault != null);
 
   return ActivityRowData(
     stableId: giftCardStableId ?? activityStableTransactionId(transaction),
@@ -112,6 +123,8 @@ ActivityRowData buildTransactionActivityRow({
             isFailed: isFailed,
             batchCount: giftCardBatchCount,
           )
+        : vault != null
+        ? vault.title(l10n, failed: isFailed, pending: isPending)
         : isFailed && (isSent || isMigration)
         ? isMigration
               ? l10n.activityTitleMigrationFailed
@@ -134,10 +147,11 @@ ActivityRowData buildTransactionActivityRow({
         : _txIcon(kind, isPending: isPending),
     leadingBackgroundColor: colors.background.neutralSubtleOpacity,
     leadingIconColor: colors.icon.regular,
+    labelMaxLines: vault == null ? 1 : 2,
     subtitle: subtitle,
     subtitleIconName: replacesPool
         ? (pendingEta != null ? AppIcons.time : null)
-        : isNetChange
+        : isNetChange || vault != null
         ? null
         : _poolIcon(normalizeActivityPool(displayPool), ordinary: isPayment),
     amountText: activityAmountTextForFormFactor(
@@ -145,7 +159,7 @@ ActivityRowData buildTransactionActivityRow({
         amount: amount,
         signedAmount: signedAmount,
         isFailed: isFailed,
-        isUnsignedAmount: isShielded || isMigration,
+        isUnsignedAmount: isShielded || isMigration || vault != null,
         kind: kind,
         privacyModeEnabled: privacyModeEnabled,
       ),
@@ -157,13 +171,19 @@ ActivityRowData buildTransactionActivityRow({
     amountColor: isFailed
         ? colors.text.accent
         : isInbound
-        ? inboundAmountColor(colors)
+        ? homeStyle
+              ? colors.text.positiveStrong
+              : inboundAmountColor(colors)
         : outgoingAmountColor(colors),
     amountSubtitle: isFailed && amount != BigInt.zero
         ? l10n.commonRefunded
         : privateQueriesEnabled &&
               transactionActivitySummaryIncomplete(transaction)
-        ? l10n.activityReceiptDetailsIncomplete
+        ? switch (entryAwaitsPrivateCheck(transaction)) {
+            true when privateCheckNoticeShown => null,
+            true => l10n.activityRowCheckingPrivately,
+            false => l10n.activityReceiptDetailsIncomplete,
+          }
         : null,
     statusText: isFailed
         ? l10n.commonFailed
@@ -319,6 +339,8 @@ String _txIcon(String kind, {required bool isPending}) {
       'received' ||
       'sent' ||
       'migration' ||
+      'vault_deposit' ||
+      'vault_withdrawal' ||
       'shielded' => AppIcons.loader,
       _ => AppIcons.history,
     };
@@ -333,6 +355,7 @@ String activityKindIconName(String kind) => switch (kind) {
   'sent' => AppIcons.plane,
   'shielded' => AppIcons.shieldKeyhole,
   'migration' => AppIcons.migrationFast,
+  'vault_deposit' || 'vault_withdrawal' => AppIcons.postQuantum,
   _ => AppIcons.history,
 };
 
@@ -342,6 +365,7 @@ String? _poolLabel(
   bool ordinary = false,
 }) {
   return switch (pool) {
+    'quantum_safe' => l10n.poolQuantumSafe,
     'transparent' => l10n.poolTransparent,
     'shielded' => l10n.poolShielded,
     'orchard' when ordinary => 'Orchard', // l10n-ignore: product name
@@ -354,6 +378,7 @@ String? _poolLabel(
 
 String? _poolIcon(String pool, {bool ordinary = false}) {
   return switch (pool) {
+    'quantum_safe' => AppIcons.postQuantum,
     'transparent' => AppIcons.transparentBalance,
     'shielded' => AppIcons.shieldKeyhole,
     'orchard' || 'sapling' when ordinary => AppIcons.shieldKeyhole,

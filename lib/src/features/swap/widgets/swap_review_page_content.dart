@@ -1,20 +1,22 @@
 import '../../../core/l10n/l10n.dart';
+
 import 'package:flutter/widgets.dart';
 
 import '../../../core/theme/app_theme.dart';
+import '../../../core/widgets/address_line_text.dart';
 import '../../../core/widgets/app_button.dart';
 import '../../../core/widgets/app_icon.dart';
 import '../../../core/widgets/review_list_row.dart';
 import '../../../core/widgets/review_wrap_card.dart';
 import '../../address_book/models/address_book_contact.dart';
-import '../../address_book/widgets/contact_name_inline.dart';
 import '../domain/swap_address_plan.dart';
 import '../domain/swap_contract.dart';
 import '../models/swap_address_book_helpers.dart';
-import '../models/swap_address_formatting.dart';
+import '../../../core/formatting/address_display.dart';
 import '../models/swap_detail_tooltips.dart';
 import '../models/swap_fiat_value_formatting.dart';
 import '../models/swap_quote_text.dart';
+import '../models/swap_token_amount_formatting.dart';
 import 'swap_amount_text.dart';
 import 'one_time_address_label.dart';
 import 'swap_review_info.dart';
@@ -142,10 +144,10 @@ class SwapReviewPageContent extends StatelessWidget {
       return SwapReviewInfoSideData(
         asset: quote.sellAsset,
         label: payMode ? l10n.commonYouPay : l10n.commonYourePaying,
-        amountText: quote.sellAmountText,
+        amountText: groupSwapAmountText(quote.sellAmountText),
         detailText: payMode
             ? l10n.commonPrivatelyFromShieldedBalance
-            : payFiatTextOverride ?? _payFiatText(quote),
+            : groupSwapAmountText(payFiatTextOverride ?? _payFiatText(quote)),
         oneTimeAddress: addressPlan.oneTimeZecAddress
             ? OneTimeAddressRole.refund
             : null,
@@ -155,9 +157,13 @@ class SwapReviewPageContent extends StatelessWidget {
     return SwapReviewInfoSideData(
       asset: quote.sellAsset,
       label: l10n.commonYourePaying,
-      amountText: quote.sellAmountText,
-      detailText: l10n.commonRefundToAddress(
-        _contactAwareAddressText(refundAddress, quote.sellAsset),
+      amountText: groupSwapAmountText(quote.sellAmountText),
+      // Under the amount paid, a bare address would read as the payee.
+      detailAddress: _contactAwareAddressLine(
+        l10n.commonRefundToAddress,
+        refundAddress,
+        quote.sellAsset,
+        keepBefore: true,
       ),
       detailCopyText: refundAddress,
     );
@@ -171,8 +177,10 @@ class SwapReviewPageContent extends StatelessWidget {
       return SwapReviewInfoSideData(
         asset: quote.receiveAsset,
         label: l10n.commonYoureReceiving,
-        amountText: quote.receiveEstimateText,
-        detailText: receiveFiatTextOverride ?? _receiveFiatText(quote),
+        amountText: groupSwapAmountText(quote.receiveEstimateText),
+        detailText: groupSwapAmountText(
+          receiveFiatTextOverride ?? _receiveFiatText(quote),
+        ),
         oneTimeAddress: addressPlan.oneTimeZecAddress
             ? OneTimeAddressRole.payout
             : null,
@@ -182,27 +190,36 @@ class SwapReviewPageContent extends StatelessWidget {
     return SwapReviewInfoSideData(
       asset: quote.receiveAsset,
       label: payMode ? l10n.commonRecipientGets : l10n.commonYoureReceiving,
-      amountText: quote.receiveEstimateText,
-      detailText: l10n.commonToAddressOnChain(
-        _contactAwareAddressText(recipientAddress, quote.receiveAsset),
-        quote.receiveAsset.chainLabel,
+      amountText: groupSwapAmountText(quote.receiveEstimateText),
+      detailAddress: _contactAwareAddressLine(
+        (address) =>
+            l10n.commonToAddressOnChain(address, quote.receiveAsset.chainLabel),
+        recipientAddress,
+        quote.receiveAsset,
       ),
       detailCopyText: recipientAddress,
     );
   }
 
-  /// Compact address, prefixed by the saved contact's name when the address
-  /// matches an address-book entry on [asset]'s chain.
-  String _contactAwareAddressText(String address, SwapAsset asset) {
-    final label = addressBookContactForSwapAsset(
-      contacts: addressBookContacts,
-      asset: asset,
-      address: address,
-      contactId: userExternalContactId,
-    )?.label.trim();
-    final compact = compactSwapAddress(address);
-    if (label == null || label.isEmpty) return compact;
-    return contactAddressDisplayText(label: label, compactAddress: compact);
+  /// [template]'s compact address line, naming the saved contact when the
+  /// address matches an address-book entry on [asset]'s chain.
+  AddressLine _contactAwareAddressLine(
+    String Function(String address) template,
+    String address,
+    SwapAsset asset, {
+    bool keepBefore = false,
+  }) {
+    return AddressLine.inTemplate(
+      template,
+      address: truncatedAddress(address),
+      keepBefore: keepBefore,
+      label: addressBookContactForSwapAsset(
+        contacts: addressBookContacts,
+        asset: asset,
+        address: address,
+        contactId: userExternalContactId,
+      )?.label,
+    );
   }
 }
 
@@ -367,10 +384,9 @@ class _PayRecipientPill extends StatelessWidget {
             mainAxisSize: MainAxisSize.min,
             children: [
               Flexible(
-                child: Text(
-                  '${asset.chainLabel} · ${compactSwapAddress(address)}',
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
+                child: _ChainAddressText(
+                  chain: asset.chainLabel,
+                  address: truncatedAddress(address),
                   style: AppTypography.labelSmall.copyWith(
                     color: colors.text.secondary,
                   ),
@@ -392,11 +408,56 @@ class _PayRecipientPill extends StatelessWidget {
   }
 }
 
+/// "Chain · address" on one line. A chain name too long for the room is
+/// shortened first, so the address keeps every character.
+class _ChainAddressText extends StatelessWidget {
+  const _ChainAddressText({
+    required this.chain,
+    required this.address,
+    required this.style,
+  });
+
+  final String chain;
+  final String address;
+  final TextStyle style;
+
+  @override
+  Widget build(BuildContext context) {
+    return LayoutBuilder(
+      builder: (context, constraints) => Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Flexible(
+            child: Text(
+              chain,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              // A shortened name ends at its ellipsis, not at the room's edge.
+              textWidthBasis: TextWidthBasis.longestLine,
+              style: style,
+            ),
+          ),
+          ConstrainedBox(
+            constraints: BoxConstraints(maxWidth: constraints.maxWidth),
+            child: Text(
+              ' · $address',
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: style,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
 class SwapReviewPageActions extends StatelessWidget {
   const SwapReviewPageActions({
     required this.expired,
     required this.starting,
     this.startBlockedReason,
+    this.waitLabel,
     required this.sendsZec,
     required this.onCancelReview,
     required this.onReviewAgain,
@@ -409,6 +470,7 @@ class SwapReviewPageActions extends StatelessWidget {
   final bool expired;
   final bool starting;
   final String? startBlockedReason;
+  final String? waitLabel;
   final bool sendsZec;
   final VoidCallback onCancelReview;
   final VoidCallback onReviewAgain;
@@ -425,15 +487,18 @@ class SwapReviewPageActions extends StatelessWidget {
         : context.l10n.swapReviewStartingLockingQuote;
     final primaryLabel = expired
         ? context.l10n.swapReviewReviewAgain
-        : startBlockedReason != null
-        ? context.l10n.commonNotEnoughZec
+        : (startBlockedReason != null || waitLabel != null)
+        ? waitLabel ?? context.l10n.commonNotEnoughZec
         : starting
         ? startingLabel
         : payMode
         ? _payReviewActionLabel(context.l10n, receiveAmountText)
         : context.l10n.swapReviewConfirmSwap;
     final showPrimaryArrow =
-        !expired && !starting && startBlockedReason == null;
+        !expired &&
+        !starting &&
+        startBlockedReason == null &&
+        waitLabel == null;
     return SizedBox(
       key: const ValueKey('swap_review_actions'),
       child: Column(
@@ -444,7 +509,7 @@ class SwapReviewPageActions extends StatelessWidget {
             key: expired
                 ? const ValueKey('swap_review_again_button')
                 : const ValueKey('swap_start_button'),
-            onPressed: startBlockedReason != null
+            onPressed: (startBlockedReason != null || waitLabel != null)
                 ? null
                 : expired
                 ? onReviewAgain
@@ -533,7 +598,9 @@ class _SwapReviewDetailCard extends StatelessWidget {
         const ReviewWrapDivider(),
         ReviewListRow(
           label: context.l10n.commonSwapFee,
-          value: swapDetailValueText(context.l10n, quote.feeLabel),
+          value: groupSwapAmountText(
+            swapDetailValueText(context.l10n, quote.feeLabel),
+          ),
           trailingIconName: AppIcons.help,
           trailingIconColor: colors.icon.muted,
           trailingIconTooltip: swapFeeTooltip(context.l10n),
@@ -600,5 +667,7 @@ String swapReviewMinimumReceiveText(AppLocalizations l10n, SwapQuote quote) {
 
 String _compactDetailValueText(AppLocalizations l10n, String value) {
   final worded = swapDetailValueText(l10n, value);
-  return worded == value ? compactSwapAmountText(value) : worded;
+  return worded == value
+      ? groupSwapAmountText(compactSwapAmountText(value))
+      : worded;
 }

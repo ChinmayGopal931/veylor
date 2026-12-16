@@ -5,6 +5,8 @@ import '../providers/home_activity_state.dart';
 import '../providers/home_initialization_provider.dart';
 import '../widgets/home_activity_skeleton.dart';
 import '../../activity/widgets/deferred_gift_card_recovery.dart';
+import '../../activity/widgets/private_check_notice.dart';
+import '../../activity/transaction_completeness.dart';
 import 'dart:async';
 import 'dart:math' as math;
 
@@ -14,7 +16,6 @@ import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
-import 'package:url_launcher/url_launcher.dart';
 
 import '../../../../main.dart' show log;
 import '../../../app_bootstrap.dart';
@@ -32,8 +33,8 @@ import '../../../core/privacy/privacy_mask.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/widgets/app_button.dart';
 import '../../../core/widgets/app_icon.dart';
-import '../../../core/widgets/app_pane_modal_overlay.dart';
 import '../../../core/widgets/app_tooltip.dart';
+import '../../../core/widgets/mobile/mobile_home_entry_card.dart';
 import '../../../core/widgets/mobile/neon_horizon.dart';
 import '../../../core/widgets/mobile/neon_motion.dart';
 import '../../../core/widgets/mobile/neon_scramble_text.dart';
@@ -57,7 +58,6 @@ import '../../activity/screens/activity_transaction_status_screen.dart';
 import '../../activity/swap_activity_row_items_provider.dart';
 import '../../activity/swap_activity_row_mapper.dart';
 import '../../migration/providers/ironwood_migration_announcement_provider.dart';
-import '../../migration/widgets/ironwood_migration_announcement_modal.dart';
 import '../../portfolio_chart/models/portfolio_chart_models.dart';
 import '../../portfolio_chart/providers/portfolio_chart_provider.dart';
 import '../../private_usd/providers/private_usd_activity_provider.dart';
@@ -71,19 +71,21 @@ import '../../private_usd/widgets/desktop/desktop_private_usd_widgets.dart'
 import '../../private_usd/widgets/mobile/private_usd_activity_rows.dart'
     show PrivateUsdActivityDetailsState;
 import '../../private_usd/widgets/mobile/private_usd_home_strip.dart';
+import '../../quantum_safe/quantum_safe_navigation.dart';
 import '../../swap/models/swap_activity_navigation.dart';
 import '../../swap/models/swap_fiat_value_formatting.dart';
 import '../../swap/providers/swap_activity_tracker.dart';
 import '../../swap/providers/swap_payout_discovery_provider.dart';
 import '../widgets/desktop_home_setup_carousel.dart';
 import '../../swap/providers/swap_state_provider.dart';
+import '../services/home_displayed_balance.dart';
 import '../services/transparent_balance_display.dart';
 import '../services/transparent_shielding_service.dart';
 import '../widgets/keystone_shield_signing_overlay.dart';
 import '../widgets/ledger_shield_signing_overlay.dart';
+import '../widgets/home_balance_breakdown.dart';
 import '../widgets/neon_balance_sign.dart';
-import '../providers/nu7_announcement_provider.dart';
-import '../widgets/nu7_announcement.dart';
+import '../../activity/private_details_marked_provider.dart';
 
 const _shieldErrorTooltipIconSize = 14.0;
 const _shieldErrorTooltipGap = AppSpacing.xxs;
@@ -106,9 +108,6 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
   HardwareSignerKind? _shieldHardwareSignerKind;
   String? _shieldBalanceError;
   String? _shieldBalanceErrorDetail;
-  IronwoodMigrationAnnouncementState? _visibleIronwoodAnnouncement;
-  String? _suppressedIronwoodAnnouncementScope;
-  String? _dismissedNu7Network;
 
   @override
   void initState() {
@@ -216,86 +215,6 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     });
   }
 
-  String? _ironwoodAnnouncementScope(
-    IronwoodMigrationAnnouncementState announcement,
-  ) {
-    final network = announcement.network;
-    final accountUuid = announcement.accountUuid;
-    if (network == null || accountUuid == null) return null;
-    return '$network|$accountUuid';
-  }
-
-  void _clearVisibleIronwoodAnnouncement(
-    IronwoodMigrationAnnouncementState announcement,
-  ) {
-    final scope = _ironwoodAnnouncementScope(announcement);
-    setState(() {
-      _visibleIronwoodAnnouncement = null;
-      _suppressedIronwoodAnnouncementScope = scope;
-    });
-  }
-
-  Future<void> _markIronwoodAnnouncementSeen(
-    IronwoodMigrationAnnouncementState announcement,
-  ) async {
-    final network = announcement.network;
-    final accountUuid = announcement.accountUuid;
-    if (network == null || accountUuid == null) return;
-    try {
-      await ref
-          .read(ironwoodMigrationAnnouncementStoreProvider)
-          .markSeen(network: network, accountUuid: accountUuid);
-    } catch (e) {
-      log('HomeScreen: failed to store Ironwood announcement state: $e');
-      return;
-    }
-    if (!mounted) return;
-    ref.invalidate(ironwoodMigrationAnnouncementProvider);
-  }
-
-  Future<void> _dismissNu7Announcement(String network) async {
-    setState(() => _dismissedNu7Network = network);
-    try {
-      await ref.read(nu7AnnouncementStoreProvider).markSeen(network);
-    } catch (e) {
-      log('HomeScreen: failed to store NU7 announcement state: $e');
-      return;
-    }
-    if (!mounted) return;
-    ref.invalidate(nu7AnnouncementProvider);
-  }
-
-  void _dismissIronwoodAnnouncement(
-    IronwoodMigrationAnnouncementState announcement,
-  ) {
-    _clearVisibleIronwoodAnnouncement(announcement);
-    unawaited(_markIronwoodAnnouncementSeen(announcement));
-  }
-
-  Future<void> _openIronwoodMigration(
-    IronwoodMigrationAnnouncementState announcement,
-  ) async {
-    try {
-      _clearVisibleIronwoodAnnouncement(announcement);
-      context.go('/migration/prepare');
-      await _markIronwoodAnnouncementSeen(announcement);
-    } catch (e) {
-      log('HomeScreen: migration route is not available yet: $e');
-    }
-  }
-
-  Future<void> _openIronwoodReleaseNotes() async {
-    final uri = Uri.parse(kIronwoodMigrationReleaseNotesUrl);
-    try {
-      final opened = await launchUrl(uri, mode: LaunchMode.externalApplication);
-      if (!opened) {
-        log('HomeScreen: failed to open Ironwood release notes: $uri');
-      }
-    } catch (e) {
-      log('HomeScreen: failed to open Ironwood release notes: $e');
-    }
-  }
-
   Future<void> _openIronwoodMigrationFromHomeCta(
     IronwoodHomeMigrationCtaState cta,
   ) async {
@@ -331,12 +250,11 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     );
     final showsIronwoodOnlyBalance =
         balancePresentation == IronwoodHomeBalancePresentationMode.ironwoodOnly;
-    final totalShieldedBalance = sync.displayShieldedBalance;
-    final ironwoodBalance =
-        sync.displayIronwoodBalance + sync.displayIronwoodPendingBalance;
-    final displayedShieldedBalance = showsIronwoodOnlyBalance
-        ? ironwoodBalance
-        : totalShieldedBalance;
+    // Shared with the sidebar, which shows this same number.
+    final displayedShieldedBalance = homeDisplayedBalance(
+      sync,
+      ironwoodOnly: showsIronwoodOnlyBalance,
+    );
     final migratingBalance = sync.displayOrchardHoldingsBalance;
     final waitingForMigrationConfirmation =
         migratingBalance == BigInt.zero &&
@@ -353,48 +271,6 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     final transparentBalance = TransparentBalanceDisplay.of(sync);
     final canShieldTransparentBalance =
         sync.canShieldTransparentBalance && !isMigrationRequired;
-    final ironwoodAnnouncementAsync = ref.watch(
-      ironwoodMigrationAnnouncementProvider,
-    );
-    final ironwoodAnnouncement = ironwoodAnnouncementAsync.value;
-    final latestVisibleIronwoodAnnouncement =
-        (ironwoodAnnouncement?.visible ?? false) &&
-            ironwoodAnnouncement?.accountUuid == activeAccountUuid
-        ? ironwoodAnnouncement
-        : null;
-    if (_visibleIronwoodAnnouncement?.accountUuid != null &&
-        _visibleIronwoodAnnouncement?.accountUuid != activeAccountUuid) {
-      _visibleIronwoodAnnouncement = null;
-    }
-    final latestIronwoodScope = latestVisibleIronwoodAnnouncement == null
-        ? null
-        : _ironwoodAnnouncementScope(latestVisibleIronwoodAnnouncement);
-    if (latestVisibleIronwoodAnnouncement != null &&
-        latestIronwoodScope != _suppressedIronwoodAnnouncementScope) {
-      _visibleIronwoodAnnouncement = latestVisibleIronwoodAnnouncement;
-    }
-    final announcementResolvedHidden = switch (ironwoodAnnouncementAsync) {
-      AsyncData(:final value) => !value.visible,
-      _ => false,
-    };
-    final preserveAnnouncementDuringRefresh =
-        !sync.hasAccountScopedData ||
-        sync.isSyncing ||
-        sync.isBackgroundMode ||
-        sync.failure != null ||
-        sync.error != null;
-    if (announcementResolvedHidden && !preserveAnnouncementDuringRefresh) {
-      _visibleIronwoodAnnouncement = null;
-    }
-    final visibleIronwoodAnnouncement = _visibleIronwoodAnnouncement;
-    // Never stack it on an open Ironwood modal or hardware signing.
-    final nu7Network = ref.watch(nu7AnnouncementProvider).value?.network;
-    final visibleNu7Network =
-        visibleIronwoodAnnouncement == null &&
-            _shieldHardwareSignerKind == null &&
-            nu7Network != _dismissedNu7Network
-        ? nu7Network
-        : null;
     return AppDesktopBackdropShell(
       // The neon look paints no backdrop: the window's black shows.
       background: const SizedBox.shrink(),
@@ -471,25 +347,6 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
               LedgerShieldSigningOverlay(
                 onCancel: _closeHardwareShieldSigning,
                 onComplete: _closeHardwareShieldSigning,
-              ),
-            if (visibleIronwoodAnnouncement != null)
-              AppPaneModalOverlay(
-                key: const ValueKey('ironwood_migration_announcement_overlay'),
-                alignment: const Alignment(0, -0.08),
-                onDismiss: () =>
-                    _dismissIronwoodAnnouncement(visibleIronwoodAnnouncement),
-                child: IronwoodMigrationAnnouncementModal(
-                  onStartMigration: () => unawaited(
-                    _openIronwoodMigration(visibleIronwoodAnnouncement),
-                  ),
-                  onOpenReleaseNotes: () =>
-                      unawaited(_openIronwoodReleaseNotes()),
-                ),
-              ),
-            if (visibleNu7Network != null)
-              Nu7AnnouncementOverlay(
-                onClose: () =>
-                    unawaited(_dismissNu7Announcement(visibleNu7Network)),
               ),
           ],
         ),
@@ -663,7 +520,18 @@ class _HomePaneState extends ConsumerState<_HomePane>
     });
 
     final notice = _noticeData();
-    final rows = _activityRows(context);
+    final shownActivity = _recentActivity(context);
+    final rows = [for (final entry in shownActivity) entry.row()];
+    // Home's rows never label incomplete details, so only the notice shows.
+    // It speaks only for the rows Home shows.
+    final privateCheck = widget.hasActivitySyncData
+        ? privateCheckNotice(
+            [for (final entry in shownActivity) ?entry.transaction],
+            privateQueriesEnabled: ref.watch(enhancePirProvider),
+            stop: widget.sync.transparentStop,
+            rowsLabelled: false,
+          )
+        : null;
     final accountState = ref.watch(accountProvider).value;
     final activeAccountUuid = accountState?.activeAccountUuid;
     String? activeAccountName;
@@ -679,11 +547,14 @@ class _HomePaneState extends ConsumerState<_HomePane>
       homeInitializationPresentationProvider,
     );
     final isImporting = initialPresentation.showImporting;
-    final hasBalance = widget.showsIronwoodOnlyBalance
-        ? widget.sync.displayIronwoodBalance +
-                  widget.sync.displayIronwoodPendingBalance >
-              BigInt.zero
-        : widget.sync.displayTotalBalance > BigInt.zero;
+    final hasBalance =
+        homeDisplayedBalance(
+              widget.sync,
+              ironwoodOnly: widget.showsIronwoodOnlyBalance,
+            ) >
+            BigInt.zero ||
+        (!widget.showsIronwoodOnlyBalance &&
+            widget.sync.displayTotalBalance > BigInt.zero);
     final swapFeatureEnabled = ref.watch(swapFeatureEnabledProvider);
     final migrationInProgress =
         widget.ironwoodMigrationCta.mode == IronwoodHomeMigrationCtaMode.resume;
@@ -732,6 +603,7 @@ class _HomePaneState extends ConsumerState<_HomePane>
       isShieldingBalance: widget.isShieldingBalance,
       privacyModeEnabled: widget.privacyModeEnabled,
       activityRows: rows,
+      privateCheckNotice: privateCheck,
       isActivityLoading: activityState == HomeActivityState.loading,
       isActivityUnavailable: activityState == HomeActivityState.unavailable,
       notice: notice,
@@ -797,7 +669,8 @@ class _HomePaneState extends ConsumerState<_HomePane>
     return null;
   }
 
-  List<ActivityRowData> _activityRows(BuildContext context) {
+  /// The newest entries, which Home shows, before their rows are built.
+  List<_HomeActivityEntry> _recentActivity(BuildContext context) {
     final accountUuid = ref.watch(accountProvider).value?.activeAccountUuid;
     final giftCardActivityIndex = accountUuid == null
         ? GiftCardActivityIndex.empty
@@ -848,7 +721,7 @@ class _HomePaneState extends ConsumerState<_HomePane>
             findingPayout: watchSwapFindingPayout(
               ref,
               accountUuid: accountUuid,
-              awaitingTxid: item.payoutAwaitingDiscovery,
+              awaitingTxids: item.payoutAwaitingDiscovery,
             ),
           ),
         ),
@@ -864,10 +737,7 @@ class _HomePaneState extends ConsumerState<_HomePane>
       ))
         _HomeActivityEntry(timestamp: entry.timestamp, row: () => entry.row),
     ]..sort(_compareHomeActivityEntries);
-    return entries
-        .take(_recentActivityLimit)
-        .map((entry) => entry.row())
-        .toList(growable: false);
+    return entries.take(_recentActivityLimit).toList(growable: false);
   }
 
   _HomeActivityEntry _homeTransactionActivityEntry(
@@ -876,13 +746,15 @@ class _HomePaneState extends ConsumerState<_HomePane>
     GiftCardActivityMetadata? giftCard,
   ) {
     return _HomeActivityEntry(
+      transaction: transaction,
       timestamp:
           giftCard?.activityTimestamp ??
           transactionActivityTimestamp(transaction),
       row: () => buildTransactionActivityRow(
+        homeStyle: true,
         context: context,
         transaction: transaction,
-        privateQueriesEnabled: ref.watch(enhancePirProvider),
+        privateQueriesEnabled: ref.watch(privateDetailsMarkedProvider),
         showPendingEstimate: !ref
             .watch(activityEtaExcludedTxidsProvider)
             .contains(activityTxidKey(transaction.txidHex)),
@@ -946,9 +818,16 @@ class _HomePaneState extends ConsumerState<_HomePane>
 }
 
 class _HomeActivityEntry {
-  const _HomeActivityEntry({required this.timestamp, required this.row});
+  const _HomeActivityEntry({
+    required this.timestamp,
+    required this.row,
+    this.transaction,
+  });
 
   final DateTime? timestamp;
+
+  /// The transaction a row shows, if it shows one.
+  final rust_sync.TransactionInfo? transaction;
 
   /// Builds the row, which Home does only for the entries it shows, so a swap
   /// it doesn't show starts no payout check.
@@ -1101,13 +980,7 @@ class _HomeShieldBalanceButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final colors = context.colors;
     final isInteractive = enabled && !isLoading;
-    // While it can shield, the action is lit: red light that brightens under
-    // the pointer. Otherwise it keeps the tray's [contentColor].
-    final lit = isInteractive ? (hovered ? 0.6 : 0.35) : 0.0;
-    final labelColor = isInteractive ? colors.neon.core : contentColor;
-
     return Semantics(
       key: const ValueKey('home_shield_balance_button'),
       button: true,
@@ -1119,48 +992,80 @@ class _HomeShieldBalanceButton extends StatelessWidget {
         child: GestureDetector(
           behavior: HitTestBehavior.opaque,
           onTap: isInteractive ? onPressed : null,
-          child: DecoratedBox(
-            decoration: ShapeDecoration(
-              // Standard ghost-button hover fill on a cut-corner slab; the
-              // design draws no hover state for the tray action.
-              color: hovered && isInteractive
-                  ? colors.button.ghost.bgHover
-                  : Colors.transparent,
-              shape: Neon.chamferBorder(cut: AppChamfer.small),
-            ),
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(minHeight: 30),
-              child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: AppSpacing.xs),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    Padding(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: AppSpacing.xxs,
-                      ),
-                      child: Text(
-                        isLoading
-                            ? context.l10n.commonShielding
-                            : context.l10n.homeShieldNow,
-                        style: AppTypography.labelLarge.copyWith(
-                          color: labelColor,
-                          shadows: lit > 0
-                              ? Neon.textGlow(colors.neon.glow, intensity: lit)
-                              : null,
-                        ),
-                      ),
-                    ),
-                    AppIcon(
-                      isLoading ? AppIcons.loader : AppIcons.chevronForward,
-                      size: 16,
-                      color: labelColor,
-                    ),
-                  ],
+          child: _HomeDesktopTrayAction(
+            label: isLoading
+                ? context.l10n.commonShielding
+                : context.l10n.homeShieldNow,
+            contentColor: contentColor,
+            hovered: hovered,
+            interactive: isInteractive,
+            isLoading: isLoading,
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// A tray's trailing action: the shield action and the vault tray's way in.
+/// Interaction belongs to the caller.
+class _HomeDesktopTrayAction extends StatelessWidget {
+  const _HomeDesktopTrayAction({
+    required this.label,
+    required this.contentColor,
+    required this.hovered,
+    this.interactive = true,
+    this.isLoading = false,
+  });
+
+  final String label;
+  final Color contentColor;
+  final bool hovered;
+  final bool interactive;
+  final bool isLoading;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    // While it can act, the action is lit: red light that brightens under
+    // the pointer. Otherwise it keeps the tray's [contentColor].
+    final lit = interactive ? (hovered ? 0.6 : 0.35) : 0.0;
+    final labelColor = interactive ? colors.neon.core : contentColor;
+    return DecoratedBox(
+      decoration: ShapeDecoration(
+        // Standard ghost-button hover fill on a cut-corner slab; the design
+        // draws no hover state for the tray action.
+        color: hovered && interactive
+            ? colors.button.ghost.bgHover
+            : Colors.transparent,
+        shape: Neon.chamferBorder(cut: AppChamfer.small),
+      ),
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(minHeight: 30),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: AppSpacing.xs),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: AppSpacing.xxs),
+                child: Text(
+                  label,
+                  style: AppTypography.labelLarge.copyWith(
+                    color: labelColor,
+                    shadows: lit > 0
+                        ? Neon.textGlow(colors.neon.glow, intensity: lit)
+                        : null,
+                  ),
                 ),
               ),
-            ),
+              AppIcon(
+                isLoading ? AppIcons.loader : AppIcons.chevronForward,
+                size: 16,
+                color: labelColor,
+              ),
+            ],
           ),
         ),
       ),
@@ -1304,6 +1209,7 @@ class _HomeDesktopPane extends StatelessWidget {
     required this.isShieldingBalance,
     required this.privacyModeEnabled,
     required this.activityRows,
+    this.privateCheckNotice,
     required this.isActivityLoading,
     this.isActivityUnavailable = false,
     required this.notice,
@@ -1341,6 +1247,7 @@ class _HomeDesktopPane extends StatelessWidget {
   final bool isShieldingBalance;
   final bool privacyModeEnabled;
   final List<ActivityRowData> activityRows;
+  final PrivateCheckNoticeState? privateCheckNotice;
   final bool isActivityLoading;
   final bool isActivityUnavailable;
   final _HomeNoticeData? notice;
@@ -1460,6 +1367,7 @@ class _HomeDesktopPane extends StatelessWidget {
                           child: NeonSyncOcclude(
                             child: _HomeDesktopActivityCard(
                               rows: activityRows,
+                              privateCheckNotice: privateCheckNotice,
                               isLoading: isActivityLoading,
                               onSeeAll: onActivity,
                             ),
@@ -1783,6 +1691,11 @@ class _HomeDesktopBalanceCardState extends State<_HomeDesktopBalanceCard> {
                   onOpenChart: widget.onOpenChart,
                   ignite: widget.igniteSign,
                 ),
+                // The Post-quantum vault's own tray, apart from the shielded
+                // balance and the transparent one.
+                _HomeDesktopQuantumSafeStrip(
+                  privacyModeEnabled: widget.privacyModeEnabled,
+                ),
                 if (widget.hasTransparentBalance)
                   _HomeTransparentBalanceStrip(
                     key: const ValueKey(
@@ -1927,7 +1840,138 @@ class _HomeDesktopBalanceCardState extends State<_HomeDesktopBalanceCard> {
           // A Shielded USD bridge under way, as the phone's Home shows it
           // under its buttons.
           const _HomeDesktopPrivateUsdBanner(),
+          const _HomeDesktopQuantumSafeBanner(),
         ],
+      ),
+    );
+  }
+}
+
+/// The Post-quantum vault's balance under the sign, set off by the trays'
+/// hairline of white light, with a lit way into the vault; the whole tray
+/// takes a click and the keyboard. Only while the vault is live for the
+/// account and holds funds.
+class _HomeDesktopQuantumSafeStrip extends ConsumerWidget {
+  const _HomeDesktopQuantumSafeStrip({required this.privacyModeEnabled});
+
+  final bool privacyModeEnabled;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    if (!homeShowsQuantumSafe(ref)) return const SizedBox.shrink();
+    final total = homeQuantumSafeTotal(ref);
+    if (total == null || total <= BigInt.zero) return const SizedBox.shrink();
+    final colors = context.colors;
+    final amount = homeBreakdownAmount(
+      total,
+      privacyModeEnabled: privacyModeEnabled,
+    );
+    return DecoratedBox(
+      key: const ValueKey('home_desktop_quantum_safe_strip'),
+      decoration: BoxDecoration(
+        border: Border(
+          top: BorderSide(color: colors.neon.frameGlow.withValues(alpha: 0.2)),
+        ),
+      ),
+      child: _HomeDesktopInteractiveTarget(
+        onTap: () => unawaited(context.push(kQuantumSafeStorageRoute)),
+        builder: (hovered, focused, _) => Stack(
+          clipBehavior: Clip.none,
+          children: [
+            SizedBox(
+              height: 46,
+              child: Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: AppSpacing.sm,
+                  vertical: AppSpacing.xs,
+                ),
+                child: Row(
+                  children: [
+                    AppIcon(
+                      AppIcons.postQuantum,
+                      size: 20,
+                      color: colors.text.primary,
+                    ),
+                    const SizedBox(width: AppSpacing.xs),
+                    Expanded(
+                      child: Text(
+                        '${context.l10n.poolQuantumSafe}: $amount',
+                        key: const ValueKey('home_quantum_safe_balance_text'),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: AppTypography.labelLarge.copyWith(
+                          color: colors.text.primary,
+                          fontWeight: AppFontWeight.regular,
+                        ),
+                      ),
+                    ),
+                    _HomeDesktopTrayAction(
+                      label: context.l10n.postQuantumOpen,
+                      contentColor: colors.text.accent,
+                      hovered: hovered,
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            if (focused)
+              Positioned.fill(
+                child: IgnorePointer(
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      border: Border.all(
+                        color: colors.state.focusRing,
+                        width: 2,
+                      ),
+                      borderRadius: BorderRadius.circular(AppRadii.small),
+                    ),
+                  ),
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Says the Post-quantum vault is live, as the phone's Home does, while the
+/// account holds nothing in it yet, and opens the vault. The phone's entry
+/// card, with a click cursor and the keyboard.
+class _HomeDesktopQuantumSafeBanner extends ConsumerWidget {
+  const _HomeDesktopQuantumSafeBanner();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    if (!homeShowsQuantumSafe(ref) ||
+        (homeQuantumSafeTotal(ref) ?? BigInt.zero) > BigInt.zero) {
+      return const SizedBox.shrink();
+    }
+    void open() => unawaited(context.push(kQuantumSafeStorageRoute));
+    return Padding(
+      padding: const EdgeInsets.only(top: AppSpacing.s),
+      child: NeonSyncOcclude(
+        child: MouseRegion(
+          cursor: SystemMouseCursors.click,
+          child: FocusableActionDetector(
+            shortcuts: _homeDesktopActivationShortcuts,
+            actions: <Type, Action<Intent>>{
+              ActivateIntent: CallbackAction<Intent>(
+                onInvoke: (_) {
+                  open();
+                  return null;
+                },
+              ),
+            },
+            child: MobileHomeEntryCard(
+              key: const ValueKey('post_quantum_home_banner'),
+              icon: AppIcons.postQuantum,
+              title: context.l10n.postQuantumLive,
+              subtitle: context.l10n.postQuantumLiveBody,
+              onTap: open,
+            ),
+          ),
+        ),
       ),
     );
   }
@@ -2122,7 +2166,11 @@ class _HomeDesktopBalanceSign extends StatelessWidget {
                       ),
                     ],
                   ],
-                ),
+                )
+              else
+                // Reserve the line even when pricing is unavailable, so the
+                // digits and the buttons under the sign hold still.
+                const Text('', style: kNeonSignCaptionStyle),
               const SizedBox(height: AppSpacing.xxs),
               Row(
                 children: [
@@ -2203,7 +2251,7 @@ class _HomeDesktopBalanceSign extends StatelessWidget {
               : _HomeDesktopInteractiveTarget(
                   semanticsLabel: context.l10n.portfolioChartOpen,
                   onTap: open,
-                  builder: (context, hovered, focused) => Stack(
+                  builder: (hovered, focused, _) => Stack(
                     clipBehavior: Clip.none,
                     children: [
                       sign,
@@ -2382,7 +2430,7 @@ class _HomeDesktopMigrationCtaButton extends StatelessWidget {
     return _HomeDesktopInteractiveTarget(
       semanticsLabel: label,
       onTap: onTap,
-      builder: (context, hovered, focused) => SizedBox(
+      builder: (hovered, focused, _) => SizedBox(
         key: const ValueKey('home_desktop_ironwood_migration_cta_button'),
         width: double.infinity,
         height: 52,
@@ -2487,18 +2535,19 @@ class _HomeDesktopActionButton extends StatelessWidget {
     final colors = context.colors;
     final enabled = onTap != null;
 
-    Widget buildButton(bool hovered, bool focused) {
-      final bg = primary
-          ? !enabled
-                ? colors.button.disabled.bg
-                : hovered
-                ? colors.button.primary.bgHover
-                : colors.button.primary.bg
-          : !enabled
-          ? colors.button.disabled.bg
-          : hovered
-          ? colors.button.secondary.bgHover
-          : colors.button.secondary.bg;
+    Widget buildButton(bool hovered, bool focused, bool pressed) {
+      final Color bg;
+      if (!enabled) {
+        bg = colors.button.disabled.bg;
+      } else if (primary) {
+        bg = hovered ? colors.button.primary.bgHover : colors.button.primary.bg;
+      } else {
+        bg = pressed
+            ? colors.button.secondary.bgPressed
+            : hovered
+            ? colors.button.secondary.bgHover
+            : colors.button.secondary.bg;
+      }
       final focusRingColor = primary
           ? hovered
                 ? colors.button.primary.bgHover
@@ -2583,14 +2632,14 @@ class _HomeDesktopActionButton extends StatelessWidget {
         button: true,
         enabled: false,
         label: label,
-        child: buildButton(false, false),
+        child: buildButton(false, false, false),
       );
     }
 
     return _HomeDesktopInteractiveTarget(
       semanticsLabel: label,
       onTap: onTap!,
-      builder: (context, hovered, focused) => buildButton(hovered, focused),
+      builder: buildButton,
     );
   }
 }
@@ -2613,7 +2662,7 @@ class _HomeDesktopPrivacyButton extends StatelessWidget {
           ? context.l10n.sidebarShowBalance
           : context.l10n.sidebarHideBalance,
       onTap: onTap,
-      builder: (context, hovered, focused) {
+      builder: (hovered, focused, _) {
         // Just the glyph, in the sign's light: no plate, no border. The box
         // is the click target; a hovered glyph lights up fully.
         return SizedBox(
@@ -2666,8 +2715,7 @@ class _HomeDesktopInteractiveTarget extends StatefulWidget {
 
   final VoidCallback onTap;
   final String? semanticsLabel;
-  final Widget Function(BuildContext context, bool hovered, bool focused)
-  builder;
+  final Widget Function(bool hovered, bool focused, bool pressed) builder;
 
   @override
   State<_HomeDesktopInteractiveTarget> createState() =>
@@ -2678,6 +2726,11 @@ class _HomeDesktopInteractiveTargetState
     extends State<_HomeDesktopInteractiveTarget> {
   bool _hovered = false;
   bool _focused = false;
+  bool _pressed = false;
+
+  void _setPressed(bool value) {
+    if (_pressed != value) setState(() => _pressed = value);
+  }
 
   void _setHovered(bool value) {
     if (_hovered != value) setState(() => _hovered = value);
@@ -2715,8 +2768,11 @@ class _HomeDesktopInteractiveTargetState
           },
           child: GestureDetector(
             behavior: HitTestBehavior.opaque,
+            onTapDown: (_) => _setPressed(true),
+            onTapUp: (_) => _setPressed(false),
+            onTapCancel: () => _setPressed(false),
             onTap: _activate,
-            child: widget.builder(context, _hovered, _focused),
+            child: widget.builder(_hovered, _focused, _pressed),
           ),
         ),
       ),
@@ -2842,9 +2898,11 @@ class _HomeDesktopActivityCard extends StatelessWidget {
   const _HomeDesktopActivityCard({
     required this.rows,
     required this.onSeeAll,
+    this.privateCheckNotice,
     this.isLoading = false,
   });
 
+  final PrivateCheckNoticeState? privateCheckNotice;
   final bool isLoading;
   final List<ActivityRowData> rows;
   final VoidCallback onSeeAll;
@@ -2869,6 +2927,12 @@ class _HomeDesktopActivityCard extends StatelessWidget {
                 color: colors.button.ghost.label,
               ),
             ),
+            // Mounted with the rows, so it never slides in on load.
+            if (!isLoading)
+              PrivateCheckNoticeSlot(
+                notice: privateCheckNotice,
+                padding: const EdgeInsets.only(top: AppSpacing.xs),
+              ),
             const SizedBox(height: AppSpacing.sm),
             Semantics(
               label: isLoading ? context.l10n.commonLoadingActivity : null,
@@ -2926,18 +2990,34 @@ class _HomeDesktopActivityHeader extends StatelessWidget {
           child: GestureDetector(
             behavior: HitTestBehavior.opaque,
             onTap: onSeeAll,
-            child: Row(
+            child: Semantics(
               key: const ValueKey('home_desktop_activity_see_all_button'),
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Text(context.l10n.homeSeeAll, style: seeAllStyle),
-                const SizedBox(width: AppSpacing.xxs),
-                AppIcon(
-                  AppIcons.chevronForward,
-                  size: 16,
-                  color: colors.icon.regular,
+              button: true,
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(minHeight: 24),
+                child: Padding(
+                  padding: const EdgeInsets.all(AppSpacing.xxs),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Padding(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: AppSpacing.xxs,
+                        ),
+                        child: Text(
+                          context.l10n.homeSeeAll,
+                          style: seeAllStyle,
+                        ),
+                      ),
+                      AppIcon(
+                        AppIcons.chevronForward,
+                        size: 16,
+                        color: colors.button.ghost.label,
+                      ),
+                    ],
+                  ),
                 ),
-              ],
+              ),
             ),
           ),
         ),
@@ -3073,7 +3153,14 @@ class _HomeDesktopActivityRowContent extends StatelessWidget {
                               row.subtitleIconName!,
                               semanticLabel: row.subtitleIconSemanticLabel,
                               size: 16,
-                              color: colors.text.brandCrimson,
+                              color:
+                                  row.subtitleIconName ==
+                                          AppIcons.shieldKeyhole ||
+                                      row.subtitleIconName ==
+                                          AppIcons.postQuantum ||
+                                      row.subtitleIconName == AppIcons.incognito
+                                  ? colors.icon.brandCrimson
+                                  : colors.icon.muted,
                             ),
                             const SizedBox(width: AppSpacing.xxs),
                           ],
@@ -3103,7 +3190,7 @@ class _HomeDesktopActivityRowContent extends StatelessWidget {
                       row.amountText,
                       style: AppTypography.labelLarge.copyWith(
                         color: amountColor,
-                        fontWeight: AppFontWeight.semiBold,
+                        fontWeight: AppFontWeight.medium,
                       ),
                     ),
                     const SizedBox(height: AppSpacing.xxs),

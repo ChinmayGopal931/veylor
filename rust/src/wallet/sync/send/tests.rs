@@ -290,6 +290,7 @@ impl Parameters for ExpiryTestNetwork {
     ) -> Option<BlockHeight> {
         match nu {
             zcash_protocol::consensus::NetworkUpgrade::Nu7 => self.nu7.map(BlockHeight::from_u32),
+            zcash_protocol::consensus::NetworkUpgrade::Nu8 => None,
             _ => Some(BlockHeight::from_u32(1)),
         }
     }
@@ -327,6 +328,45 @@ fn live_tip_extends_expiry_without_reviving_expired_proposal() {
     assert!(send_expiry_height_for_live_tip(&PRE_NU7, min_target, 139)
         .unwrap_err()
         .contains("expired against the live chain tip"));
+}
+
+#[test]
+fn pending_upgrade_checks_live_and_wallet_targets_before_sending_or_shielding() {
+    let network = WalletNetwork::Main;
+    let tip = 3_676_059;
+    // At tip + 1, a NU7 transaction expires on the last pre-upgrade block.
+    let pending = sync_engine::PendingUpgrade::for_test(network, tip, tip + 122);
+    let resolved = sync_engine::ResolvedSendNetwork {
+        network: crate::wallet::network::RuntimeNetwork::from_base(network),
+        tip_height: tip,
+        skipped_pending: Some(pending),
+    };
+    for target in [tip - 1, tip + 1] {
+        assert!(send_precedes_upgrade(network, target.into(), pending));
+        assert_eq!(
+            checked_shielding_expiry(resolved, target.into()).unwrap(),
+            (tip + 121).into()
+        );
+    }
+    let temp = tempfile::tempdir().unwrap();
+    let path = temp.path().join("wallet.db");
+    let path = path.to_str().unwrap();
+    crate::wallet::keys::ensure_db_initialized(path, network).unwrap();
+    assert!(!shielding_precedes_upgrade(path, network, pending));
+    seed_chain_tip(path, tip);
+    assert!(shielding_precedes_upgrade(path, network, pending));
+    seed_chain_tip(path, tip + 1);
+    assert!(!shielding_precedes_upgrade(path, network, pending));
+
+    // A wallet one block ahead cannot extend the shortcut into the upgrade.
+    assert!(!send_precedes_upgrade(network, (tip + 2).into(), pending));
+    assert_eq!(
+        checked_shielding_expiry(resolved, (tip + 2).into()).unwrap_err(),
+        network_upgrade::SEND_HOLD_MESSAGE
+    );
+    // A stale proposal must use the live target for its expiry.
+    let closer = sync_engine::PendingUpgrade::for_test(network, tip, tip + 121);
+    assert!(!send_precedes_upgrade(network, (tip - 1).into(), closer));
 }
 
 #[test]
@@ -446,11 +486,27 @@ fn send_checks_by_tip_around_the_upgrade() {
 
 #[test]
 fn upgrade_hold_heights_match_the_send_and_migration_refusals() {
-    let network = WalletNetwork::Test;
+    for network in [WalletNetwork::Main, WalletNetwork::Test] {
+        check_upgrade_holds(network);
+    }
+}
+
+fn check_upgrade_holds(network: WalletNetwork) {
     let activation = network
-        .activation_height(consensus::NetworkUpgrade::Nu7)
+        .activation_height(consensus::NetworkUpgrade::Nu8)
         .map(u32::from)
         .unwrap();
+    let window = network_upgrade::hold_heights(&network, activation - 30).unwrap();
+    assert_eq!(window.migration_hold_from_tip, activation - 11);
+    assert_eq!(window.send_hold_from_tip, activation - 4);
+    assert!(window.holds_migrations_at(activation - 1));
+    assert!(!window.holds_migrations_at(activation));
+    let old_target = BlockHeight::from_u32(activation - 5);
+    assert_eq!(
+        send_expiry_height_for_live_tip(&network, old_target, activation - 5).unwrap(),
+        BlockHeight::from_u32(activation - 1)
+    );
+    assert!(send_expiry_height_for_live_tip(&network, old_target, activation - 1).is_err());
     for tip in activation - 30..activation + 5 {
         let heights = network_upgrade::hold_heights(&network, tip);
         let before_upgrade = |from: fn(&network_upgrade::HoldHeights) -> u32| {
@@ -473,7 +529,10 @@ fn upgrade_hold_heights_match_the_send_and_migration_refusals() {
         network_upgrade::hold_heights(&network, activation - 1).map(|h| h.next_activation_height),
         Some(activation)
     );
-    assert!(network_upgrade::hold_heights(&network, activation).is_none());
+    assert_eq!(
+        network_upgrade::hold_heights(&network, activation).map(|h| h.next_activation_height),
+        None
+    );
 }
 
 #[test]
@@ -1533,7 +1592,9 @@ fn swap_funding_shortfall_asks_for_ironwood_funds() {
         "{error}"
     );
     // An ordinary send keeps the generic shortfall.
-    let error = estimate_fee(db_path, network, &account_uuid, &deposit, 100_000, None).unwrap_err();
+    let error = estimate_fee(db_path, network, &account_uuid, &deposit, 100_000, None)
+        .unwrap_err()
+        .message;
     assert!(
         error.starts_with("Propose failed: Insufficient balance"),
         "{error}"
@@ -2829,6 +2890,8 @@ fn fabricated_proposal_with_payment_pool(payment_pool: PoolType) -> Proposal<Wal
                 Some(orchard_recipient),
                 None,
                 None,
+                None,
+                None,
             )
             .expect("UA with an Orchard receiver is valid");
             Address::from(ua).to_zcash_address(&network)
@@ -2872,6 +2935,34 @@ fn fabricated_proposal_with_payment_pool(payment_pool: PoolType) -> Proposal<Wal
         false,
     )
     .expect("fabricated payment-pool proposal should build")
+}
+
+#[test]
+fn sapling_deposits_are_refused_once_nu8_is_active() {
+    use zcash_protocol::consensus::NetworkUpgrade;
+
+    let sapling = fabricated_proposal_with_payment_pool(PoolType::SAPLING);
+    let orchard = fabricated_proposal_with_payment_pool(PoolType::ORCHARD);
+    let target = BlockHeight::from(sapling.min_target_height());
+    let nu8_active = crate::wallet::network::RuntimeNetwork::with_upgrade_activation(
+        WalletNetwork::Regtest,
+        NetworkUpgrade::Nu8,
+        target,
+    );
+    let nu8_pending = crate::wallet::network::RuntimeNetwork::with_upgrade_activation(
+        WalletNetwork::Regtest,
+        NetworkUpgrade::Nu8,
+        target + 1,
+    );
+
+    assert_eq!(
+        refuse_sapling_deposit_after_nu8(&nu8_active, &sapling)
+            .unwrap_err()
+            .code,
+        Some(crate::wallet::failure::FailureCode::SaplingDepositAfterNu8)
+    );
+    assert!(refuse_sapling_deposit_after_nu8(&nu8_pending, &sapling).is_ok());
+    assert!(refuse_sapling_deposit_after_nu8(&nu8_active, &orchard).is_ok());
 }
 
 #[test]
@@ -4503,7 +4594,7 @@ fn execute_result_distinguishes_rejection_without_asserting_finality() {
 fn ledger_shielding_limits_inputs_and_preserves_account_scope_paths() {
     use crate::wallet::keys::{self, HardwareSignerKind};
     use transparent::keys::{IncomingViewingKey, NonHardenedChildIndex};
-    use zcash_address::unified::{Encoding, Fvk, Ufvk};
+    use zcash_address::unified::{Encoding, Fvk};
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("wallet.db");
     let path = path.to_str().unwrap();
@@ -4516,7 +4607,7 @@ fn ledger_shielding_limits_inputs_and_preserves_account_scope_paths() {
     )
     .unwrap()
     .to_unified_full_viewing_key();
-    let encoded = Ufvk::try_from_items(vec![
+    let encoded = crate::wallet::keys::test_legacy_ufvk(vec![
         Fvk::Orchard(ufvk.orchard().unwrap().to_bytes()),
         Fvk::P2pkh(ufvk.transparent().unwrap().serialize().try_into().unwrap()),
     ])
@@ -4693,7 +4784,7 @@ fn ledger_shielding_limits_inputs_and_preserves_account_scope_paths() {
 fn durable_private_transparent_policy_blocks_shielding_and_survives_startup() {
     use crate::wallet::keys::{self, HardwareSignerKind};
     use transparent::keys::{IncomingViewingKey, NonHardenedChildIndex};
-    use zcash_address::unified::{Encoding, Fvk, Ufvk};
+    use zcash_address::unified::{Encoding, Fvk};
     const DISCOVERY_FORBIDDEN: &str = "Public transparent discovery is forbidden";
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("wallet.db");
@@ -4710,7 +4801,7 @@ fn durable_private_transparent_policy_blocks_shielding_and_survives_startup() {
     )
     .unwrap()
     .to_unified_full_viewing_key();
-    let encoded = Ufvk::try_from_items(vec![
+    let encoded = crate::wallet::keys::test_legacy_ufvk(vec![
         Fvk::Orchard(ufvk.orchard().unwrap().to_bytes()),
         Fvk::P2pkh(ufvk.transparent().unwrap().serialize().try_into().unwrap()),
     ])
@@ -4870,6 +4961,8 @@ fn gift_card_batch_address(index: u32) -> String {
         Some(gift_card_batch_orchard_receiver(index)),
         None,
         None,
+        None,
+        None,
     )
     .expect("UA with an Orchard receiver is valid");
     Address::from(ua)
@@ -4944,6 +5037,8 @@ fn fabricated_batch_step(
         .map(|index| {
             let ua = zcash_keys::address::UnifiedAddress::from_receivers(
                 Some(gift_card_batch_orchard_receiver(index + 1)),
+                None,
+                None,
                 None,
                 None,
             )
@@ -5022,7 +5117,9 @@ fn validate_batch(
     let result = validate_payment_link_batch_proposal(proposal, WalletNetwork::Regtest, signer);
     if let Err(error) = &result {
         assert!(
-            error.message.starts_with(PAYMENT_LINK_BATCH_REJECTION_PREFIX),
+            error
+                .message
+                .starts_with(PAYMENT_LINK_BATCH_REJECTION_PREFIX),
             "older builds show only prefixed batch errors: {}",
             error.message
         );
@@ -5396,4 +5493,223 @@ fn fee_rebuild_waits_for_upgrade_stop_but_reprices_new_branch_replacements() {
             assert!(rebuild.unwrap().contains("outdated canonical fee"));
         }
     }
+}
+
+/// A wallet whose only spendable notes are the given legacy Orchard notes.
+struct LegacyOrchardNotes(Vec<ReceivedNote<u32, orchard::Note>>);
+
+impl LegacyOrchardNotes {
+    fn selected(&self, sources: &[ShieldedPool], exclude: &[u32]) -> ReceivedNotes<u32> {
+        let notes = if sources.contains(&ShieldedPool::Orchard) {
+            self.0
+                .iter()
+                .filter(|note| !exclude.contains(note.internal_note_id()))
+                .cloned()
+                .collect()
+        } else {
+            vec![]
+        };
+        ReceivedNotes::new(vec![], notes, vec![])
+    }
+}
+
+impl InputSource for LegacyOrchardNotes {
+    type Error = String;
+    type AccountId = u32;
+    type NoteRef = u32;
+
+    fn get_spendable_note(
+        &self,
+        _txid: &TxId,
+        _protocol: ShieldedPool,
+        _index: u32,
+        _target_height: TargetHeight,
+        _lock_filter: LockFilter<'_>,
+    ) -> Result<Option<ReceivedNote<Self::NoteRef, Note>>, Self::Error> {
+        Ok(None)
+    }
+
+    fn select_spendable_notes(
+        &self,
+        _account: Self::AccountId,
+        _target_value: TargetValue,
+        sources: &[ShieldedPool],
+        _target_height: TargetHeight,
+        _confirmations_policy: ConfirmationsPolicy,
+        exclude: &[Self::NoteRef],
+        _lock_filter: LockFilter<'_>,
+    ) -> Result<ReceivedNotes<Self::NoteRef>, Self::Error> {
+        Ok(self.selected(sources, exclude))
+    }
+
+    fn select_spendable_notes_for_consolidation(
+        &self,
+        _account: Self::AccountId,
+        _value: Zatoshis,
+        source: ShieldedPool,
+        _target_height: TargetHeight,
+        _confirmations_policy: ConfirmationsPolicy,
+        exclude: &[Self::NoteRef],
+        _lock_filter: LockFilter<'_>,
+        _max_additional_notes: usize,
+    ) -> Result<ConsolidationNotes<Self::NoteRef>, Self::Error> {
+        Ok(ConsolidationNotes::from_parts(
+            self.selected(&[source], exclude),
+            ReceivedNotes::empty(),
+        ))
+    }
+
+    fn select_unspent_notes(
+        &self,
+        _account: Self::AccountId,
+        sources: &[ShieldedPool],
+        _target_height: TargetHeight,
+        exclude: &[Self::NoteRef],
+        _lock_filter: LockFilter<'_>,
+    ) -> Result<ReceivedNotes<Self::NoteRef>, Self::Error> {
+        Ok(self.selected(sources, exclude))
+    }
+
+    fn get_account_metadata(
+        &self,
+        _account: Self::AccountId,
+        _selector: &NoteFilter,
+        _target_height: TargetHeight,
+        exclude: &[Self::NoteRef],
+        _lock_filter: LockFilter<'_>,
+    ) -> Result<AccountMeta, Self::Error> {
+        let selected = self.selected(&[ShieldedPool::Orchard], exclude);
+        Ok(AccountMeta::new(
+            None,
+            Some(zcash_client_backend::data_api::PoolMeta::new(
+                selected.orchard().len(),
+                selected.total_value().map_err(|e| e.to_string())?,
+            )),
+            None,
+        ))
+    }
+}
+
+/// The send-max quote for `note_count` legacy Orchard notes of 100,000
+/// zatoshis and a transparent recipient, with NU6.3 active, and the answer of
+/// the send flow's selector and change strategy to a proposal of an amount.
+fn legacy_orchard_send_max(
+    note_count: u32,
+) -> (
+    SendMaxEstimateResult,
+    impl FnMut(u64) -> Result<Result<SendMaxEstimateResult, u64>, String>,
+) {
+    let network = WalletNetwork::Regtest;
+    let target_height = TargetHeight::from(BlockHeight::from_u32(1_000));
+    let anchor_height = BlockHeight::from_u32(900);
+    let notes: Vec<_> = (0..note_count)
+        .map(|index| consolidation_test_orchard_note(7 + index, 7 + index as u8))
+        .collect();
+    let to = Address::Transparent(taddr(9)).to_zcash_address(&network);
+    let fee_rule =
+        move || ConservativeZip317FeeRule::for_target(&network, BlockHeight::from(target_height));
+
+    let quote = summarize_send_max_proposal(
+        &build_transparent_recipient_send_max_proposal_from_notes(
+            network,
+            target_height,
+            anchor_height,
+            to.clone(),
+            None,
+            ReceivedNotes::new(vec![], notes.clone(), vec![]),
+            fee_rule(),
+        )
+        .unwrap(),
+    )
+    .unwrap();
+
+    let source = LegacyOrchardNotes(notes);
+    let propose = move |amount_zatoshi| {
+        let (change_strategy, selector) =
+            zip317_helper::<LegacyOrchardNotes>(fee_rule(), None, false);
+        send_max_attempt(selector.propose_transaction(
+            &network,
+            &source,
+            target_height,
+            anchor_height,
+            confirmations_policy(),
+            0u32,
+            build_send_request(&to.encode(), amount_zatoshi, None)?,
+            &change_strategy,
+            &ordinary_send_spend_policy(false),
+            Some(TxVersion::V6),
+        ))
+    };
+    (quote, propose)
+}
+
+// One note: the change output fits in the padding of the Orchard bundle.
+#[test]
+fn send_max_quote_for_one_legacy_orchard_note_is_unchanged() {
+    crate::wallet::network::configure_regtest_nu6_3_activation_height(400).unwrap();
+    let (quote, mut propose) = legacy_orchard_send_max(1);
+    let (quoted_amount, quoted_fee) = (quote.amount_zatoshi, quote.fee_zatoshi);
+    assert!(propose(quoted_amount).unwrap().is_ok());
+
+    let max = realizable_send_max(quote, &mut propose).unwrap();
+    assert_eq!(max.amount_zatoshi, quoted_amount);
+    assert_eq!(max.fee_zatoshi, quoted_fee);
+}
+
+// Two notes and the change output make three Orchard actions from NU6.3,
+// where the quote counts two.
+#[test]
+fn send_max_quote_pays_for_the_change_action_of_two_legacy_orchard_notes() {
+    crate::wallet::network::configure_regtest_nu6_3_activation_height(400).unwrap();
+    let (quote, mut propose) = legacy_orchard_send_max(2);
+    let quoted_amount = quote.amount_zatoshi;
+    assert_eq!(quoted_amount + quote.fee_zatoshi, 200_000);
+    assert_eq!(propose(quoted_amount).unwrap().err(), Some(5_000));
+
+    let max = realizable_send_max(quote, &mut propose).unwrap();
+    assert_eq!(max.amount_zatoshi, quoted_amount - 5_000);
+    assert_eq!(max.amount_zatoshi + max.fee_zatoshi, 200_000);
+    assert!(propose(max.amount_zatoshi).unwrap().is_ok());
+}
+
+// The same shortfall at the NU7 marginal fee, for two and for three notes.
+#[test]
+fn send_max_quote_pays_for_the_change_action_after_nu7() {
+    crate::wallet::network::configure_regtest_nu6_3_activation_height(400).unwrap();
+    crate::wallet::network::configure_regtest_nu7_activation_height(500).unwrap();
+    for note_count in [2, 3] {
+        let input_total = 100_000 * u64::from(note_count);
+        let (quote, mut propose) = legacy_orchard_send_max(note_count);
+        let quoted_amount = quote.amount_zatoshi;
+        assert_eq!(propose(quoted_amount).unwrap().err(), Some(1_000));
+
+        let max = realizable_send_max(quote, &mut propose).unwrap();
+        assert_eq!(max.amount_zatoshi, quoted_amount - 1_000);
+        assert_eq!(max.amount_zatoshi + max.fee_zatoshi, input_total);
+        assert!(propose(max.amount_zatoshi).unwrap().is_ok());
+    }
+}
+
+#[test]
+fn send_max_quote_fails_when_no_amount_is_proposable() {
+    let quote = || SendMaxEstimateResult {
+        amount_zatoshi: 10_000,
+        fee_zatoshi: 5_000,
+        needs_sapling_params: false,
+    };
+    // The shortfall is as large as the amount.
+    assert!(realizable_send_max(quote(), |_| Ok(Err(10_000))).is_err());
+
+    // The shortfall never ends.
+    let mut attempts = 0;
+    let result = realizable_send_max(quote(), |_| {
+        attempts += 1;
+        Ok(Err(1))
+    });
+    assert!(result.is_err());
+    assert_eq!(attempts, SEND_MAX_QUOTE_ATTEMPTS);
+
+    // A failure of the selector itself is passed on.
+    let result = realizable_send_max(quote(), |_| Err("selector failed".to_string()));
+    assert_eq!(result.err().as_deref(), Some("selector failed"));
 }

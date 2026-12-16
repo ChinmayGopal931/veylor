@@ -358,6 +358,7 @@ Future<AccountCreationResult> importHardwareAccount({
   required int zip32Index,
   BigInt? birthdayHeight,
   required String hardwareSignerKind,
+  String? hardwareReceiveKey,
 }) => RustLib.instance.api.crateApiWalletImportHardwareAccount(
   dbPath: dbPath,
   network: network,
@@ -367,6 +368,7 @@ Future<AccountCreationResult> importHardwareAccount({
   zip32Index: zip32Index,
   birthdayHeight: birthdayHeight,
   hardwareSignerKind: hardwareSignerKind,
+  hardwareReceiveKey: hardwareReceiveKey,
 );
 
 /// Backfill stored hardware accounts that predate authoritative Rust signer
@@ -499,6 +501,41 @@ Future<void> ensureWalletDbMigrated({
 /// Validate a mnemonic phrase (checks word count and validity).
 bool validateMnemonic({required String mnemonic}) =>
     RustLib.instance.api.crateApiWalletValidateMnemonic(mnemonic: mnemonic);
+
+/// On a receive cache miss, distinguish a stored key awaiting discovery
+/// from a missing key. This never connects to a device. Database errors propagate.
+Future<bool> hasHardwareReceiveKey({
+  required String dbPath,
+  required String accountUuid,
+}) => RustLib.instance.api.crateApiWalletHasHardwareReceiveKey(
+  dbPath: dbPath,
+  accountUuid: accountUuid,
+);
+
+/// Read the last SDK-issued Bonsai receive address without waiting for sync or issuing a key.
+Future<String?> getCachedBonsaiReceiveAddress({
+  required String dbPath,
+  required String network,
+  required String accountUuid,
+}) => RustLib.instance.api.crateApiWalletGetCachedBonsaiReceiveAddress(
+  dbPath: dbPath,
+  network: network,
+  accountUuid: accountUuid,
+);
+
+/// Prepares the current Bonsai receiver after discovery, retaining it until paid. A software wallet
+/// returns None when its unlocked seed is needed to replenish the key window.
+Future<String?> getBonsaiReceiveAddress({
+  required String dbPath,
+  required String network,
+  required String accountUuid,
+  Uint8List? mnemonicBytes,
+}) => RustLib.instance.api.crateApiWalletGetBonsaiReceiveAddress(
+  dbPath: dbPath,
+  network: network,
+  accountUuid: accountUuid,
+  mnemonicBytes: mnemonicBytes,
+);
 
 /// Get the next transparent receive address for a specific account.
 ///

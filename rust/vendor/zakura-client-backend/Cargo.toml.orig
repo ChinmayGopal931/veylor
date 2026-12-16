@@ -1,7 +1,7 @@
 [package]
 name = "zakura-client-backend"
 description = "APIs for creating shielded Zcash light clients"
-version = "0.1.0-rc9.8"
+version = "0.2.0-rc.3"
 authors = [
     "Jack Grigg <jack@z.cash>",
     "Kris Nuttycombe <kris@electriccoin.co>"
@@ -25,19 +25,21 @@ all-features = true
 rustdoc-args = ["--cfg", "docsrs"]
 
 [dependencies]
-zakura-pir-protocol = { path = "../../zakura/pir-protocol", version = "=0.0.1-rc7", features = ["enhance", "recovery"] }
-zakura-one-time-ivk = { version = "=0.0.1-rc5", path = "../../zakura/one-time-ivk", optional = true }
+zakura-pir-protocol = { path = "../../zakura/pir-protocol", version = "=0.2.0-rc.3", features = ["enhance", "recovery"] }
+zakura-one-time-ivk = { version = "=0.2.0-rc.3", path = "../../zakura/one-time-ivk", optional = true }
+zakura-pq-keys = { path = "../../zakura/pq-keys", version = "=0.2.0-rc.3" }
 zcash_address.workspace = true
 zcash_encoding.workspace = true
 zcash_keys = { workspace = true, features = ["std", "sapling", "zip32-addresses"] }
 zcash_note_encryption.workspace = true
-zcash_primitives = { workspace = true, features = ["std", "circuits", "wallet"] }
+zcash_primitives = { workspace = true, features = ["std", "circuits", "wallet", "transparent-inputs"] }
 zcash_protocol.workspace = true
 zcash_script.workspace = true
 zip32.workspace = true
 zip321.workspace = true
-transparent.workspace = true
-pczt = { workspace = true, optional = true }
+transparent = { workspace = true, features = ["transparent-inputs"] }
+# Post-quantum payments that shield into Ironwood carry an Orchard-protocol bundle.
+pczt = { workspace = true, features = ["orchard"] }
 
 # Dependencies exposed in a public API:
 # (Breaking upgrades to these require a breaking upgrade to this crate.)
@@ -75,7 +77,7 @@ orchard.workspace = true
 sapling.workspace = true
 
 # - Transparent protocol
-secp256k1 = { workspace = true, optional = true }
+secp256k1.workspace = true
 
 # - Sync engine
 async-trait = { version = "0.1", optional = true }
@@ -152,7 +154,7 @@ rand_08 = { package = "rand", version = "0.8" }
 rand_chacha.workspace = true
 shardtree = { workspace = true, features = ["test-dependencies"] }
 tempfile = "3.5.0"
-tokio = { version = "1.21.0", features = ["macros", "rt-multi-thread"] }
+tokio = { version = "1.21.0", features = ["macros", "rt-multi-thread", "test-util"] }
 transparent = { workspace = true, features = ["test-dependencies"] }
 zcash_address = { workspace = true, features = ["test-dependencies"] }
 zcash_keys = { workspace = true, features = ["test-dependencies"] }
@@ -174,13 +176,12 @@ lightwalletd-tonic = ["dep:tonic", "dep:tonic-prost", "hyper-util?/tokio"]
 lightwalletd-tonic-tls-webpki-roots = ["lightwalletd-tonic", "tonic?/tls-webpki-roots"]
 
 ## Enables the `transport` feature of `tonic` producing a fully-featured client and server implementation
-lightwalletd-tonic-transport = ["lightwalletd-tonic", "tonic?/transport"]
+lightwalletd-tonic-transport = ["lightwalletd-tonic", "tonic?/transport", "dep:tokio", "tokio?/time"]
 
 ## Enables receiving transparent funds and shielding them.
 transparent-inputs = [
     "zakura-pir-protocol/transparent-inputs",
     "dep:bip32",
-    "dep:secp256k1",
     "transparent/transparent-inputs",
     "zcash_keys/transparent-inputs",
     "zcash_primitives/transparent-inputs",

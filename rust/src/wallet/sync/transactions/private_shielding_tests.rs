@@ -57,7 +57,7 @@ const MEMO: [u8; 512] = {
 
 /// Vizor's regtest chain: every upgrade through NU6.2 at height 1, Ironwood
 /// at `NU6_3`.
-pub(super) fn regtest() -> LocalNetwork {
+pub(in crate::wallet::sync) fn regtest() -> LocalNetwork {
     let one = Some(BlockHeight::from_u32(1));
     LocalNetwork {
         overwinter: one,
@@ -71,6 +71,7 @@ pub(super) fn regtest() -> LocalNetwork {
         nu6_2: one,
         nu6_3: Some(BlockHeight::from_u32(NU6_3)),
         nu7: None,
+        nu8: None,
     }
 }
 

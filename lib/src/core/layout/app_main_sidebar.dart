@@ -1,4 +1,8 @@
 import '../../features/home/providers/home_initialization_provider.dart';
+import '../../features/home/services/home_displayed_balance.dart';
+import '../../features/home/widgets/home_balance_breakdown.dart';
+import '../../features/quantum_safe/quantum_safe_move_in.dart'
+    show kQuantumSafeStorageRoute;
 import 'dart:async';
 import 'dart:ui';
 
@@ -141,9 +145,13 @@ class _AppMainSidebarState extends ConsumerState<AppMainSidebar> {
           // Shielded USD opens from Home's balance, as the chart does.
           _matches('/private-usd'));
 
+  bool get _quantumSafeStorageShouldBeActive =>
+      _routeShouldBeActive(kQuantumSafeStorageRoute);
+
   bool get _settingsShouldBeActive =>
       !widget.suppressActiveSelection &&
-      (_matches('/settings') || _matches('/payment-links'));
+      ((_matches('/settings') && !_matches(kQuantumSafeStorageRoute)) ||
+          _matches('/payment-links'));
 
   bool get _isAccountMenuOpen => _accountMenuEntry != null;
 
@@ -311,9 +319,9 @@ class _AppMainSidebarState extends ConsumerState<AppMainSidebar> {
             CompositedTransformFollower(
               link: _accountMenuLink,
               showWhenUnlinked: false,
-              targetAnchor: Alignment.topLeft,
+              targetAnchor: Alignment.bottomLeft,
               followerAnchor: Alignment.topLeft,
-              offset: const Offset(0, 48),
+              offset: const Offset(0, AppSpacing.xxs),
               child: _SidebarAccountsPopover(
                 accounts: accounts,
                 activeAccountUuid: activeAccountUuid,
@@ -582,8 +590,16 @@ class _AppMainSidebarState extends ConsumerState<AppMainSidebar> {
     final isImporting =
         showImporting ||
         (activeAccountUuid != null && accountSync.isImportingAccount);
+    // Home's total, so the two cannot disagree.
+    final displayedBalance = homeDisplayedTotalBalance(
+      accountSync,
+      ironwoodOnly:
+          ref.watch(ironwoodHomeBalancePresentationProvider) ==
+          IronwoodHomeBalancePresentationMode.ironwoodOnly,
+      quantumSafeTotal: homeQuantumSafeTotal(ref),
+    );
     final balanceText =
-        '${accountSync.hasDisplayBalance ? _formatSidebarBalance(accountSync.displayTotalBalance) : '—'} ' // l10n-ignore: amount format
+        '${accountSync.hasDisplayBalance ? _formatSidebarBalance(displayedBalance) : '—'} ' // l10n-ignore: amount format
         '$kZcashDefaultCurrencyTicker';
     final privacyModeEnabled = ref.watch(privacyModeProvider);
     final balanceLabel = hideAmountIfPrivacyMode(
@@ -752,6 +768,18 @@ class _AppMainSidebarState extends ConsumerState<AppMainSidebar> {
                       // as a way back to the main activity feed.
                       onTap: isImporting ? null : _openActivity,
                     ),
+                    if (homeShowsQuantumSafe(ref)) ...[
+                      const SizedBox(height: AppSpacing.xs),
+                      AppSidebarItem(
+                        key: const ValueKey('sidebar_quantum_safe_button'),
+                        label: context.l10n.postQuantumNav,
+                        iconName: AppIcons.postQuantum,
+                        active: _quantumSafeStorageShouldBeActive,
+                        onTap: isImporting
+                            ? null
+                            : () => _navigateTo(kQuantumSafeStorageRoute),
+                      ),
+                    ],
                     const Spacer(),
                     AppSidebarItem(
                       key: const ValueKey('sidebar_settings_button'),
@@ -1191,8 +1219,8 @@ class _SidebarAccountHeader extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
-    final row = SizedBox(
-      height: 44,
+    final row = ConstrainedBox(
+      constraints: const BoxConstraints(minHeight: 44),
       child: Padding(
         padding: const EdgeInsets.all(AppSpacing.xxs),
         child: Row(
@@ -1204,6 +1232,7 @@ class _SidebarAccountHeader extends StatelessWidget {
             const SizedBox(width: AppSpacing.sm),
             Expanded(
               child: Column(
+                mainAxisSize: MainAxisSize.min,
                 mainAxisAlignment: MainAxisAlignment.center,
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
@@ -1212,6 +1241,7 @@ class _SidebarAccountHeader extends StatelessWidget {
                       Expanded(
                         child: Text(
                           accountName,
+                          maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: AppTypography.labelLarge.copyWith(
                             color: colors.text.accent,
@@ -1229,6 +1259,8 @@ class _SidebarAccountHeader extends StatelessWidget {
                         fit: FlexFit.loose,
                         child: Text(
                           balanceLabel,
+                          key: const ValueKey('sidebar_account_balance'),
+                          maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: AppTypography.labelLarge.copyWith(
                             color: colors.text.secondary,

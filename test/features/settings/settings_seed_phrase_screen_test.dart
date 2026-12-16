@@ -1255,6 +1255,7 @@ PaymentRequestPrecheck _amountlessPaymentPrecheck() => PaymentRequestPrecheck(
         bool isPaymentRequest = false,
         String? requestedBy,
         BigInt? requestedAmountZatoshi,
+        required String fundingPool,
       }) async => throw StateError('An amountless request must not propose'),
   discardProposal:
       ({

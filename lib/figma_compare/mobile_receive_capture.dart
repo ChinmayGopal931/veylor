@@ -142,6 +142,9 @@ class _CaptureAddresses implements ReceiveAddressService {
   const _CaptureAddresses();
 
   @override
+  String? getCachedTransparentAddress(String accountUuid) => _transparent;
+
+  @override
   Future<String> loadShieldedAddress({
     required String accountUuid,
     String? currentShieldedAddress,

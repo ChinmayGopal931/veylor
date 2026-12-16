@@ -4,6 +4,9 @@
 
 import '../../support/test_l10n.dart';
 import 'dart:async';
+import 'package:zcash_wallet/src/features/quantum_safe/quantum_safe_hardware.dart';
+import 'package:zcash_wallet/src/features/quantum_safe/screens/quantum_vault_flow.dart';
+import 'package:zcash_wallet/src/features/quantum_safe/screens/quantum_vault_screens.dart';
 import 'package:zcash_wallet/src/features/ledger/services/ledger_failure_guidance.dart';
 import 'package:zcash_wallet/src/features/ledger/services/ledger_mobile_ble_service.dart';
 import 'package:zcash_wallet/src/features/ledger/services/ledger_connection_service.dart';
@@ -45,6 +48,10 @@ import 'package:zcash_wallet/src/features/ledger/services/ledger_device_selectio
 import 'package:zcash_wallet/src/features/send/screens/send_review_screen.dart';
 import 'package:zcash_wallet/src/features/send/services/send_flow.dart'
     show
+        LedgerReviewReturn,
+        ledgerPaymentSessionProvider,
+        SendBroadcastOutcome,
+        SendBroadcastPhase,
         resolveSendReviewRoutePayload,
         sendReviewRouteLocation,
         resolveSendStatusRoutePayload,
@@ -119,6 +126,65 @@ void main() {
       expect(rustApi.createPcztCalls, 1);
     });
   }
+
+  testWidgets(
+    'Ledger PQ cancellation replaces the released proposal before retry',
+    (tester) async {
+      rustApi.ledgerBonsaiCoins = 1;
+      final extras = <Object?>[];
+      await _setDesktopViewport(tester);
+      await tester.pumpWidget(
+        _harness(
+          _reviewArgs(addressType: 'unified'),
+          bootstrap: _bootstrap(
+            isHardware: true,
+            hardwareSignerKind: HardwareSignerKind.ledger,
+          ),
+          statusExtras: extras,
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Confirm with Ledger'));
+      await tester.pumpAndSettle();
+      final first = extras.last as SendReviewArgs;
+      rustApi.discardCalls.add((first.proposalId, first.sendFlowId));
+      tester
+          .element(find.text('status-route'))
+          .pop(LedgerReviewReturn.cancelled);
+      await _flushRealAsync(tester);
+      await tester.pumpAndSettle();
+      expect(rustApi.discardCalls, hasLength(1));
+      expect(rustApi.proposedAccounts, hasLength(1));
+      await tester.tap(find.text('Confirm with Ledger'));
+      await tester.pumpAndSettle();
+      final next = extras.last as SendReviewArgs;
+      expect(next.proposalId, BigInt.two);
+      expect(next.sendFlowId, first.sendFlowId);
+      expect(next.amountZatoshi, first.amountZatoshi);
+      expect(next.feeZatoshi, BigInt.from(20000));
+    },
+  );
+
+  testWidgets('a Ledger Bonsai review says how long the Ledger signs', (
+    tester,
+  ) async {
+    rustApi.ledgerBonsaiCoins = 6;
+
+    await _setDesktopViewport(tester);
+    await tester.pumpWidget(
+      _harness(
+        _reviewArgs(addressType: 'unified'),
+        bootstrap: _bootstrap(
+          isHardware: true,
+          hardwareSignerKind: HardwareSignerKind.ledger,
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Signing time'), findsOneWidget);
+    expect(find.text('About 66 s'), findsOneWidget);
+  });
 
   testWidgets('a whitespace-only memo keeps its Message row, with a '
       'placeholder', (tester) async {
@@ -571,6 +637,41 @@ void main() {
     expect(rustApi.discardCalls.single, (BigInt.one, 'test-send-flow'));
   });
 
+  testWidgets('disposing review leaves an active Ledger payment reserved', (
+    tester,
+  ) async {
+    await _setDesktopViewport(tester);
+    final args = _reviewArgs(addressType: 'quantum_safe');
+    rustApi.ledgerBonsaiCoins = 32;
+    await tester.pumpWidget(
+      _harness(
+        args,
+        bootstrap: _bootstrap(
+          isHardware: true,
+          hardwareSignerKind: HardwareSignerKind.ledger,
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final session = ProviderScope.containerOf(
+      tester.element(find.byType(SendReviewScreen)),
+      listen: false,
+    ).read(ledgerPaymentSessionProvider);
+    final result = Completer<SendBroadcastOutcome>();
+    final pending = session.run(args, () => result.future);
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump();
+    expect(rustApi.discardCalls, isEmpty);
+    result.complete(
+      const SendBroadcastOutcome(
+        phase: SendBroadcastPhase.succeeded,
+        proposalConsumed: true,
+      ),
+    );
+    await pending;
+    expect(session.active, isNull);
+  });
+
   testWidgets('dispose discards an unconsumed proposal exactly once', (
     tester,
   ) async {
@@ -937,6 +1038,14 @@ void main() {
     expect(rustApi.prepareBatchCalls, 1);
     expect(rustApi.encodeBatchCalls, 1);
     expect(rustApi.encodeFullPcztCalls, 0);
+
+    // A click outside the modal leaves it open; only Cancel closes it.
+    final overlayRect = tester.getRect(find.byType(AppPaneModalOverlay));
+    await tester.tapAt(overlayRect.topLeft + const Offset(8, 8));
+    await _flushRealAsync(tester);
+
+    expect(find.byType(KeystoneSigningModal), findsOneWidget);
+    expect(rustApi.discardCalls, isEmpty);
   });
 
   testWidgets('review and Keystone signing hold the payment-URI busy latch', (
@@ -1377,37 +1486,44 @@ void main() {
     },
   );
 
-  testWidgets(
-    'Ledger transaction an older app cannot sign asks for an update and a retry',
-    (tester) async {
-      var signerCalls = 0;
-      await _setDesktopViewport(tester);
-      await tester.pumpWidget(
-        _harness(
-          _reviewArgs(addressType: 'unified'),
-          bootstrap: _bootstrap(
-            isHardware: true,
-            hardwareSignerKind: HardwareSignerKind.ledger,
+  for (final (upgrade, error) in [
+    ('NU7', ledgerAppUpdateRequiredError),
+    ('NU8', ledgerNu8AppUpdateRequiredError),
+  ]) {
+    testWidgets(
+      'Ledger $upgrade transaction an older app cannot sign asks for an '
+      'update and a retry',
+      (tester) async {
+        var signerCalls = 0;
+        await _setDesktopViewport(tester);
+        await tester.pumpWidget(
+          _harness(
+            _reviewArgs(addressType: 'unified'),
+            bootstrap: _bootstrap(
+              isHardware: true,
+              hardwareSignerKind: HardwareSignerKind.ledger,
+            ),
+            ledgerSigner: (_) async {
+              signerCalls++;
+              throw StateError(error);
+            },
           ),
-          ledgerSigner: (_) async {
-            signerCalls++;
-            throw StateError(ledgerAppUpdateRequiredError);
-          },
-        ),
-      );
-      await tester.pumpAndSettle();
+        );
+        await tester.pumpAndSettle();
 
-      await tester.tap(find.text('Confirm with Ledger'));
-      await _flushRealAsync(tester);
+        await tester.tap(find.text('Confirm with Ledger'));
+        await _flushRealAsync(tester);
 
-      expect(find.text('Ledger app update required'), findsOneWidget);
-      expect(find.text(ledgerAppUpdateRequiredError), findsOneWidget);
+        expect(find.text('Ledger app update required'), findsOneWidget);
+        // The copy names the app version that signs this branch.
+        expect(find.text(error), findsOneWidget);
 
-      await tester.tap(find.text('Try again'));
-      await _flushRealAsync(tester);
-      expect(signerCalls, 2);
-    },
-  );
+        await tester.tap(find.text('Try again'));
+        await _flushRealAsync(tester);
+        expect(signerCalls, 2);
+      },
+    );
+  }
 
   testWidgets(
     'Ledger status 0x6a80 asks for a new transaction without blaming the user',
@@ -1860,69 +1976,76 @@ void main() {
     },
   );
 
-  testWidgets('Ledger TEX signs two rounds then checkpoints one batch', (
-    tester,
-  ) async {
-    final firstApproval = Completer<List<int>>();
-    final secondApproval = Completer<List<int>>();
-    final operationService = _FakeLedgerSignedOperationService();
-    final signingRequests = <List<int>>[];
-    addTearDown(() {
-      if (!firstApproval.isCompleted) firstApproval.complete([9, 1]);
-      if (!secondApproval.isCompleted) secondApproval.complete([9, 2]);
-    });
+  for (final optIn in [false, true]) {
+    testWidgets(
+      'Ledger signs two rounds then checkpoints one batch (opt-in: $optIn)',
+      (tester) async {
+        final firstApproval = Completer<List<int>>();
+        final secondApproval = Completer<List<int>>();
+        final operationService = _FakeLedgerSignedOperationService();
+        final signingRequests = <List<int>>[];
+        addTearDown(() {
+          if (!firstApproval.isCompleted) firstApproval.complete([9, 1]);
+          if (!secondApproval.isCompleted) secondApproval.complete([9, 2]);
+        });
 
-    await _setDesktopViewport(tester);
-    await tester.pumpWidget(
-      _harness(
-        _reviewArgs(addressType: 'tex', address: _texAddress),
-        bootstrap: _bootstrap(
-          isHardware: true,
-          hardwareSignerKind: HardwareSignerKind.ledger,
-        ),
-        ledgerOperationService: operationService,
-        ledgerSigner: (pczt) {
-          signingRequests.add([...pczt]);
-          return signingRequests.length == 1
-              ? firstApproval.future
-              : secondApproval.future;
-        },
-      ),
+        await _setDesktopViewport(tester);
+        await tester.pumpWidget(
+          _harness(
+            _reviewArgs(
+              addressType: optIn ? 'transparent' : 'tex',
+              address: optIn ? 't1recipient' : _texAddress,
+              requiresTransparentInputs: optIn,
+            ),
+            bootstrap: _bootstrap(
+              isHardware: true,
+              hardwareSignerKind: HardwareSignerKind.ledger,
+            ),
+            ledgerOperationService: operationService,
+            ledgerSigner: (pczt) {
+              signingRequests.add([...pczt]);
+              return signingRequests.length == 1
+                  ? firstApproval.future
+                  : secondApproval.future;
+            },
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        await tester.tap(find.text('Confirm with Ledger'));
+        await _flushRealAsync(tester);
+        expect(find.text('Transaction 1 of 2'), findsOneWidget);
+        expect(signingRequests, const [
+          [1, 4],
+        ]);
+
+        firstApproval.complete([9, 1]);
+        await _flushRealAsync(tester);
+        expect(find.text('Transaction 2 of 2'), findsOneWidget);
+        expect(signingRequests, const [
+          [1, 4],
+          [2, 4],
+        ]);
+
+        secondApproval.complete([9, 2]);
+        await _flushRealAsync(tester);
+        expect(find.text('status-route'), findsOneWidget);
+        expect(operationService.checkpoints, isEmpty);
+        expect(operationService.batchCheckpoints, hasLength(1));
+        expect(operationService.batchCheckpoints.single.proofs, const [
+          [3, 1],
+          [3, 2],
+        ]);
+        expect(operationService.batchCheckpoints.single.signatures, const [
+          [9, 1],
+          [9, 2],
+        ]);
+        expect(rustApi.createPcztCalls, 1);
+        expect(rustApi.redactPcztCalls, 2);
+        expect(rustApi.addProofsCalls, 2);
+      },
     );
-    await tester.pumpAndSettle();
-
-    await tester.tap(find.text('Confirm with Ledger'));
-    await _flushRealAsync(tester);
-    expect(find.text('Transaction 1 of 2'), findsOneWidget);
-    expect(signingRequests, const [
-      [1, 4],
-    ]);
-
-    firstApproval.complete([9, 1]);
-    await _flushRealAsync(tester);
-    expect(find.text('Transaction 2 of 2'), findsOneWidget);
-    expect(signingRequests, const [
-      [1, 4],
-      [2, 4],
-    ]);
-
-    secondApproval.complete([9, 2]);
-    await _flushRealAsync(tester);
-    expect(find.text('status-route'), findsOneWidget);
-    expect(operationService.checkpoints, isEmpty);
-    expect(operationService.batchCheckpoints, hasLength(1));
-    expect(operationService.batchCheckpoints.single.proofs, const [
-      [3, 1],
-      [3, 2],
-    ]);
-    expect(operationService.batchCheckpoints.single.signatures, const [
-      [9, 1],
-      [9, 2],
-    ]);
-    expect(rustApi.createPcztCalls, 1);
-    expect(rustApi.redactPcztCalls, 2);
-    expect(rustApi.addProofsCalls, 2);
-  });
+  }
 
   testWidgets('Ledger TEX second rejection can cancel without checkpointing', (
     tester,
@@ -2244,6 +2367,7 @@ void main() {
       creationGate.complete();
       await _flushRealAsync(tester);
       expect(rustApi.discardCalls, [(BigInt.one, 'test-send-flow')]);
+      expect(syncNotifier.lastPrepareHardwareKeys, isFalse);
       expect(find.byType(LedgerSigningModal), findsNothing);
       expect(find.text('Confirm with Ledger'), findsOneWidget);
       await tester.tap(find.text('Confirm with Ledger'));
@@ -2913,6 +3037,43 @@ void main() {
   );
 
   testWidgets(
+    'Vault deposit signs the reviewed proposal before entering status',
+    (tester) async {
+      final extras = <Object?>[];
+      final args = _reviewArgs(
+        addressType: 'quantum_safe',
+        flowKind: SendFlowKind.quantumSafeMoveIn,
+      );
+      await _setDesktopViewport(tester);
+      await tester.pumpWidget(
+        _harness(
+          args,
+          bootstrap: _bootstrap(isHardware: true),
+          statusExtras: extras,
+          vault: true,
+        ),
+      );
+      await tester.pumpAndSettle();
+      tester
+          .widget<QuantumVaultReviewView>(find.byType(QuantumVaultReviewView))
+          .onConfirm!();
+      await tester.pump();
+      await _flushRealAsync(tester);
+      expect(extras, isEmpty);
+      expect(find.byType(KeystoneSigningModal), findsOneWidget);
+      await tester.tap(find.text('Get signature'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('keystone-scan-route'));
+      await tester.pumpAndSettle();
+      final signed = extras.last as KeystoneBroadcastArgs;
+      expect(signed.reviewArgs, same(args));
+      expect(signed.quantumSafe, isTrue);
+      expect(signed.pcztWithSignatures.single, _fakeSignatureBytes);
+      expect(rustApi.discardCalls, isEmpty);
+    },
+  );
+
+  testWidgets(
     'Keystone cancel then re-sign hands off the fresh proposal and fee',
     (tester) async {
       final statusExtras = <Object?>[];
@@ -3032,6 +3193,7 @@ Widget _harness(
   LedgerSignedOperationService? ledgerOperationService,
   _FakeSyncNotifier? syncNotifier,
   bool cancelScan = false,
+  bool vault = false,
   bool productionReviewRoute = false,
   String initialLocation = '/send/review',
   bool useFallback = false,
@@ -3064,7 +3226,10 @@ Widget _harness(
                 ).read(sendStatusRoutePayloadProvider),
                 sendFlowId: state.uri.queryParameters['flow'],
               )) {
-                SendReviewArgs resolved => SendReviewScreen(args: resolved),
+                SendReviewArgs resolved =>
+                  vault
+                      ? QuantumVaultReviewRoute(args: resolved)
+                      : SendReviewScreen(args: resolved),
                 _ => const Text('send-route'),
               },
       ),
@@ -3109,6 +3274,7 @@ Widget _harness(
         addressBookRepository: addressBookRepository,
         syncNotifier: syncNotifier,
       ),
+      if (vault) bonsaiHardwareEnabledProvider.overrideWithValue(true),
       if (useFallback)
         rpcEndpointFailoverProvider.overrideWith(_FallbackRoute.new),
       if (ledgerSigner != null)
@@ -3310,6 +3476,7 @@ class _FakeAddressBookRepository implements AddressBookRepository {
 
 SendReviewArgs _reviewArgs({
   required String addressType,
+  bool requiresTransparentInputs = false,
   bool needsSaplingParams = false,
   String? memo,
   String address = _longAddress,
@@ -3325,6 +3492,8 @@ SendReviewArgs _reviewArgs({
     proposalAccountUuid: 'test-account',
     address: address,
     addressType: addressType,
+    requiresTransparentInputs: requiresTransparentInputs,
+    texAddress: requiresTransparentInputs ? _texAddress : null,
     amountZatoshi: amountZatoshi ?? BigInt.from(1512000000),
     feeZatoshi: BigInt.from(12000),
     needsSaplingParams: needsSaplingParams,
@@ -3378,6 +3547,7 @@ class _FakePathProviderPlatform extends Fake
 }
 
 class _FakeSyncNotifier extends SyncNotifier {
+  bool? lastPrepareHardwareKeys;
   int lockClears = 0;
   @override
   Future<void> clearSensitiveStateForLock() async {
@@ -3402,7 +3572,12 @@ class _FakeSyncNotifier extends SyncNotifier {
   Future<T> runWithAuthoritativeSpendable<T>({
     required String accountUuid,
     required Future<T> Function() operation,
-  }) => operation();
+    bool quantumSafe = false,
+    bool prepareHardwareKeys = false,
+  }) {
+    lastPrepareHardwareKeys = prepareHardwareKeys;
+    return operation();
+  }
 
   @override
   Future<SyncState> build() async => SyncState(
@@ -3442,7 +3617,11 @@ class _RustApiFake implements RustLibApi {
   List<String> legacyAddresses = [];
   String transparentAddress = 't1ownaccountaddressnotmatchingrecipient';
 
+  /// The Quantum-Safe coins of a Ledger Bonsai proposal; 0 for any other.
+  int ledgerBonsaiCoins = 0;
+
   void reset() {
+    ledgerBonsaiCoins = 0;
     discardCalls.clear();
     proposedAccounts.clear();
     pcztUrls.clear();
@@ -3467,6 +3646,22 @@ class _RustApiFake implements RustLibApi {
   }
 
   @override
+  bool crateApiSyncBonsaiHardwareEnabled() => ledgerBonsaiCoins > 0;
+
+  @override
+  bool crateApiLedgerLedgerBonsaiOwnsProposal({
+    required BigInt proposalId,
+    required String sendFlowId,
+  }) =>
+      ledgerBonsaiCoins > 0 && !discardCalls.contains((proposalId, sendFlowId));
+
+  @override
+  int crateApiLedgerLedgerBonsaiProposalCoins({
+    required BigInt proposalId,
+    required String sendFlowId,
+  }) => ledgerBonsaiCoins;
+
+  @override
   Future<ProposalResult> crateApiSyncProposeSend({
     required String dbPath,
     required String network,
@@ -3475,6 +3670,7 @@ class _RustApiFake implements RustLibApi {
     required String toAddress,
     required BigInt amountZatoshi,
     String? memo,
+    String? fundingPool,
   }) async {
     proposedAccounts.add(accountUuid);
     return ProposalResult(
@@ -3609,6 +3805,13 @@ class _RustApiFake implements RustLibApi {
       expectedSignatureCount: 1,
     );
   }
+
+  @override
+  Future<Uint8List?> crateApiSyncBonsaiKeystoneSignRequest({
+    required String dbPath,
+    required BigInt proposalId,
+    required String sendFlowId,
+  }) async => Uint8List.fromList([1, 2, 3]);
 
   @override
   Future<List<String>> crateApiKeystoneEncodePcztUrParts({

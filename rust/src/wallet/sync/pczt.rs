@@ -90,7 +90,7 @@ use zcash_protocol::consensus::{NetworkConstants, Parameters};
 use crate::wallet::db::with_wallet_db_write_lock;
 use crate::wallet::failure::{FailureCode, WalletFailure};
 use crate::wallet::network::WalletNetwork;
-use crate::wallet::sync_engine::TipRequestScope;
+use crate::wallet::sync_engine::{PendingUpgrade, TipRequestScope};
 
 use super::broadcast_notice::{self, BroadcastNotice};
 use super::hardware_authority::DispatchRefusal;
@@ -260,6 +260,7 @@ fn prepare_tex_pczt_for_keystone(
 ) -> Result<Vec<u8>, String> {
     use pczt::roles::updater::Updater;
 
+    crate::wallet::keystone::ensure_supported_pczt(pczt_bytes)?;
     let pczt = pczt::Pczt::parse(pczt_bytes).map_err(|e| format!("Parse TEX PCZT: {e:?}"))?;
     let output_addresses = pczt
         .transparent()
@@ -298,6 +299,49 @@ fn prepare_tex_pczt_for_keystone(
         .finish();
 
     serialize_signer_view(apply_signer_redaction(pczt, false))
+}
+
+/// A height no later than the one `tx` was built for, from the transaction
+/// alone: its expiry less the longest expiry window. A hardware transaction
+/// expires that window after its target height, or sooner at the end of its
+/// consensus branch, so this never exceeds the target. `None` without an
+/// expiry height.
+fn earliest_inclusion_bound(
+    network: &WalletNetwork,
+    tx: &Transaction,
+) -> Option<zcash_protocol::consensus::BlockHeight> {
+    use zcash_primitives::transaction::builder::default_tx_expiry_delta;
+    use zcash_protocol::consensus::BlockHeight;
+
+    let expiry = u32::from(tx.expiry_height());
+    if expiry == 0 {
+        return None;
+    }
+    // The window can differ on either side of an upgrade: take the longer.
+    let at_expiry = default_tx_expiry_delta(network, BlockHeight::from_u32(expiry));
+    let before = default_tx_expiry_delta(
+        network,
+        BlockHeight::from_u32(expiry.saturating_sub(at_expiry)),
+    );
+    Some(BlockHeight::from_u32(
+        expiry.saturating_sub(at_expiry.max(before)).max(1),
+    ))
+}
+
+/// Records that this wallet built `tx`, after chain-style storage that does
+/// not. A transaction without an expiry height gets no record.
+pub(crate) fn record_creation_of_fallback_round<DbT>(
+    db: &mut DbT,
+    network: &WalletNetwork,
+    tx: &Transaction,
+) -> Result<(), DbT::Error>
+where
+    DbT: zcash_client_backend::data_api::status::TransactionStatusWrite,
+{
+    match earliest_inclusion_bound(network, tx) {
+        Some(earliest) => db.record_transaction_created(tx.txid(), earliest),
+        None => Ok(()),
+    }
 }
 
 pub(crate) struct ExtractedPcztTransaction {
@@ -350,7 +394,7 @@ pub(crate) fn expiry_height_from_io_finalized_pczt(pczt_bytes: &[u8]) -> Result<
     Ok(u32::from(effects.expiry_height()))
 }
 
-fn ironwood_orchard_proving_key() -> &'static orchard::circuit::ProvingKey {
+pub(super) fn ironwood_orchard_proving_key() -> &'static orchard::circuit::ProvingKey {
     cached_orchard_proving_key(ironwood_orchard_circuit_version())
         .expect("the current Orchard circuit supports proving")
 }
@@ -493,7 +537,7 @@ pub async fn create_pczt_from_proposal(
     network: WalletNetwork,
     proposal_id: u64,
     send_flow_id: &str,
-) -> Result<Vec<u8>, String> {
+) -> Result<Vec<u8>, WalletFailure> {
     use zcash_client_backend::data_api::wallet::create_pczt_from_proposal as zcb_create_pczt;
 
     // Consume the proposal up-front (matches execute_proposal), so
@@ -509,39 +553,42 @@ pub async fn create_pczt_from_proposal(
         Ok(lock) => lock,
         Err(error) => {
             return match finish_stored_proposal(stored.proposal_id, &stored.send_flow_id, true) {
-                Ok(()) => Err(error),
+                Ok(()) => Err(error.into()),
                 Err(cleanup_error) => Err(format!(
                     "{error}; additionally failed to release proposal inputs: {cleanup_error}"
-                )),
+                )
+                .into()),
             };
         }
     };
     if proposal_lock.db_path != db_path || proposal_lock.network != network {
         let error = "Proposal belongs to a different wallet database or network".to_string();
         return match finish_stored_proposal(stored.proposal_id, &stored.send_flow_id, true) {
-            Ok(()) => Err(error),
+            Ok(()) => Err(error.into()),
             Err(cleanup_error) => Err(format!(
                 "{error}; additionally failed to release proposal inputs: {cleanup_error}"
-            )),
+            )
+            .into()),
         };
     }
-    let live_expiry = match super::send::live_send_expiry(
-        lightwalletd_url,
-        network,
-        zcash_protocol::consensus::BlockHeight::from(stored.proposal.min_target_height()),
-    )
-    .await
-    {
-        Ok(live) => live,
-        Err(error) => {
-            return match finish_stored_proposal(stored.proposal_id, &stored.send_flow_id, true) {
-                Ok(()) => Err(error),
-                Err(cleanup_error) => Err(format!(
-                    "{error}; additionally failed to release proposal inputs: {cleanup_error}"
-                )),
-            };
-        }
-    };
+    let live_send =
+        match super::send::live_send_context(lightwalletd_url, network, &stored.proposal).await {
+            Ok(live_send) => live_send,
+            Err(error) => {
+                return match finish_stored_proposal(stored.proposal_id, &stored.send_flow_id, true)
+                {
+                    Ok(()) => Err(error),
+                    Err(cleanup_error) => Err(WalletFailure {
+                        message: format!(
+                        "{error}; additionally failed to release proposal inputs: {cleanup_error}"
+                    ),
+                        ..error
+                    }),
+                };
+            }
+        };
+    let runtime_network = live_send.network;
+    let live_expiry = live_send.expiry();
 
     let result = with_wallet_db_write_lock("pczt.create_pczt_from_proposal", || {
         // The live-tip request above yields to Dart. A concurrent cancel may
@@ -558,7 +605,8 @@ pub async fn create_pczt_from_proposal(
             );
         }
         let mut db = open_wallet_db(db_path, network)?;
-        let expiry = super::send::proposal_expiry(&network, &db, &stored.proposal, live_expiry)?;
+        let expiry =
+            super::send::proposal_expiry(&runtime_network, &db, &stored.proposal, live_expiry)?;
         db.lock_outputs(
             &super::send::proposal_input_refs(&stored.proposal),
             current_lock.owner,
@@ -576,7 +624,7 @@ pub async fn create_pczt_from_proposal(
         // that reaches here keeps the sender's.
         let pczt = zcb_create_pczt::<_, _, Infallible, _, Infallible, _>(
             &mut db,
-            &network,
+            &runtime_network,
             stored.account_id,
             stored.ovk_policy.to_ovk_policy(),
             &proposal_for_pczt,
@@ -597,10 +645,11 @@ pub async fn create_pczt_from_proposal(
         Ok(pczt_bytes) => Ok(pczt_bytes),
         Err(error) => {
             match finish_stored_proposal(stored.proposal_id, &stored.send_flow_id, true) {
-                Ok(()) => Err(error),
+                Ok(()) => Err(error.into()),
                 Err(cleanup_error) => Err(format!(
                     "{error}; additionally failed to release proposal inputs: {cleanup_error}"
-                )),
+                )
+                .into()),
             }
         }
     }
@@ -641,19 +690,16 @@ pub async fn create_tex_pczts_from_proposal(
         let _ = finish_stored_proposal(stored.proposal_id, &stored.send_flow_id, true);
         return Err("Proposal belongs to a different wallet database or network".to_string());
     }
-    let live_expiry = match super::send::live_send_expiry(
-        lightwalletd_url,
-        network,
-        zcash_protocol::consensus::BlockHeight::from(stored.proposal.min_target_height()),
-    )
-    .await
-    {
-        Ok(live) => live,
-        Err(error) => {
-            let _ = finish_stored_proposal(stored.proposal_id, &stored.send_flow_id, true);
-            return Err(error);
-        }
-    };
+    let live_send =
+        match super::send::live_send_context(lightwalletd_url, network, &stored.proposal).await {
+            Ok(live_send) => live_send,
+            Err(error) => {
+                let _ = finish_stored_proposal(stored.proposal_id, &stored.send_flow_id, true);
+                return Err(error.into());
+            }
+        };
+    let runtime_network = live_send.network;
+    let live_expiry_height = live_send.expiry_height;
 
     let result = with_wallet_db_write_lock("pczt.create_tex_pczts_from_proposal", || {
         let current_lock = stored_proposal_lock(stored.proposal_id, &stored.send_flow_id)?;
@@ -669,14 +715,10 @@ pub async fn create_tex_pczts_from_proposal(
         db.lock_outputs(
             &super::send::proposal_input_refs(&stored.proposal),
             current_lock.owner,
-            live_expiry.expiry_height,
+            live_expiry_height,
         )
         .map_err(|e| format!("Revalidate hardware proposal input locks: {e:?}"))?;
-        super::proposal_locks::update_expiry(
-            db_path,
-            current_lock.owner,
-            live_expiry.expiry_height,
-        )?;
+        super::proposal_locks::update_expiry(db_path, current_lock.owner, live_expiry_height)?;
 
         let first_step = stored.proposal.steps().first().clone();
         let first_proposal = singleton_proposal(&stored.proposal, first_step.clone())?;
@@ -685,11 +727,11 @@ pub async fn create_tex_pczts_from_proposal(
         let reserved_before = super::proposal_locks::reserved_ephemeral_addresses(db_path)?;
         let first_pczt = zcb_create_pczt::<_, _, Infallible, _, Infallible, _>(
             &mut db,
-            &network,
+            &runtime_network,
             stored.account_id,
             OvkPolicy::Sender,
             &first_proposal,
-            Some(live_expiry.expiry_height),
+            Some(live_expiry_height),
             BundlePadding::DEFAULT,
         );
         // The backend reserves the ephemeral address even when this step fails.
@@ -821,11 +863,11 @@ pub async fn create_tex_pczts_from_proposal(
         let second_proposal = singleton_proposal(&stored.proposal, second_step)?;
         let second_pczt = zcb_create_pczt::<_, _, Infallible, _, Infallible, _>(
             &mut db,
-            &network,
+            &runtime_network,
             stored.account_id,
             OvkPolicy::Sender,
             &second_proposal,
-            Some(live_expiry.expiry_height),
+            Some(live_expiry_height),
             BundlePadding::DEFAULT,
         )
         .map_err(|e| format!("Create TEX PCZT step 2 failed: {e}"))?;
@@ -859,6 +901,8 @@ pub async fn create_tex_pczts_from_proposal(
 /// safe to call for a proposal that has already been consumed or
 /// never existed.
 pub fn discard_proposal(proposal_id: u64, send_flow_id: &str) -> Result<(), String> {
+    #[cfg(feature = "bonsai-regtest")]
+    super::bonsai::discard(proposal_id, send_flow_id)?;
     discard_stored_proposal(proposal_id, send_flow_id)
 }
 
@@ -981,6 +1025,7 @@ fn checked_keystone_batch_signature_count(count: usize) -> Result<u32, WalletFai
 pub fn prepare_pczt_for_keystone_batch(
     pczt_bytes: &[u8],
 ) -> Result<KeystoneBatchPczt, WalletFailure> {
+    crate::wallet::keystone::ensure_supported_pczt(pczt_bytes)?;
     let pczt = pczt::Pczt::parse(pczt_bytes)
         .map_err(|e| format!("Parse PCZT for Keystone batch signing: {e:?}"))?;
     if !pczt.transparent().inputs().is_empty() {
@@ -1070,6 +1115,7 @@ fn apply_signer_redaction(pczt: pczt::Pczt, for_batch: bool) -> pczt::Pczt {
 /// Shared parser and serializer for [`redact_pczt_for_signer`] and
 /// [`redact_pczt_for_batch_signer`].
 fn redact_pczt_for_signer_inner(pczt_bytes: &[u8], for_batch: bool) -> Result<Vec<u8>, String> {
+    crate::wallet::keystone::ensure_supported_pczt(pczt_bytes)?;
     let pczt = pczt::Pczt::parse(pczt_bytes).map_err(|e| format!("Parse PCZT: {e:?}"))?;
 
     serialize_signer_view(apply_signer_redaction(pczt, for_batch))
@@ -1419,9 +1465,7 @@ fn pczt_broadcast_step(
     attempt: PcztBroadcastAttempt,
 ) -> PcztBroadcastStep {
     match attempt {
-        PcztBroadcastAttempt::Accepted if index + 1 < total_count => {
-            PcztBroadcastStep::Continue
-        }
+        PcztBroadcastAttempt::Accepted if index + 1 < total_count => PcztBroadcastStep::Continue,
         PcztBroadcastAttempt::Accepted => PcztBroadcastStep::Stop(PcztBroadcastPlan {
             persisted_prefix_len: index + 1,
             broadcasted_count: (index + 1) as u32,
@@ -1826,6 +1870,12 @@ async fn store_and_broadcast_pczts_inner(
 
     // Only unmined rounds need a live tip and expiry checks. Mined evidence is
     // already a completed submission, even after the original expiry height.
+    let unmined = prepared
+        .iter()
+        .zip(&mined)
+        .filter_map(|(item, mined)| (!*mined).then_some(&item.extracted.tx))
+        .collect::<Vec<_>>();
+    let unmined = unmined.as_slice();
     let expiry_scope = TipRequestScope::capture();
     let expiry_transport =
         match crate::wallet::sync_engine::open_isolated_lwd_transport(lightwalletd_url).await {
@@ -1834,21 +1884,23 @@ async fn store_and_broadcast_pczts_inner(
                 return rpc_failure(format!("Failed to open the broadcast route: {error}"));
             }
         };
-    let latest = match crate::wallet::sync_engine::latest_block_for_transaction_with_client(
+    let resolved = match crate::wallet::sync_engine::resolve_send_network_with_client(
         &mut CompactTxStreamerClient::new(expiry_transport.clone()),
         lightwalletd_url,
         network,
         expiry_scope,
+        |pending| batch_precedes_upgrade(unmined, pending),
     )
     .await
     {
-        Ok(latest) => latest,
+        Ok(resolved) => resolved,
         Err(error) => {
             return rpc_failure(format!(
                 "Failed to read the chain tip before broadcast: {error}"
             ));
         }
     };
+    let latest_height = u64::from(resolved.tip_height);
     // Ends a batch whose unsent rounds nodes would reject as expiring soon.
     let refuse_expired = |notice: BroadcastNotice| {
         let error = notice.sentence();
@@ -1880,17 +1932,10 @@ async fn store_and_broadcast_pczts_inner(
             None => Ok(result),
         }
     };
-    if let Some(error) = prepared.iter().zip(&mined).find_map(|(item, mined)| {
-        if *mined {
-            return None;
-        }
-        pczt_broadcast_expiry_error(
-            &network,
-            &item.extracted.txid,
-            u32::from(item.extracted.tx.expiry_height()),
-            latest.height,
-        )
-    }) {
+    if let Some(error) = unmined
+        .iter()
+        .find_map(|tx| pczt_broadcast_branch_and_expiry_error(&resolved.network, tx, latest_height))
+    {
         return refuse_expired(error);
     }
     let mut first_transport = Some((expiry_transport, expiry_scope));
@@ -1956,7 +2001,7 @@ async fn store_and_broadcast_pczts_inner(
                     network,
                     &item.extracted.tx,
                     &earlier,
-                    latest.height,
+                    latest_height,
                 )
                 .await
                 {
@@ -1986,7 +2031,7 @@ async fn store_and_broadcast_pczts_inner(
                         lightwalletd_url,
                         network,
                         tip_scope,
-                        &item.extracted.tx,
+                        unmined,
                     )
                     .await,
                 )
@@ -1998,7 +2043,7 @@ async fn store_and_broadcast_pczts_inner(
                 network,
                 &item.extracted.tx,
                 &earlier,
-                latest.height,
+                latest_height,
                 |dispatched| async move {
                     if let Some(precheck) = precheck {
                         confirm_pczt_submission(
@@ -2007,7 +2052,7 @@ async fn store_and_broadcast_pczts_inner(
                             lightwalletd_url,
                             network,
                             tip_scope,
-                            &item.extracted.tx,
+                            unmined,
                         )
                         .await?;
                     }
@@ -2101,7 +2146,7 @@ async fn store_and_broadcast_pczts_inner(
                             zcash_client_sqlite::ReceivedNoteId,
                         >(
                             transactional_db,
-                            &network,
+                            &resolved.network,
                             item.combined.clone(),
                             sapling_vks.as_ref().map(|(spend, output)| (spend, output)),
                             Some(&orchard_vk),
@@ -2130,7 +2175,7 @@ async fn store_and_broadcast_pczts_inner(
                         continue;
                     }
                     decrypt_and_store_transaction(
-                        &network,
+                        &resolved.network,
                         transactional_db,
                         &item.extracted.tx,
                         None,
@@ -2138,6 +2183,21 @@ async fn store_and_broadcast_pczts_inner(
                     .map_err(|error| {
                         AtomicPcztStoreError::Store(format!(
                             "Fallback-store broadcast PCZT round {}: {error}",
+                            index + 1
+                        ))
+                    })?;
+                    // Chain-style storage does not say this wallet built
+                    // the transaction. Without that, private status cannot
+                    // tell a transaction that is not mined yet from a
+                    // missing answer, and the sync fails on it.
+                    record_creation_of_fallback_round(
+                        transactional_db,
+                        &network,
+                        &item.extracted.tx,
+                    )
+                    .map_err(|error| {
+                        AtomicPcztStoreError::Store(format!(
+                            "Record creation of broadcast PCZT round {}: {error}",
                             index + 1
                         ))
                     })?;
@@ -2472,7 +2532,14 @@ enum PcztSubmissionError {
     Transport(tonic::Status),
 }
 
-/// [`pczt_broadcast_expiry_error`] against a fresh tip as the request leaves.
+fn batch_precedes_upgrade(txs: &[&Transaction], pending: PendingUpgrade) -> bool {
+    !txs.is_empty()
+        && txs
+            .iter()
+            .all(|tx| pending.allows(tx.consensus_branch_id(), tx.expiry_height()))
+}
+
+/// Check all unmined rounds against one fresh tip as the first request leaves.
 /// The authority and wallet waits before it, and the cached tip the first
 /// check can use, let a block land after that check.
 async fn ensure_pczt_submission_unexpired(
@@ -2480,14 +2547,14 @@ async fn ensure_pczt_submission_unexpired(
     lightwalletd_url: &str,
     network: WalletNetwork,
     tip_scope: TipRequestScope,
-    tx: &Transaction,
+    unmined: &[&Transaction],
 ) -> Result<(), PcztSubmissionError> {
-    let latest = crate::wallet::sync_engine::get_latest_block_recorded(
+    let resolved = crate::wallet::sync_engine::resolve_fresh_send_network_with_client(
         &mut CompactTxStreamerClient::new(transport.clone()),
         lightwalletd_url,
         network,
         tip_scope,
-        || false,
+        |pending| batch_precedes_upgrade(unmined, pending),
     )
     .await
     .map_err(|error| {
@@ -2495,15 +2562,83 @@ async fn ensure_pczt_submission_unexpired(
             "Failed to read the chain tip before broadcast: {error}"
         ))
     })?;
-    match pczt_broadcast_expiry_error(
-        &network,
-        &tx.txid(),
-        u32::from(tx.expiry_height()),
-        latest.height,
-    ) {
-        Some(error) => Err(PcztSubmissionError::Expired(error)),
-        None => Ok(()),
+    let height = u64::from(resolved.tip_height);
+    for tx in unmined {
+        if let Some(error) =
+            pczt_fresh_submission_future_branch_error(&resolved.network, tx, height)
+        {
+            return Err(PcztSubmissionError::TipUnavailable(error));
+        }
+        if let Some(error) = pczt_broadcast_branch_and_expiry_error(&resolved.network, tx, height) {
+            return Err(PcztSubmissionError::Expired(error));
+        }
     }
+    Ok(())
+}
+
+/// Refuses to submit a signed transaction whose consensus branch is not yet
+/// active at the server's fresh next block, so it is not broadcast into a node
+/// rejection that would be retained as an ambiguous spend.
+fn pczt_fresh_submission_future_branch_error<P: Parameters>(
+    network: &P,
+    tx: &Transaction,
+    current_height: u64,
+) -> Option<String> {
+    use zcash_protocol::consensus::{BlockHeight, BranchId};
+
+    let next_height = u32::try_from(current_height.saturating_add(1)).unwrap_or(u32::MAX);
+    let expected_branch = BranchId::for_height(network, BlockHeight::from_u32(next_height));
+    let tx_branch = tx.consensus_branch_id();
+    if tx_branch != expected_branch
+        && !crate::wallet::network::branch_precedes(tx_branch, expected_branch)
+    {
+        return Some(format!(
+            "Transaction consensus branch ({tx_branch:?}) is not yet active at next block {next_height} (expected {expected_branch:?}); try again after activation or switch server"
+        ));
+    }
+    None
+}
+
+/// Refuses a signed transaction whose consensus branch no longer matches the
+/// active/pending branch at `current_height + 1`, or whose expiry (capped at
+/// the branch boundary) would be rejected as expiring soon.
+fn pczt_broadcast_branch_and_expiry_error<P: Parameters>(
+    network: &P,
+    tx: &Transaction,
+    current_height: u64,
+) -> Option<BroadcastNotice> {
+    use crate::wallet::network_upgrade;
+    use zcash_protocol::consensus::{BlockHeight, BranchId};
+
+    let next_height = u32::try_from(current_height.saturating_add(1)).unwrap_or(u32::MAX);
+    let expected_branch = BranchId::for_height(network, BlockHeight::from_u32(next_height));
+    let tx_branch = tx.consensus_branch_id();
+    let expiry_height = u32::from(tx.expiry_height());
+    if crate::wallet::network::branch_precedes(tx_branch, expected_branch) {
+        return Some(BroadcastNotice::expired(
+            tx.txid().to_string(),
+            expiry_height,
+            current_height,
+        ));
+    }
+    // Only cap at expected_branch's end when the tx belongs to expected_branch;
+    // a newer-branch tx observed against a slightly stale cached tip (e.g. A-2)
+    // must not be falsely expired before the fresh pre-send check runs.
+    let effective_expiry = if tx_branch != expected_branch {
+        expiry_height
+    } else if expiry_height == 0 {
+        network_upgrade::next_activation_after(network, BlockHeight::from_u32(next_height))
+            .map_or(0, |next| {
+                u32::from((next - 1).max(BlockHeight::from_u32(next_height)))
+            })
+    } else {
+        u32::from(network_upgrade::cap_expiry_at_branch_end(
+            network,
+            BlockHeight::from_u32(next_height),
+            BlockHeight::from_u32(expiry_height),
+        ))
+    };
+    pczt_broadcast_expiry_error(network, &tx.txid(), effective_expiry, current_height)
 }
 
 /// Reserving waits only while another writer holds the wallet, so a wait
@@ -2518,9 +2653,10 @@ async fn precheck_pczt_submission(
     lightwalletd_url: &str,
     network: WalletNetwork,
     tip_scope: TipRequestScope,
-    tx: &Transaction,
+    unmined: &[&Transaction],
 ) -> Result<std::time::Instant, PcztSubmissionError> {
-    ensure_pczt_submission_unexpired(transport, lightwalletd_url, network, tip_scope, tx).await?;
+    ensure_pczt_submission_unexpired(transport, lightwalletd_url, network, tip_scope, unmined)
+        .await?;
     Ok(std::time::Instant::now())
 }
 
@@ -2532,10 +2668,10 @@ async fn confirm_pczt_submission(
     lightwalletd_url: &str,
     network: WalletNetwork,
     tip_scope: TipRequestScope,
-    tx: &Transaction,
+    unmined: &[&Transaction],
 ) -> Result<(), PcztSubmissionError> {
     if precheck?.elapsed() >= SUBMISSION_TIP_STALE_AFTER {
-        ensure_pczt_submission_unexpired(transport, lightwalletd_url, network, tip_scope, tx)
+        ensure_pczt_submission_unexpired(transport, lightwalletd_url, network, tip_scope, unmined)
             .await?;
     }
     Ok(())
@@ -2577,6 +2713,22 @@ mod tests {
     use super::*;
     use zcash_client_backend::data_api::{WalletRead, WalletWrite};
     use zcash_protocol::consensus::BlockHeight;
+
+    #[test]
+    fn rejects_bonsai_before_preparing_keystone_signer_views() {
+        let bytes = b"PCZT\x04\x00\x00\x00";
+        let expected = "Keystone Bonsai signing is not supported";
+        assert_eq!(
+            prepare_pczt_for_keystone_batch(bytes).unwrap_err().message,
+            expected
+        );
+        assert_eq!(redact_pczt_for_signer(bytes).unwrap_err(), expected);
+        assert_eq!(redact_pczt_for_batch_signer(bytes).unwrap_err(), expected);
+        assert_eq!(
+            prepare_tex_pczt_for_keystone(bytes, WalletNetwork::Regtest, None).unwrap_err(),
+            expected,
+        );
+    }
 
     fn expiry_message<P: Parameters>(
         network: &P,
@@ -2635,7 +2787,7 @@ mod tests {
             &server.url,
             WalletNetwork::Main,
             scope,
-            &tx,
+            &[&tx],
         )
         .await
         .unwrap_err();
@@ -2647,6 +2799,171 @@ mod tests {
         }
         assert_eq!(server.count("/GetLatestBlock"), 1);
         assert_eq!(server.count("/SendTransaction"), 0);
+    }
+
+    #[test]
+    fn pczt_broadcast_rejects_stale_branch_and_holds_uncapped_tx_near_runtime_upgrade() {
+        use zcash_primitives::transaction::{Authorized, TransactionData, TxVersion};
+        use zcash_protocol::consensus::BranchId;
+
+        let tip = 3_500_000u32;
+        let tx = TransactionData::<Authorized>::from_parts(
+            TxVersion::V5,
+            BranchId::Nu6_3,
+            0,
+            BlockHeight::from_u32(tip + 40),
+            None,
+            None,
+            None,
+            None,
+        )
+        .freeze()
+        .unwrap();
+
+        // Active runtime NU7 rejects a tx signed on NU6.3 with the localized expired notice.
+        let active_nu7 = crate::wallet::network::RuntimeNetwork::with_upgrade_activation(
+            WalletNetwork::Main,
+            zcash_protocol::consensus::NetworkUpgrade::Nu7,
+            BlockHeight::from_u32(3_428_144),
+        );
+        let notice =
+            pczt_broadcast_branch_and_expiry_error(&active_nu7, &tx, u64::from(tip)).unwrap();
+        assert_eq!(notice.kind, "expired");
+
+        // Pending runtime NU7 two blocks ahead holds an uncapped NU6.3 tx.
+        let pending_nu7 = crate::wallet::network::RuntimeNetwork::with_upgrade_activation(
+            WalletNetwork::Main,
+            zcash_protocol::consensus::NetworkUpgrade::Nu7,
+            BlockHeight::from_u32(tip + 2),
+        );
+        let notice =
+            pczt_broadcast_branch_and_expiry_error(&pending_nu7, &tx, u64::from(tip)).unwrap();
+        assert_eq!(
+            notice.sentence(),
+            crate::wallet::network_upgrade::SEND_HOLD_MESSAGE
+        );
+
+        // Pending runtime NU7 well outside the hold window still allows broadcast.
+        let distant_nu7 = crate::wallet::network::RuntimeNetwork::with_upgrade_activation(
+            WalletNetwork::Main,
+            zcash_protocol::consensus::NetworkUpgrade::Nu7,
+            BlockHeight::from_u32(tip + 20),
+        );
+        assert!(
+            pczt_broadcast_branch_and_expiry_error(&distant_nu7, &tx, u64::from(tip)).is_none()
+        );
+
+        // Zero-expiry tx is also held when an upgrade is imminent.
+        let zero_expiry_tx = TransactionData::<Authorized>::from_parts(
+            TxVersion::V5,
+            BranchId::Nu6_3,
+            0,
+            BlockHeight::from_u32(0),
+            None,
+            None,
+            None,
+            None,
+        )
+        .freeze()
+        .unwrap();
+        let notice =
+            pczt_broadcast_branch_and_expiry_error(&pending_nu7, &zero_expiry_tx, u64::from(tip))
+                .unwrap();
+        assert_eq!(
+            notice.sentence(),
+            crate::wallet::network_upgrade::SEND_HOLD_MESSAGE
+        );
+
+        // Newer-branch tx (NU7) checked against a slightly stale cached tip (A - 2)
+        // is not falsely expired or capped at the old branch boundary.
+        let newer_branch_tx = TransactionData::<Authorized>::from_parts(
+            TxVersion::V5,
+            BranchId::Nu7,
+            0,
+            BlockHeight::from_u32(tip + 40),
+            None,
+            None,
+            None,
+            None,
+        )
+        .freeze()
+        .unwrap();
+        assert!(pczt_broadcast_branch_and_expiry_error(
+            &pending_nu7,
+            &newer_branch_tx,
+            u64::from(tip)
+        )
+        .is_none());
+        // The fresh pre-submission check must refuse that future-branch tx
+        // before calling SendTransaction.
+        assert!(pczt_fresh_submission_future_branch_error(
+            &pending_nu7,
+            &newer_branch_tx,
+            u64::from(tip)
+        )
+        .is_some());
+        assert!(pczt_fresh_submission_future_branch_error(
+            &pending_nu7,
+            &newer_branch_tx,
+            u64::from(tip + 1)
+        )
+        .is_none());
+    }
+
+    #[tokio::test]
+    async fn pczt_fresh_submission_refuses_future_branch_before_broadcast() {
+        use crate::network_privacy;
+        use zcash_primitives::transaction::{Authorized, TransactionData, TxVersion};
+        use zcash_protocol::consensus::BranchId;
+
+        let _route = network_privacy::test_route_policy::lock_route_policy();
+        let tip = 3_600_000u32;
+        let server =
+            crate::wallet::sync_engine::test_lwd::CapturingLwd::start_for_broadcast(u64::from(tip))
+                .await;
+        let scope = TipRequestScope::capture();
+        let transport = crate::wallet::sync_engine::open_isolated_lwd_transport(&server.url)
+            .await
+            .unwrap();
+        let signed = |branch, expiry| {
+            TransactionData::<Authorized>::from_parts(
+                TxVersion::V5,
+                branch,
+                0,
+                BlockHeight::from_u32(expiry),
+                None,
+                None,
+                None,
+                None,
+            )
+            .freeze()
+            .unwrap()
+        };
+        let first = signed(BranchId::Nu7, tip + 40);
+        let nu8_tx = signed(BranchId::Nu8, tip + 40);
+        let pending = PendingUpgrade::for_test(WalletNetwork::Main, tip, tip + 50);
+        assert!(batch_precedes_upgrade(&[&first], pending));
+        for expiry in [0, tip + 50, tip + 51] {
+            let later = signed(BranchId::Nu7, expiry);
+            assert!(!batch_precedes_upgrade(&[&first, &later], pending));
+        }
+        assert!(!batch_precedes_upgrade(&[&first, &nu8_tx], pending));
+
+        let error = ensure_pczt_submission_unexpired(
+            &transport,
+            &server.url,
+            WalletNetwork::Main,
+            scope,
+            &[&first, &nu8_tx],
+        )
+        .await
+        .unwrap_err();
+        match error {
+            PcztSubmissionError::TipUnavailable(message) => {
+                assert!(message.contains("not yet active"), "{message}");
+            }
+            _ => panic!("future-branch tx must be refused before broadcast"),
+        }
     }
 
     #[test]
@@ -2978,6 +3295,69 @@ mod tests {
         assert_eq!(db.chain_height().unwrap(), Some(BlockHeight::from_u32(110)));
     }
 
+    /// A hardware round kept through chain-style storage still records that
+    /// this wallet built it, so its private status lookup carries a creation
+    /// bound: without one, a transaction that is not mined yet fails the sync.
+    #[test]
+    fn a_fallback_stored_round_keeps_a_creation_bound() {
+        use zcash_client_backend::data_api::status::{
+            TransactionStatusMode, TransactionStatusRead, TransactionStatusWork,
+        };
+        use zcash_client_backend::data_api::wallet::decrypt_and_store_transaction;
+        use zcash_primitives::transaction::{Authorized, TransactionData, TxVersion};
+        use zcash_protocol::consensus::BranchId;
+
+        let network = WalletNetwork::Regtest;
+        let temp_dir = tempfile::tempdir().unwrap();
+        let db_path = temp_dir.path().join("wallet.db");
+        let db_path = db_path.to_str().unwrap();
+        let seed = crate::wallet::keys::mnemonic_to_seed(&crate::wallet::keys::generate_mnemonic())
+            .unwrap();
+        crate::wallet::keys::init_db_and_create_account(db_path, network, &seed, Some(100), "test")
+            .unwrap();
+        let mut db = open_wallet_db(db_path, network).unwrap();
+        db.update_chain_tip(BlockHeight::from_u32(110)).unwrap();
+        db.set_status_mode(TransactionStatusMode::Private);
+
+        let tx_expiring_at = |expiry| {
+            TransactionData::<Authorized>::from_parts(
+                TxVersion::V5,
+                BranchId::Nu5,
+                0,
+                BlockHeight::from_u32(expiry),
+                None,
+                None,
+                None,
+                None,
+            )
+            .freeze()
+            .unwrap()
+        };
+        let bound = |db: &crate::wallet::sync::WalletDatabase, txid| match db
+            .transaction_status_work_for(txid)
+            .unwrap()
+        {
+            TransactionStatusWork::Private(request) => request.earliest_possible_inclusion(),
+            TransactionStatusWork::Public(_) => panic!("status work is private"),
+        };
+
+        let tx = tx_expiring_at(150);
+        let expected = earliest_inclusion_bound(&network, &tx).unwrap();
+        assert!(expected < tx.expiry_height());
+        decrypt_and_store_transaction(&network, &mut db, &tx, None).unwrap();
+        assert_eq!(bound(&db, tx.txid()), None, "chain-style storage alone");
+        record_creation_of_fallback_round(&mut db, &network, &tx).unwrap();
+        let recorded = bound(&db, tx.txid()).expect("a creation bound");
+        assert!(recorded <= expected);
+
+        // Without an expiry height nothing bounds when it was built.
+        let unbounded = tx_expiring_at(0);
+        assert_eq!(earliest_inclusion_bound(&network, &unbounded), None);
+        decrypt_and_store_transaction(&network, &mut db, &unbounded, None).unwrap();
+        record_creation_of_fallback_round(&mut db, &network, &unbounded).unwrap();
+        assert_eq!(bound(&db, unbounded.txid()), None);
+    }
+
     #[test]
     fn orchard_circuit_version_follows_consensus_branch() {
         use zcash_protocol::consensus::BranchId;
@@ -3146,27 +3526,20 @@ mod tests {
         let capped_expiry = activation - 1;
 
         // Built at A - 5, the last tip a capped expiry still clears.
-        assert!(expiry_message(
-            &network,
-            &txid,
-            capped_expiry,
-            u64::from(activation - 5),
-        )
-        .is_none());
+        assert!(
+            expiry_message(&network, &txid, capped_expiry, u64::from(activation - 5),).is_none()
+        );
         // One block arrived during device approval.
         assert_eq!(
             expiry_message(&network, &txid, capped_expiry, u64::from(activation - 4)),
             Some(crate::wallet::network_upgrade::SEND_HOLD_MESSAGE.to_string())
         );
         // Once its last block is the tip, a new transaction can target NU7.
-        assert!(expiry_message(
-            &network,
-            &txid,
-            capped_expiry,
-            u64::from(activation - 1),
-        )
-        .unwrap()
-        .contains("expired before broadcast"));
+        assert!(
+            expiry_message(&network, &txid, capped_expiry, u64::from(activation - 1),)
+                .unwrap()
+                .contains("expired before broadcast")
+        );
     }
 
     #[test]
@@ -4212,7 +4585,10 @@ mod tests {
                 .await
                 .unwrap_err();
 
-        assert!(error.contains(PAYMENT_LINK_CLAIM_PCZT_REFUSAL), "{error}");
+        assert!(
+            error.message.contains(PAYMENT_LINK_CLAIM_PCZT_REFUSAL),
+            "{error}"
+        );
         let store = PROPOSAL_STORE.lock().unwrap();
         assert!(!store.proposals.contains_key(&id));
         assert!(!store.locks.contains_key(&id));

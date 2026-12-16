@@ -1,3 +1,7 @@
+import '../../../home/widgets/home_balance_breakdown.dart'
+    show homeShowsQuantumSafe;
+import '../../../quantum_safe/quantum_safe_move_in.dart'
+    show kQuantumSafeStorageRoute;
 import '../../../../core/l10n/l10n.dart';
 import '../../../../core/layout/mobile/mobile_navigation_scope.dart';
 
@@ -5,6 +9,7 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart' show ThemeMode;
+import 'package:flutter/rendering.dart' show ScrollCacheExtent;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -102,6 +107,10 @@ class MobileSettingsScreen extends ConsumerWidget {
           MobileTopNav.back(title: context.l10n.navSettings),
           Expanded(
             child: ListView(
+              // The list is a few screens long: built whole, a row another
+              // screen opens Settings at (SettingsFocusTarget) is there to
+              // scroll to.
+              scrollCacheExtent: const ScrollCacheExtent.viewport(10),
               padding: EdgeInsets.fromLTRB(
                 AppSpacing.sm,
                 AppSpacing.s,
@@ -178,6 +187,19 @@ class MobileSettingsScreen extends ConsumerWidget {
                           ? () => context.push('/settings/viewing-key')
                           : null,
                     ),
+                    if (homeShowsQuantumSafe(ref))
+                      MobileListRow(
+                        key: const ValueKey(
+                          'mobile_settings_quantum_safe_storage_row',
+                        ),
+                        leading: _RowIcon(AppIcons.transparentBalance),
+                        label: context.l10n.postQuantumNav,
+                        minRowHeight: _settingsRowHeight,
+                        textStyle: settingsRowStyle,
+                        chevronColor: settingsChevronColor,
+                        showChevron: true,
+                        onTap: () => context.push(kQuantumSafeStorageRoute),
+                      ),
                     MobileListRow(
                       leading: _RowIcon(AppIcons.lock),
                       label: context.l10n.settingsRowChangePasscode,

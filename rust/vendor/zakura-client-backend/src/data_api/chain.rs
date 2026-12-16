@@ -235,7 +235,7 @@ pub trait BlockSource {
         with_block: F,
     ) -> Result<(), error::Error<WalletErrT, Self::Error>>
     where
-        F: FnMut(CompactBlock) -> Result<(), error::Error<WalletErrT, Self::Error>>;
+        F: FnMut(&CompactBlock) -> Result<(), error::Error<WalletErrT, Self::Error>>;
 }
 
 /// `BlockCache` is a trait that extends `BlockSource` and defines methods for managing
@@ -267,7 +267,7 @@ pub trait BlockSource {
 /// #            _with_block: F,
 /// #        ) -> Result<(), error::Error<WalletErrT, Self::Error>>
 /// #        where
-/// #            F: FnMut(CompactBlock) -> Result<(), error::Error<WalletErrT, Self::Error>>,
+/// #            F: FnMut(&CompactBlock) -> Result<(), error::Error<WalletErrT, Self::Error>>,
 /// #        {
 /// #            Ok(())
 /// #        }
@@ -677,7 +677,7 @@ pub struct BlockDecryption<AccountId: Copy + Eq + std::hash::Hash + Send + Sync 
     blocks: Vec<DecryptedBlock>,
     /// The encoded viewing keys the decryption used, so that a scan after an account
     /// change decrypts again.
-    encoded_ufvks: HashMap<AccountId, String>,
+    encoded_ufvks: Option<HashMap<AccountId, String>>,
     scanning_keys: ScanningKeys<AccountId, (AccountId, Scope)>,
     runners: BatchRunners<(AccountId, Scope), (), (), ()>,
 }
@@ -721,7 +721,7 @@ where
         Some(from_height),
         Some(limit),
         |block| {
-            blocks.push(DecryptedBlock::new(params, &block));
+            blocks.push(DecryptedBlock::new(params, block));
             runners.add_block(params, block).map_err(|e| e.into())
         },
     )?;
@@ -782,6 +782,7 @@ where
         account_ufvks_for_range(&*data_db, from_height, limit).map_err(Error::Wallet)?;
     let scan_pass = if decryption.from_height == from_height
         && decryption.limit == limit
+        && decryption.encoded_ufvks.is_some()
         && decryption.encoded_ufvks == encode_ufvks(params, &current_ufvks)
     {
         let BlockDecryption {
@@ -797,7 +798,7 @@ where
             from_height,
             limit,
             &scanning_keys,
-            runners,
+            Some(runners),
             Some(&blocks),
         )?
     } else {
@@ -825,10 +826,10 @@ where
 fn encode_ufvks<ParamsT: consensus::Parameters, AccountId: Copy + Eq + std::hash::Hash>(
     params: &ParamsT,
     account_ufvks: &HashMap<AccountId, UnifiedFullViewingKey>,
-) -> HashMap<AccountId, String> {
+) -> Option<HashMap<AccountId, String>> {
     account_ufvks
         .iter()
-        .map(|(account, ufvk)| (*account, ufvk.encode(params)))
+        .map(|(account, ufvk)| ufvk.encode(params).ok().map(|encoded| (*account, encoded)))
         .collect()
 }
 
@@ -897,11 +898,15 @@ where
     IvkTag: Copy + std::hash::Hash + Eq + Send + 'static,
 {
     let mut runners = BatchRunners::<_, (), (), ()>::for_keys(100, scanning_keys);
+    let mut decrypted_blocks = Vec::new();
 
     block_source.with_blocks::<_, <DbT as WalletRead>::Error>(
         Some(from_height),
         Some(limit),
-        |block| runners.add_block(params, block).map_err(|e| e.into()),
+        |block| {
+            decrypted_blocks.push(DecryptedBlock::new(params, &block));
+            runners.add_block(params, block).map_err(|e| e.into())
+        },
     )?;
     runners.flush();
 
@@ -912,11 +917,28 @@ where
         from_height,
         limit,
         scanning_keys,
-        runners,
-        None,
+        Some(runners),
+        Some(&decrypted_blocks),
     )? {
         ScanPass::Scanned(scan_summary, scanned_blocks) => Ok((scan_summary, scanned_blocks)),
-        ScanPass::Stale => unreachable!("a scan pass without decrypted blocks is never stale"),
+        // If the block source changed between the decryption and scanning traversals, fall back
+        // to a single-pass scan without pre-queued runners so every block read is trial-decrypted
+        // directly and no replacement or appended block can silently skip decryption.
+        ScanPass::Stale => match scan_with_runners(
+            params,
+            block_source,
+            data_db,
+            from_height,
+            limit,
+            scanning_keys,
+            None,
+            None,
+        )? {
+            ScanPass::Scanned(scan_summary, scanned_blocks) => Ok((scan_summary, scanned_blocks)),
+            ScanPass::Stale => {
+                unreachable!("a single-pass scan without decrypted blocks is never stale")
+            }
+        },
     }
 }
 
@@ -933,8 +955,8 @@ enum ScanPass<AccountId> {
 /// block whose decryption the runners do not hold.
 struct StaleDecryption;
 
-/// The scanning half of [`scan_blocks`], with the blocks' trial decryption already queued
-/// on `runners`.
+/// The scanning half of [`scan_blocks`], with the blocks' trial decryption optionally already
+/// queued on `runners`.
 ///
 /// If `decrypted_blocks` is given, `runners` hold the decryption of these blocks, in order.
 /// The pass then compares each block it reads, with its ZIP 212 enforcement under
@@ -949,7 +971,7 @@ fn scan_with_runners<ParamsT, DbT, BlockSourceT, IvkTag>(
     from_height: BlockHeight,
     limit: usize,
     scanning_keys: &ScanningKeys<<DbT as WalletRead>::AccountId, IvkTag>,
-    mut runners: BatchRunners<IvkTag, (), (), ()>,
+    mut runners: Option<BatchRunners<IvkTag, (), (), ()>>,
     decrypted_blocks: Option<&[DecryptedBlock]>,
 ) -> Result<
     ScanPass<<DbT as WalletRead>::AccountId>,
@@ -978,9 +1000,9 @@ where
     let read = block_source.with_blocks::<_, StaleDecryption>(
         Some(from_height),
         Some(limit),
-        |block: CompactBlock| {
+        |block: &CompactBlock| {
             if decrypted_blocks.is_some_and(|decrypted| {
-                decrypted.get(scanned_blocks.len()) != Some(&DecryptedBlock::new(params, &block))
+                decrypted.get(scanned_blocks.len()) != Some(&DecryptedBlock::new(params, block))
             }) {
                 return Err(Error::Wallet(StaleDecryption));
             }
@@ -992,7 +1014,7 @@ where
                 scanning_keys,
                 &nullifiers,
                 prior_block_metadata.as_ref(),
-                Some(&mut runners),
+                runners.as_mut(),
             )
             .map_err(Error::Scan)?;
 
@@ -1047,9 +1069,179 @@ pub mod testing {
             _with_row: F,
         ) -> Result<(), Error<DbErrT, Infallible>>
         where
-            F: FnMut(CompactBlock) -> Result<(), Error<DbErrT, Infallible>>,
+            F: FnMut(&CompactBlock) -> Result<(), Error<DbErrT, Infallible>>,
         {
             Ok(())
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::{cell::Cell, convert::Infallible};
+
+    use sapling::{Nullifier, zip32::ExtendedSpendingKey};
+    use zcash_protocol::{
+        consensus::{BlockHeight, Network, NetworkUpgrade, Parameters},
+        value::Zatoshis,
+    };
+
+    use super::{BlockSource, error::Error, scan_blocks};
+    use crate::{
+        data_api::testing::MockWalletDb,
+        keys::UnifiedFullViewingKey,
+        proto::compact_formats::CompactBlock,
+        scanning::{ScanningKeys, testing::fake_compact_block},
+    };
+    use zcash_primitives::block::BlockHash;
+
+    struct MutatingBlockSource {
+        calls: Cell<usize>,
+        passes: Vec<Vec<CompactBlock>>,
+    }
+
+    impl MutatingBlockSource {
+        fn new(passes: Vec<Vec<CompactBlock>>) -> Self {
+            Self {
+                calls: Cell::new(0),
+                passes,
+            }
+        }
+    }
+
+    impl BlockSource for MutatingBlockSource {
+        type Error = Infallible;
+
+        fn with_blocks<F, DbErrT>(
+            &self,
+            from_height: Option<BlockHeight>,
+            limit: Option<usize>,
+            mut with_row: F,
+        ) -> Result<(), Error<DbErrT, Infallible>>
+        where
+            F: FnMut(&CompactBlock) -> Result<(), Error<DbErrT, Infallible>>,
+        {
+            let idx = self.calls.get();
+            self.calls.set(idx + 1);
+            let blocks = self
+                .passes
+                .get(idx)
+                .or_else(|| self.passes.last())
+                .expect("at least one pass");
+            let mut count = 0usize;
+            for block in blocks {
+                if from_height.is_some_and(|h| block.height() < h) {
+                    continue;
+                }
+                if limit.is_some_and(|l| count >= l) {
+                    break;
+                }
+                with_row(block)?;
+                count += 1;
+            }
+            Ok(())
+        }
+    }
+
+    fn test_sapling_ufvk() -> (
+        sapling::zip32::DiversifiableFullViewingKey,
+        UnifiedFullViewingKey,
+    ) {
+        let extsk = ExtendedSpendingKey::master(&[0x42; 32]);
+        let dfvk = extsk.to_diversifiable_full_viewing_key();
+        use zcash_address::unified::{Encoding, Fvk, Revision, Ufvk, Uitem};
+        let key = Ufvk::try_from_items(
+            Revision::R0,
+            vec![Uitem::Data(Fvk::Sapling(dfvk.to_bytes()))],
+        )
+        .unwrap();
+        let ufvk = UnifiedFullViewingKey::parse(&key).unwrap();
+        (dfvk, ufvk)
+    }
+
+    fn empty_compact_block(
+        height: BlockHeight,
+        prev_hash: BlockHash,
+        hash_byte: u8,
+    ) -> CompactBlock {
+        CompactBlock {
+            height: height.into(),
+            hash: vec![hash_byte; 32],
+            prev_hash: prev_hash.0.to_vec(),
+            chain_metadata: Some(crate::proto::compact_formats::ChainMetadata {
+                sapling_commitment_tree_size: 0,
+                orchard_commitment_tree_size: 0,
+                ..Default::default()
+            }),
+            ..Default::default()
+        }
+    }
+
+    #[test]
+    fn scan_blocks_redecrypts_when_block_is_replaced_between_passes() {
+        let params = Network::TestNetwork;
+        let height = params.activation_height(NetworkUpgrade::Sapling).unwrap() + 10;
+        let (dfvk, ufvk) = test_sapling_ufvk();
+        let keys = ScanningKeys::from_account_ufvks([(0u32, ufvk.clone())]);
+        let wallet = MockWalletDb::from_account_ufvks(params, [(0u32, ufvk)]);
+
+        let pass1_empty = empty_compact_block(height, BlockHash([0u8; 32]), 0xaa);
+        let pass2_with_note = fake_compact_block(
+            height,
+            BlockHash([0u8; 32]),
+            Nullifier([1u8; 32]),
+            &dfvk,
+            Zatoshis::const_from_u64(10_000),
+            false,
+            Some((0, 0)),
+        );
+        assert_ne!(pass1_empty.hash(), pass2_with_note.hash());
+
+        // Pass 1 sees the empty block; pass 2 sees the replacement block containing a wallet note;
+        // pass 3 (single-pass fallback) also sees the replacement block and must decrypt the note.
+        let source = MutatingBlockSource::new(vec![
+            vec![pass1_empty],
+            vec![pass2_with_note.clone()],
+            vec![pass2_with_note],
+        ]);
+
+        let (summary, scanned) = scan_blocks(&params, &source, &wallet, height, 1, &keys).unwrap();
+        assert_eq!(source.calls.get(), 3);
+        assert_eq!(scanned.len(), 1);
+        assert_eq!(summary.received_sapling_note_count(), 1);
+    }
+
+    #[test]
+    fn scan_blocks_redecrypts_when_block_is_appended_between_passes() {
+        let params = Network::TestNetwork;
+        let h1 = params.activation_height(NetworkUpgrade::Sapling).unwrap() + 20;
+        let h2 = h1 + 1;
+        let (dfvk, ufvk) = test_sapling_ufvk();
+        let keys = ScanningKeys::from_account_ufvks([(0u32, ufvk.clone())]);
+        let wallet = MockWalletDb::from_account_ufvks(params, [(0u32, ufvk)]);
+
+        let b1 = empty_compact_block(h1, BlockHash([0u8; 32]), 0x11);
+        let b2_with_note = fake_compact_block(
+            h2,
+            b1.hash(),
+            Nullifier([2u8; 32]),
+            &dfvk,
+            Zatoshis::const_from_u64(25_000),
+            false,
+            Some((0, 0)),
+        );
+
+        // Pass 1 sees only h1; pass 2 sees h1 + newly appended h2 containing a wallet note;
+        // pass 3 (single-pass fallback) scans both h1 and h2 and must decrypt the note in h2.
+        let source = MutatingBlockSource::new(vec![
+            vec![b1.clone()],
+            vec![b1.clone(), b2_with_note.clone()],
+            vec![b1, b2_with_note],
+        ]);
+
+        let (summary, scanned) = scan_blocks(&params, &source, &wallet, h1, 2, &keys).unwrap();
+        assert_eq!(source.calls.get(), 3);
+        assert_eq!(scanned.len(), 2);
+        assert_eq!(summary.received_sapling_note_count(), 1);
     }
 }

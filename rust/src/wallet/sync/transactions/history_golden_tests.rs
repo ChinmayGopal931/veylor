@@ -890,6 +890,87 @@ fn golden_funding_step_is_hidden_and_paired_after_the_limit() {
     );
 }
 
+/// A hardware wallet's two rounds are stored one at a time, so their creation
+/// times differ. The payment still spends the funding step's ephemeral
+/// output, which pairs them: one row carrying both fees.
+#[test]
+fn golden_funding_step_pairs_by_its_spend_when_creation_times_differ() {
+    let mut w = wallet();
+    tex_pair(&mut w, 0xa2, 0xa1, 0, 10_010_000, (40_000, 10_000));
+    w.set(0xa1, "created = '2026-04-28T13:03:07Z'");
+    let paired = "a1 sent 10000000 pool=transparent/transparent fee=Known:50000 incl=0 \
+         complete=1 prov=0 mined=0 delta=-10010000 t=1 parent=a2@Some(0)/Some(false)";
+    check("all", w.rows(w.a, &[0xa1, 0xa2]), paired);
+    check("recent", w.all_rows(w.a, Some(1)), paired);
+}
+
+/// Under Private queries, a pair this wallet holds no construction record of
+/// (sent from another device, or stored through the chain-style fallback) is
+/// provisional until private recovery covers it. The funding step then read
+/// as a second row, an unknown transaction with no amount, beside the
+/// payment. The spend links them from the start, in every read.
+#[test]
+fn golden_unrecorded_funding_step_is_hidden_under_private_queries() {
+    use zcash_client_backend::data_api::transparent_ledger::TransparentLedgerMode;
+
+    let mut w = wallet();
+    tex_pair(&mut w, 0xa2, 0xa1, 0, 10_010_000, (40_000, 10_000));
+    let conn = Connection::open(&w.path).unwrap();
+    conn.execute_batch(
+        "UPDATE transactions SET created = NULL, target_height = NULL;
+         DELETE FROM sent_notes;
+         UPDATE tpir_meta SET applied_mode = 2;",
+    )
+    .unwrap();
+    let _mode = crate::wallet::sync_engine::enhancement::test_mode::set(
+        &w.path,
+        TransparentLedgerMode::PrivateRequired,
+    );
+    let account = w.a.expose_uuid().to_string();
+    let rows = |limit| -> Vec<String> {
+        get_transaction_history(&w.path, NETWORK, limit, &account)
+            .unwrap()
+            .iter()
+            .filter(|row| ["a1", "a2"].contains(&tag(&row.txid_hex)))
+            .map(row_line)
+            .collect()
+    };
+    for (stage, parent) in [("pending", "Some(0)"), ("funding mined", "Some(190)")] {
+        let payment = format!(
+            "a1 sent 10000000 pool=unknown/- fee=Known:50000 incl=0 complete=0 prov=1 mined=0 \
+             delta=-10010000 t=0 parent=a2@{parent}/Some(false)"
+        );
+        for limit in [None, Some(5)] {
+            check(stage, rows(limit), &payment);
+        }
+        w.set(
+            0xa2,
+            "mined_height = 190, tx_index = 1, min_observed_height = 190",
+        );
+    }
+}
+
+/// Another transaction spending an ephemeral output later, with its own
+/// expiry, is not that output's payment round.
+#[test]
+fn golden_a_later_spend_of_an_ephemeral_output_is_not_paired() {
+    let mut w = wallet();
+    tex_pair(&mut w, 0xa2, 0xa1, 0, 10_010_000, (40_000, 10_000));
+    w.set(
+        0xa1,
+        &format!(
+            "created = '2026-04-28T13:03:07Z', expiry_height = {}",
+            TIP + 80
+        ),
+    );
+    check(
+        "rows",
+        w.rows(w.a, &[0xa1, 0xa2]),
+        "a1 sent 10000000 pool=transparent/transparent fee=Known:10000 incl=0 complete=1 prov=0 \
+         mined=0 delta=-10010000 t=1",
+    );
+}
+
 /// Was `history_pairs_suppressed_funding_fees_by_transparent_amount`.
 #[test]
 fn golden_funding_fees_pair_by_transparent_amount() {
@@ -2841,6 +2922,76 @@ fn golden_shared_or_mixed_funding_keeps_receipts_incomplete() {
     );
 }
 
+#[cfg(unix)]
+#[test]
+fn activity_reads_preserve_the_wallets_shared_lock_in_wal_mode() {
+    use crate::wallet::sync_engine::transparent_details;
+    use std::{fs::File, os::fd::AsRawFd, process::Command};
+
+    const PROBE_PATH: &str = "VIZOR_TEST_ACTIVITY_WAL_LOCK_DB";
+    if let Some(path) = std::env::var_os(PROBE_PATH) {
+        // POSIX reports conflicts with other processes, so inspect the main
+        // database from a child. F_GETLK only queries, it never takes a lock.
+        let file = File::open(path).unwrap();
+        // SAFETY: all-zero is a valid initial flock (a whole-file range).
+        let mut lock: libc::flock = unsafe { std::mem::zeroed() };
+        lock.l_type = libc::F_WRLCK as _;
+        lock.l_whence = libc::SEEK_SET as _;
+        // SAFETY: the descriptor is open and the output pointer is valid.
+        let result = unsafe { libc::fcntl(file.as_raw_fd(), libc::F_GETLK, &mut lock) };
+        assert_ne!(result, -1, "{}", std::io::Error::last_os_error());
+        assert_eq!(lock.l_type, libc::F_RDLCK as libc::c_short);
+        return;
+    }
+
+    let w = wallet();
+    let mode: String = w
+        .conn
+        .pragma_query_value(None, "journal_mode", |r| r.get(0))
+        .unwrap();
+    assert_eq!(mode, "wal");
+    let assert_shared_lock = |stage: &str| {
+        let test = "wallet::sync::transactions::history_golden_tests::activity_reads_preserve_the_wallets_shared_lock_in_wal_mode";
+        let probe = Command::new(std::env::current_exe().unwrap())
+            .args(["--exact", test])
+            .env(PROBE_PATH, &w.path)
+            .output()
+            .unwrap();
+        let stdout = String::from_utf8_lossy(&probe.stdout);
+        assert!(
+            probe.status.success() && stdout.contains("1 passed"),
+            "{stage}: {stdout}"
+        );
+    };
+
+    w.conn
+        .execute_batch("BEGIN; SELECT count(*) FROM accounts")
+        .unwrap();
+    assert_shared_lock("before reading Activity");
+    history_pages::index(&w.path, NETWORK, w.a).unwrap();
+    history_pages::index(&w.path, NETWORK, w.a).unwrap();
+    assert_shared_lock("after reusing the Activity snapshot");
+
+    // An unknown transaction reaches the normal identity and local wallet
+    // checks, then exits before any public request.
+    let error = transparent_details::enhance_publicly(
+        &w.path,
+        NETWORK,
+        "",
+        w.a,
+        [0; 32],
+        transparent_details::public_load_epoch(),
+    )
+    .unwrap_err();
+    assert!(
+        error.contains("the account holds no transparent part"),
+        "{error}"
+    );
+    assert_shared_lock("after checking transparent details");
+    w.conn.execute_batch("ROLLBACK").unwrap();
+    history_pages::evict_db(&w.path);
+}
+
 #[test]
 fn golden_activity_pages_reuse_and_invalidate_local_snapshots() {
     let w = wallet();
@@ -3020,4 +3171,218 @@ fn golden_activity_page_rereads_detail_only_enrichment() {
         break;
     }
     assert!(verified, "detail enrichment never produced a coherent page");
+}
+
+/// TEX changes the encoding of the destination, not its receiver scope.
+#[test]
+fn golden_transparent_self_send_t_and_tex_have_the_same_activity() {
+    for mined in [None, Some(190)] {
+        for use_tex in [false, true] {
+            for recipient_kind in ["same account", "other account", "external"] {
+                let mut w = wallet();
+                let (recipient, bare) = match recipient_kind {
+                    "same account" => (Some(w.a), w.ext_t(w.a).address),
+                    "other account" => (Some(w.b), w.ext_t(w.b).address),
+                    _ => (None, w.foreign_t.clone()),
+                };
+                let encoded = if use_tex {
+                    tex_for(&bare)
+                } else {
+                    bare.clone()
+                };
+                let input = w.fund(w.a, Pool::Transparent, 10_010_000);
+                let tx = w.tx(0xe0, mined, Some(CREATED), Some(10_000));
+                w.spend(input, tx);
+                if let Some(account) = recipient {
+                    w.recv(
+                        tx,
+                        Pool::Transparent,
+                        0,
+                        account,
+                        10_000_000,
+                        Recv::Ext,
+                        None,
+                    );
+                }
+                w.sent(
+                    tx,
+                    Pool::Transparent,
+                    0,
+                    w.a,
+                    None,
+                    Some(&encoded),
+                    10_000_000,
+                    None,
+                );
+                let rows: Vec<_> = w
+                    .history(w.a, None)
+                    .into_iter()
+                    .filter(|r| r.txid_hex == hex::encode(txid(0xe0)))
+                    .collect();
+                assert_eq!(
+                    rows.len(),
+                    if recipient == Some(w.a) { 2 } else { 1 },
+                    "{recipient_kind}, TEX={use_tex}, mined={mined:?}"
+                );
+                let sent = rows.iter().find(|r| r.tx_kind == "sent").unwrap();
+                assert_eq!(sent.display_amount, 10_000_000);
+                assert_eq!(sent.fee, 10_000);
+                assert!(sent.details_complete);
+                assert!(!sent.provisional);
+                assert!(sent.funding_parent_txid.is_none());
+                let detail = get_transaction_detail(
+                    &w.path,
+                    NETWORK,
+                    &w.a.expose_uuid().to_string(),
+                    &hex::encode(txid(0xe0)),
+                    "sent",
+                )
+                .unwrap();
+                let expected_address = if recipient.is_some() { &bare } else { &encoded };
+                assert_eq!(
+                    detail.primary_address.as_deref(),
+                    Some(expected_address.as_str())
+                );
+                assert_eq!(detail.outputs.len(), 1);
+                assert_eq!(detail.outputs[0].amount_zatoshi, 10_000_000);
+                assert_eq!(
+                    detail.outputs[0].address.as_deref(),
+                    Some(expected_address.as_str())
+                );
+                if let Some(account) = recipient {
+                    let received: Vec<_> = w
+                        .history(account, None)
+                        .into_iter()
+                        .filter(|r| r.txid_hex == hex::encode(txid(0xe0)) && r.tx_kind != "sent")
+                        .collect();
+                    assert_eq!(received.len(), 1);
+                    assert_eq!(
+                        received[0].tx_kind,
+                        if mined.is_some() {
+                            "received"
+                        } else {
+                            "receiving"
+                        }
+                    );
+                    assert_eq!(received[0].display_amount, 10_000_000);
+                }
+            }
+        }
+    }
+}
+
+fn tex_for(address: &str) -> String {
+    match crate::wallet::sync::validate_address(address, NETWORK).unwrap() {
+        crate::wallet::sync::AddressValidation::Valid {
+            tex_address: Some(tex),
+            ..
+        } => tex,
+        other => panic!("Expected a P2PKH recipient: {other:?}"),
+    }
+}
+
+/// A self-payment is still the visible final leg of a TEX operation.
+#[test]
+fn golden_tex_funding_fees_and_parent_survive_self_payments() {
+    for recipient_kind in ["same account", "other account", "external"] {
+        for use_tex in [false, true] {
+            let mut w = wallet();
+            let (recipient, bare) = match recipient_kind {
+                "same account" => (Some(w.a), w.ext_t(w.a).address),
+                "other account" => (Some(w.b), w.ext_t(w.b).address),
+                _ => (None, w.foreign_t.clone()),
+            };
+            let encoded = if use_tex { tex_for(&bare) } else { bare };
+            let input = w.fund(w.a, Pool::Orchard, 10_050_000);
+            let funding = w.tx(0xf0, None, Some(CREATED), Some(40_000));
+            w.spend(input, funding);
+            let ephemeral = w.recv(
+                funding,
+                Pool::Transparent,
+                0,
+                w.a,
+                10_010_000,
+                Recv::Eph(0),
+                None,
+            );
+            let eph_address = w.eph(w.a, 0).address;
+            w.sent(
+                funding,
+                Pool::Transparent,
+                0,
+                w.a,
+                Some(w.a),
+                Some(&eph_address),
+                10_010_000,
+                None,
+            );
+            let payment = w.tx(0xf1, None, Some(CREATED), Some(10_000));
+            w.spend(ephemeral, payment);
+            if let Some(account) = recipient {
+                w.recv(
+                    payment,
+                    Pool::Transparent,
+                    0,
+                    account,
+                    10_000_000,
+                    Recv::Ext,
+                    None,
+                );
+            }
+            w.sent(
+                payment,
+                Pool::Transparent,
+                0,
+                w.a,
+                None,
+                Some(&encoded),
+                10_000_000,
+                None,
+            );
+            for stage in 0..3 {
+                if stage == 1 {
+                    w.set(0xf0, "mined_height = 200, tx_index = 1");
+                }
+                if stage == 2 {
+                    w.set(0xf1, "mined_height = 200, tx_index = 2");
+                }
+                let rows: Vec<_> = w
+                    .history(w.a, None)
+                    .into_iter()
+                    .filter(|r| {
+                        [hex::encode(txid(0xf0)), hex::encode(txid(0xf1))].contains(&r.txid_hex)
+                    })
+                    .collect();
+                assert_eq!(
+                    rows.len(),
+                    if recipient == Some(w.a) { 2 } else { 1 },
+                    "{recipient_kind}, TEX={use_tex}, stage={stage}"
+                );
+                assert!(rows.iter().all(|r| r.txid_hex == hex::encode(txid(0xf1))));
+                let sent = rows.iter().find(|r| r.tx_kind == "sent").unwrap();
+                assert_eq!(sent.display_amount, 10_000_000);
+                assert_eq!(sent.fee, 50_000);
+                assert_eq!(sent.funding_parent_txid, Some(hex::encode(txid(0xf0))));
+                assert_eq!(
+                    sent.funding_parent_mined_height,
+                    Some(if stage == 0 { 0 } else { 200 })
+                );
+                assert_eq!(sent.funding_parent_expired, Some(false));
+                let recent = w.history(w.a, Some(1));
+                assert_eq!(recent[0].txid_hex, sent.txid_hex);
+                assert_eq!(recent[0].tx_kind, "sent");
+                assert_eq!(recent[0].fee, sent.fee);
+                let detail = get_transaction_detail(
+                    &w.path,
+                    NETWORK,
+                    &w.a.expose_uuid().to_string(),
+                    &sent.txid_hex,
+                    "sent",
+                )
+                .unwrap();
+                assert_eq!(detail.outputs.len(), 1);
+                assert_eq!(detail.outputs[0].amount_zatoshi, sent.display_amount);
+            }
+        }
+    }
 }

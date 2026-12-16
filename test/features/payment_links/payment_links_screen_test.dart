@@ -1,6 +1,9 @@
 import 'package:zcash_wallet/src/core/zcash/block_spacing.dart';
+import 'package:zcash_wallet/src/core/zcash/spendable_wait.dart';
 import 'package:zcash_wallet/src/core/navigation/incoming_link_entry_policy.dart';
 import 'dart:async';
+import 'package:zcash_wallet/src/app_bootstrap.dart';
+import 'package:zcash_wallet/src/core/config/rpc_endpoint_config.dart';
 import 'package:zcash_wallet/src/features/payment_links/providers/gift_card_check_progress_provider.dart';
 import 'package:zcash_wallet/src/rust/api/sync.dart' as rust_sync;
 
@@ -48,6 +51,42 @@ import 'package:zcash_wallet/src/providers/network_upgrade_window_provider.dart'
 import '../../support/test_l10n.dart';
 
 void main() {
+  for (final custom in [false, true]) {
+    testWidgets(
+      'Review prefetch follows public versus Custom policy (custom=$custom)',
+      (tester) async {
+        var reads = 0;
+        final base = paymentLinksBootstrap;
+        await pumpPaymentLinksScreen(
+          tester,
+          bootstrap: AppBootstrapState(
+            initialLocation: base.initialLocation,
+            initialAccountState: base.initialAccountState,
+            initialSyncSnapshot: base.initialSyncSnapshot,
+            network: base.network,
+            rpcEndpointConfig: custom
+                ? const RpcEndpointConfig(
+                    networkName: 'main',
+                    lightwalletdUrl: 'https://us.zec.stardust.rest:443',
+                    presetId: kCustomRpcEndpointPresetId,
+                  )
+                : base.rpcEndpointConfig,
+            themeMode: base.themeMode,
+            privacyModeEnabled: base.privacyModeEnabled,
+            isPasswordConfigured: base.isPasswordConfigured,
+            isUnlocked: base.isUnlocked,
+            passwordRotationRecoveryFailed: base.passwordRotationRecoveryFailed,
+          ),
+          fundingBirthday: () async {
+            reads++;
+            return 3620254;
+          },
+        );
+        await _reviewSingleCardForFeeTransition(tester);
+        expect(reads, custom ? 0 : 1);
+      },
+    );
+  }
   registerGiftCardEntryChecks(mobile: false);
   registerGiftCardLocalGroupChecks(mobile: false);
   for (final notifyDisplay in [true, false]) {
@@ -724,6 +763,161 @@ void main() {
       expect(tester.takeException(), isNull);
     });
   }
+
+  PaymentLinkReceivedRecord receivedIn(String accountUuid) =>
+      PaymentLinkReceivedRecord.fromLink(incomingLink).copyWith(
+        status: PaymentLinkReceivedStatus.received,
+        claimLink: null,
+        destinationAccountUuid: accountUuid,
+        claimTxids: 'claim-tx',
+        availability: PaymentLinkAvailability.available,
+      );
+
+  Future<void> pasteIncomingLink(WidgetTester tester) async {
+    await tester.tap(find.text('Redeem a card'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Paste card link'));
+    await tester.pumpAndSettle();
+  }
+
+  Finder outcomeText(String text) => find.descendant(
+    of: find.byKey(const ValueKey('payment_link_claim_outcome_content')),
+    matching: find.text(text),
+  );
+
+  for (final receiver in [
+    ('account-2', 'Received', 'This gift card was already claimed to Savings.'),
+    (
+      'removed-account',
+      'Claimed elsewhere',
+      "This card was claimed in another wallet first. Your balance hasn't changed.",
+    ),
+  ]) {
+    testWidgets('a card received in ${receiver.$1} is not offered again', (
+      tester,
+    ) async {
+      final operations = FakePaymentLinkOperations(
+        claimable: false,
+        receivedRecords: [receivedIn(receiver.$1)],
+        prepareClaimError: PaymentLinkAlreadyReceivedException(
+          address: incomingLink.address,
+          destinationAccountUuid: receiver.$1,
+        ),
+      );
+      await pumpPaymentLinksScreen(
+        tester,
+        operations: operations,
+        bootstrap: twoAccountBootstrap,
+        clipboard: FakePaymentLinkClipboard(
+          text: incomingLink.toUri().toString(),
+        ),
+      );
+      // The receipt belongs to another account, so the list starts empty.
+      await pasteIncomingLink(tester);
+
+      expect(outcomeText(receiver.$2), findsOneWidget);
+      expect(outcomeText(receiver.$3), findsOneWidget);
+      expect(find.text('This gift card is ready to claim.'), findsNothing);
+      expect(operations.preparedLinks, hasLength(1));
+      expect(operations.claimedLinks, isEmpty);
+      expect(tester.takeException(), isNull);
+    });
+  }
+
+  testWidgets('a received card outcome stays when Received reloads', (
+    tester,
+  ) async {
+    final loadGate = Completer<void>();
+    final operations = FakePaymentLinkOperations(
+      claimable: false,
+      receivedRecords: [receivedIn('account-2')],
+      prepareClaimError: PaymentLinkAlreadyReceivedException(
+        address: incomingLink.address,
+        destinationAccountUuid: 'account-2',
+      ),
+      receivedLoadGate: loadGate,
+    );
+    await pumpPaymentLinksScreen(
+      tester,
+      operations: operations,
+      bootstrap: twoAccountBootstrap,
+      clipboard: FakePaymentLinkClipboard(
+        text: incomingLink.toUri().toString(),
+      ),
+    );
+    await pasteIncomingLink(tester);
+    // The received record reaches the screen after the outcome opened.
+    loadGate.complete();
+    await tester.pumpAndSettle();
+
+    expect(
+      outcomeText('This gift card was already claimed to Savings.'),
+      findsOneWidget,
+    );
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('a card received in the active account shows its receipt', (
+    tester,
+  ) async {
+    final operations = FakePaymentLinkOperations(
+      claimable: false,
+      receivedRecords: [receivedIn('account-1')],
+      prepareClaimError: PaymentLinkAlreadyReceivedException(
+        address: incomingLink.address,
+        destinationAccountUuid: 'account-1',
+      ),
+    );
+    await pumpPaymentLinksScreen(
+      tester,
+      operations: operations,
+      bootstrap: twoAccountBootstrap,
+    );
+    ProviderScope.containerOf(tester.element(find.byType(MaterialApp)))
+        .read(paymentLinkIntakeProvider.notifier)
+        .receive(incomingLink.toUri().toString());
+    await tester.pumpAndSettle();
+
+    expect(
+      find.text('This gift card was already claimed to Primary Vault.'),
+      findsOneWidget,
+    );
+    expect(
+      find.byKey(ValueKey('payment_link_received_${incomingLink.address}')),
+      findsOneWidget,
+    );
+    expect(find.text('This gift card is ready to claim.'), findsNothing);
+    expect(operations.claimedLinks, isEmpty);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('a received record does not override an empty card check', (
+    tester,
+  ) async {
+    final operations = FakePaymentLinkOperations(
+      claimable: false,
+      receivedRecords: [receivedIn('account-2')],
+    );
+    await pumpPaymentLinksScreen(
+      tester,
+      operations: operations,
+      bootstrap: twoAccountBootstrap,
+      clipboard: FakePaymentLinkClipboard(
+        text: incomingLink.toUri().toString(),
+      ),
+    );
+    await pasteIncomingLink(tester);
+
+    expect(
+      find.descendant(
+        of: find.byKey(const ValueKey('payment_link_claim_outcome_content')),
+        matching: find.text('No balance'),
+      ),
+      findsOneWidget,
+    );
+    expect(find.text('This gift card is ready to claim.'), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
 
   testWidgets('a card claimed elsewhere is grouped and removed on confirm', (
     tester,
@@ -1671,6 +1865,70 @@ void main() {
       expect(operations.records.single.fundingTxids, 'funding-txid');
     },
   );
+
+  for (final typed in [false, true]) {
+    testWidgets('gift rechecks Max when funds mature (typed=$typed)', (
+      tester,
+    ) async {
+      SyncState at(bool mature) => SyncState(
+        accountUuid: 'account-1',
+        hasAccountScopedData: true,
+        isSyncComplete: true,
+        scannedHeight: 100,
+        chainTipHeight: 100,
+        spendableBalance: BigInt.from(mature ? 200000000 : 100000000),
+        pendingSpendable: PendingSpendable(
+          tipHeight: 100,
+          entries: [
+            if (!mature)
+              rust_sync.PendingSpendableEntry(
+                pool: 'ironwood',
+                txidHex: 'receipt',
+                value: BigInt.from(100000000),
+                confirmations: 1,
+                blocksUntilSpendable: 5,
+                isChange: false,
+              ),
+          ],
+        ),
+      );
+      final sync = FakeSyncNotifier(at(false));
+      final operations = FakePaymentLinkOperations();
+      await pumpPaymentLinksScreen(
+        tester,
+        syncNotifier: sync,
+        operations: operations,
+        feeSchedule: const BlockSpacing(
+          preNu7BlockSeconds: 75,
+          nu7BlockSeconds: 25,
+          nu7ActivationHeight: 1,
+        ),
+      );
+      await tester.tap(find.text('Create new card'));
+      await tester.pumpAndSettle();
+      final previous = operations.maxQuotedAccounts.length;
+      if (typed) {
+        await tester.enterText(
+          find.byKey(const ValueKey('payment_link_amount_editor')),
+          '1.5',
+        );
+        await tester.pumpAndSettle();
+        expect(find.text('Available in 1–3 min'), findsOneWidget);
+        expect(find.text('Above your maximum ZEC'), findsNothing);
+      }
+      sync.emit(at(true));
+      await tester.pumpAndSettle();
+      await tester.pump(const Duration(milliseconds: 400));
+      await tester.pumpAndSettle();
+      expect(operations.maxQuotedAccounts.length, previous + 1);
+      expect(find.text('Available in 1–3 min'), findsNothing);
+      final button = tester.widget<AppButton>(
+        find.byKey(const ValueKey('payment_link_amount_continue_button')),
+      );
+      expect(button.onPressed, typed ? isNotNull : isNull);
+      expect(operations.createdAmounts, isEmpty);
+    });
+  }
 
   testWidgets(
     'disables Continue when the Card amount and fees exceed balance',

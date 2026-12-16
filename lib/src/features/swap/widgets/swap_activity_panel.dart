@@ -4,6 +4,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../../../core/formatting/address_display.dart';
+import '../../../core/formatting/address_line.dart';
 import '../../../core/layout/app_desktop_shell.dart';
 import '../../../core/layout/app_pane_scroll_scaffold.dart';
 import '../../../core/layout/mobile/app_mobile_sheet.dart';
@@ -15,12 +17,13 @@ import '../../../core/widgets/app_icon.dart';
 import '../../../core/widgets/app_pane_modal_overlay.dart';
 import '../../../core/widgets/app_toast.dart';
 import '../../../providers/account_provider.dart';
+import '../../activity/screens/activity_transaction_status_screen.dart';
+import '../../activity/screens/mobile/mobile_transaction_status_screen.dart';
 import '../../../providers/privacy_mode_provider.dart';
 import '../../../providers/sync_provider.dart';
 import '../../../rust/api/sync.dart' as rust_sync;
 import '../../address_book/models/address_book_contact.dart';
 import '../../address_book/providers/address_book_provider.dart';
-import '../../address_book/widgets/contact_name_inline.dart';
 import '../../send/widgets/verify_address_modal.dart';
 import '../models/swap_activity_navigation.dart';
 import '../models/swap_activity_status_mapper.dart';
@@ -43,6 +46,7 @@ import 'pay_activity_status_content.dart';
 import 'one_time_address_label.dart';
 import 'swap_confidential_ui.dart';
 import 'swap_status_page_content.dart';
+import 'swap_unused_zec_card.dart';
 import '../../../core/l10n/l10n.dart';
 
 /// Which rendering the detail surface uses. The orchestration (intent
@@ -141,6 +145,16 @@ class _SwapActivityDetailSurfaceState
     setState(() => _supportOverlayVisible = true);
   }
 
+  /// Checks the opened swap once if nothing polls what it may still learn
+  /// (see [swapRechecksOnOpen]), even if the screen closes meanwhile.
+  Future<void> _recheckOnOpen(SwapIntent intent) async {
+    final container = ProviderScope.containerOf(context, listen: false);
+    final refundReceived = await readSwapRefundReceived(container, intent);
+    await container
+        .read(swapStateProvider.notifier)
+        .recheckIntentOnOpen(intent.id, refundReceived: refundReceived);
+  }
+
   void _applyInitialIntent() {
     if (_initialIntentApplied) return;
     final intentId = widget.intentId.trim();
@@ -157,6 +171,7 @@ class _SwapActivityDetailSurfaceState
     if (intent == null) return;
     if (persistedIntent != null) {
       ref.read(swapStateProvider.notifier).selectIntent(intentId);
+      unawaited(_recheckOnOpen(persistedIntent));
     }
     final needsAutoSign =
         widget.autoSignZecDeposit &&
@@ -813,12 +828,14 @@ class _SwapActivityFlowContent extends StatelessWidget {
                 onLateDeposit: swapNeedsSupportNotice(intent)
                     ? onShowSupport
                     : null,
+                depositClaimed: intent.depositClaimedAt != null,
               )
             : SwapDepositTimeoutPageContent(
                 onRestart: onReviewFreshQuote,
                 onLateDeposit: swapNeedsSupportNotice(intent)
                     ? onShowSupport
                     : null,
+                depositClaimed: intent.depositClaimedAt != null,
               ),
       _ when showExternalDepositPage && depositInstruction != null =>
         SwapDepositTokensPageContent(
@@ -1011,6 +1028,7 @@ class _SwapStatusForIntentState extends ConsumerState<_SwapStatusForIntent> {
       state,
       intent,
       findingPayout: findingPayout,
+      refundReturnTxHash: watchSwapRefundReturnTxHash(ref, intent),
       accountDetail: accountInfo == null
           ? null
           : SwapActivityAccountDetail(
@@ -1022,6 +1040,10 @@ class _SwapStatusForIntentState extends ConsumerState<_SwapStatusForIntent> {
         depositTransaction,
       ),
       privacyModeEnabled: widget.privacyModeEnabled,
+    );
+    final unusedZecFooter = SwapUnusedZecSlot(
+      unusedZec: presentation.unusedZec,
+      onOpenReceipt: (txidHex) => _openUnusedZecReceipt(txidHex, accountUuid),
     );
     if (widget.layout == SwapActivityDetailLayout.mobile) {
       final recipient = intent.oneClickRecipient?.trim();
@@ -1066,7 +1088,10 @@ class _SwapStatusForIntentState extends ConsumerState<_SwapStatusForIntent> {
           label: presentation.payLabel,
           amountText: trimSwapAmountText(presentation.payAmountText),
           asset: presentation.payAsset,
-          bottomText: presentation.payDetailText,
+          bottomText: presentation.payDetailAddress == null
+              ? presentation.payDetailText
+              : null,
+          bottomAddress: presentation.payDetailAddress,
           oneTimeAddress:
               presentation.oneTimeAddress == OneTimeAddressRole.refund
               ? OneTimeAddressRole.refund
@@ -1076,16 +1101,16 @@ class _SwapStatusForIntentState extends ConsumerState<_SwapStatusForIntent> {
           label: presentation.receiveLabel,
           amountText: trimSwapAmountText(presentation.receiveAmountText),
           asset: presentation.receiveAsset,
-          bottomText: hasRecipient
-              ? context.l10n.swapPanelRecipientTo(
-                  _headerRecipientText(
-                    recipient,
-                    presentation: presentation,
-                    contacts: addressBookContacts,
-                    contactId: recipientContactId,
-                  ),
+          bottomText: hasRecipient ? null : presentation.receiveFiatText,
+          bottomAddress: hasRecipient
+              ? _headerRecipientLine(
+                  context.l10n.swapPanelRecipientTo,
+                  recipient,
+                  presentation: presentation,
+                  contacts: addressBookContacts,
+                  contactId: recipientContactId,
                 )
-              : presentation.receiveFiatText,
+              : null,
           fullAddress: recipientFullAddress,
           oneTimeAddress:
               presentation.oneTimeAddress == OneTimeAddressRole.payout
@@ -1109,6 +1134,7 @@ class _SwapStatusForIntentState extends ConsumerState<_SwapStatusForIntent> {
             _detailsExpanded = !_detailsExpanded;
           });
         },
+        footer: unusedZecFooter,
       );
     }
 
@@ -1148,6 +1174,7 @@ class _SwapStatusForIntentState extends ConsumerState<_SwapStatusForIntent> {
             : () => unawaited(
                 launchUrl(txIdUri, mode: LaunchMode.externalApplication),
               ),
+        footer: unusedZecFooter,
       );
     }
 
@@ -1160,8 +1187,10 @@ class _SwapStatusForIntentState extends ConsumerState<_SwapStatusForIntent> {
       payLabel: presentation.payLabel,
       receiveLabel: presentation.receiveLabel,
       payDetailText: presentation.payDetailText,
+      payDetailAddress: presentation.payDetailAddress,
       payDetailCopyText: presentation.payDetailCopyText,
       receiveDetailText: presentation.receiveDetailText,
+      receiveDetailAddress: presentation.receiveDetailAddress,
       receiveDetailCopyText: presentation.receiveDetailCopyText,
       statusLabel: presentation.statusLabel,
       badgeKind: presentation.badgeKind,
@@ -1179,6 +1208,7 @@ class _SwapStatusForIntentState extends ConsumerState<_SwapStatusForIntent> {
       showTabs: presentation.showTabs,
       oneTimeAddress: presentation.oneTimeAddress,
       explorerUri: presentation.explorerUri,
+      confidential: presentation.confidential,
       onTabChanged: (tab) {
         setState(() {
           _activeTab = tab;
@@ -1189,6 +1219,38 @@ class _SwapStatusForIntentState extends ConsumerState<_SwapStatusForIntent> {
         text: text,
         toastMessage: context.l10n.commonCopied,
       ),
+      footer: unusedZecFooter,
+    );
+  }
+
+  /// Opens the receipt of the transaction that returned the unused ZEC, as an
+  /// Activity row of it would.
+  void _openUnusedZecReceipt(String txidHex, String? accountUuid) {
+    rust_sync.TransactionInfo? transaction;
+    for (final tx
+        in ref.read(syncProvider).value?.recentTransactions ??
+            const <rust_sync.TransactionInfo>[]) {
+      if (tx.txidHex.toLowerCase() == txidHex) transaction = tx;
+    }
+    final txKind = transaction?.txKind ?? 'received';
+    context.push(
+      Uri(
+        path: '/activity/tx/$txidHex',
+        queryParameters: {'kind': txKind},
+      ).toString(),
+      extra: widget.layout == SwapActivityDetailLayout.mobile
+          ? MobileTransactionStatusArgs(
+              txidHex: txidHex,
+              txKind: txKind,
+              initialTransaction: transaction,
+              sourceAccountUuid: accountUuid,
+            )
+          : ActivityTransactionStatusArgs(
+              txidHex: txidHex,
+              txKind: txKind,
+              initialTransaction: transaction,
+              sourceAccountUuid: accountUuid,
+            ),
     );
   }
 }
@@ -1229,31 +1291,26 @@ String? _payDepositTxid(SwapIntent intent) {
       : providerDepositTxid;
 }
 
-/// Figma-style 6 ... 5 truncation for the header's "To:" line.
-String _truncateHeaderAddress(String address) {
-  if (address.length <= 14) return address;
-  return '${address.substring(0, 6)} ... ' // l10n-ignore: address truncation
-      '${address.substring(address.length - 5)}';
-}
-
-/// Header "To:" text — `"Rowan (0x0cd7 ... 27181)"` when the recipient
-/// matches a saved contact on the receive asset's chain, plain truncated
-/// address otherwise.
-String _headerRecipientText(
+/// Header "To:" line — [template] around `"Rowan (0x0cd7 ... 27181)"` when
+/// the recipient matches a saved contact on the receive asset's chain, the
+/// plain truncated address otherwise.
+AddressLine _headerRecipientLine(
+  String Function(String recipient) template,
   String recipient, {
   required SwapActivityStatusPresentation presentation,
   required Iterable<AddressBookContact> contacts,
   String? contactId,
 }) {
-  final label = addressBookContactForSwapAsset(
-    contacts: contacts,
-    asset: presentation.receiveAsset,
-    address: recipient,
-    contactId: contactId,
-  )?.label.trim();
-  final compact = _truncateHeaderAddress(recipient);
-  if (label == null || label.isEmpty) return compact;
-  return contactAddressDisplayText(label: label, compactAddress: compact);
+  return AddressLine.inTemplate(
+    template,
+    address: truncatedAddress(recipient),
+    label: addressBookContactForSwapAsset(
+      contacts: contacts,
+      asset: presentation.receiveAsset,
+      address: recipient,
+      contactId: contactId,
+    )?.label,
+  );
 }
 
 String? mobileSwapStatusRecipientFullAddress(SwapIntent intent) {

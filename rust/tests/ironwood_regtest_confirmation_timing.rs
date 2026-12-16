@@ -55,6 +55,7 @@ fn change_is_spendable_at_three_confirmations_and_received_funds_at_six() {
         recipient.address.clone(),
         SEND_ZATOSHI,
         None,
+        None,
     )
     .expect("propose send");
     let change = FUNDING_ZATOSHI - SEND_ZATOSHI - proposal.fee_zatoshi;
@@ -122,10 +123,11 @@ fn can_send(from: &Wallet, to: &Wallet) -> bool {
         from.account.clone(),
         to.address.clone(),
         None,
+        None,
     ) {
         Ok(estimate) => estimate.amount_zatoshi > 0,
-        Err(error) if error.to_lowercase().contains("insufficient") => false,
-        Err(error) => panic!("estimate send max: {error}"),
+        Err(error) if error.message.to_lowercase().contains("insufficient") => false,
+        Err(error) => panic!("estimate send max: {}", error.message),
     }
 }
 

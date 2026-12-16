@@ -9,6 +9,7 @@ class ActivityRowData {
     required this.leadingIconColor,
     this.leading,
     this.leadingProgressValue,
+    this.labelMaxLines = 1,
     this.subtitle,
     this.subtitleIconName,
     this.subtitleIconSemanticLabel,
@@ -41,6 +42,9 @@ class ActivityRowData {
   /// avatar's size: an asset's logo (Private USD's).
   final Widget? leading;
   final double? leadingProgressValue;
+
+  /// Allow long transfer directions to wrap in narrow activity rows.
+  final int labelMaxLines;
   final String? subtitle;
   final String? subtitleIconName;
 

@@ -11,6 +11,7 @@ use std::{
 };
 
 use super::*;
+use crate::wallet::db::{wallet_file_id, WalletFileId};
 
 const DETAIL_BATCH: usize = 20;
 const MAX_ACCOUNTS: usize = 4;
@@ -43,7 +44,7 @@ struct Key {
 
 struct Entry {
     conn: rusqlite::Connection,
-    file: same_file::Handle,
+    file: WalletFileId,
     snapshot: Option<Snapshot>,
 }
 
@@ -57,6 +58,7 @@ struct Snapshot {
     peers: HashMap<(String, i64), Vec<usize>>,
     details: HashMap<Vec<u8>, HistoryCompleteness>,
     outputs: HashMap<Vec<u8>, Vec<TxOutput>>,
+    quantum: Vec<TransactionInfo>,
 }
 
 struct HistorySlot {
@@ -175,19 +177,9 @@ impl HistoryCache {
                 Err(TryLockError::WouldBlock) => return None,
             }
         };
-        let snapshot = entry.take().and_then(
-            |Entry {
-                 conn,
-                 file,
-                 snapshot,
-             }| {
-                // Keep the entry lock until both file handles are closed. Another
-                // drain must never observe None while a taken connection is open.
-                drop(conn);
-                drop(file);
-                snapshot
-            },
-        );
+        // Moving out the snapshot drops the rest of the entry under the lock.
+        // Another drain must never observe None while the connection is open.
+        let snapshot = entry.take().and_then(|retired| retired.snapshot);
         drop(entry);
         self.lock()
             .retired
@@ -283,7 +275,7 @@ fn with_snapshot<T>(
     if lease.slot.retired.load(Ordering::Acquire) {
         return Err("Activity snapshot is no longer available".into());
     }
-    let file = same_file::Handle::from_path(path).map_err(|e| e.to_string())?;
+    let file = wallet_file_id(path).map_err(|e| e.to_string())?;
     if entry.as_ref().is_none_or(|e| e.file != file) {
         *entry = Some(Entry {
             conn: open_readonly_conn(path)?,
@@ -320,7 +312,7 @@ fn with_snapshot<T>(
                 return Ok(None);
             }
             let bases = read_history_bases_with_claim_state(&tx, path, network, account)?;
-            if bases != saved.bases {
+            if bases != saved.bases || quantum_rows(&tx, network, account)? != saved.quantum {
                 return Ok(None);
             }
             // Scanning often commits blocks unrelated to this account between
@@ -353,11 +345,8 @@ fn with_snapshot<T>(
             .collect();
         let mut peers: HashMap<(String, i64), Vec<usize>> = HashMap::new();
         for (i, base) in bases.iter().enumerate() {
-            if let Some(created) = &base.created {
-                peers
-                    .entry((created.clone(), base.expiry_key()))
-                    .or_default()
-                    .push(i);
+            if let Some(group) = base.pair_group() {
+                peers.entry(group).or_default().push(i);
             }
         }
         *snapshot = Some(Snapshot {
@@ -370,9 +359,35 @@ fn with_snapshot<T>(
             peers,
             details: HashMap::new(),
             outputs: HashMap::new(),
+            quantum: quantum_rows(&tx, network, account)?,
         });
     }
     read(&tx, snapshot.as_mut().unwrap()).map(Some)
+}
+
+fn quantum_rows(
+    conn: &rusqlite::Connection,
+    network: WalletNetwork,
+    account: AccountUuid,
+) -> Result<Vec<TransactionInfo>, String> {
+    #[cfg(feature = "bonsai-regtest")]
+    if crate::wallet::network::bonsai_activation(network).is_some() {
+        let enabled: bool = conn
+            .query_row(
+                "SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE name='pq_transparent_receipts')",
+                [],
+                |r| r.get(0),
+            )
+            .map_err(|e| e.to_string())?;
+        if enabled {
+            return super::super::bonsai::history::rows_on(
+                conn,
+                &account.expose_uuid().to_string(),
+            );
+        }
+    }
+    let _ = (conn, network, account);
+    Ok(vec![])
 }
 
 fn load_details(
@@ -415,7 +430,7 @@ pub(crate) fn index(
 ) -> Result<HistoryIndex, String> {
     Ok(
         with_snapshot(path, network, account, None, false, |_, snapshot| {
-            Ok(HistoryIndex {
+            let mut index = HistoryIndex {
                 snapshot_id: snapshot.id.clone(),
                 summaries: snapshot
                     .order
@@ -433,7 +448,19 @@ pub(crate) fn index(
                         }
                     })
                     .collect(),
-            })
+            };
+            for row in &snapshot.quantum {
+                index.summaries.retain(|s| s.txid_hex != row.txid_hex);
+                index.summaries.push(HistorySummary {
+                    txid_hex: row.txid_hex.clone(),
+                    mined_height: row.mined_height,
+                    expired_unmined: row.expired_unmined,
+                    block_time: row.block_time,
+                    created_time: row.created_time,
+                    source_order: index.summaries.len() as u32,
+                });
+            }
+            Ok(index)
         })?
         .unwrap(),
     )
@@ -509,10 +536,8 @@ fn requested_rows(
                 continue;
             }
             let base = &snapshot.bases[i];
-            if let Some(created) = &base.created {
-                if let Some(peers) = snapshot.peers.get(&(created.clone(), base.expiry_key())) {
-                    selected.extend(peers);
-                }
+            if let Some(peers) = base.pair_group().and_then(|g| snapshot.peers.get(&g)) {
+                selected.extend(peers);
             }
         }
     }
@@ -529,6 +554,17 @@ fn requested_rows(
     );
     let hexes: HashSet<_> = requested.iter().map(hex::encode).collect();
     rows.retain(|row| hexes.contains(&row.txid_hex));
+    #[cfg(feature = "bonsai-regtest")]
+    let rows = super::super::bonsai::history::combine(
+        rows,
+        snapshot
+            .quantum
+            .iter()
+            .filter(|r| hexes.contains(&r.txid_hex))
+            .cloned()
+            .collect(),
+        None,
+    )?;
     Ok(rows)
 }
 
@@ -543,7 +579,7 @@ pub(crate) fn recent(
     }
     Ok(
         with_snapshot(path, network, account, None, false, |conn, snapshot| {
-            recent_history::assemble_recent_history(
+            let rows = recent_history::assemble_recent_history(
                 snapshot.bases.clone(),
                 account.expose_uuid().as_bytes(),
                 limit,
@@ -559,7 +595,15 @@ pub(crate) fn recent(
                         })
                         .collect())
                 },
-            )
+            )?;
+            #[cfg(feature = "bonsai-regtest")]
+            {
+                super::super::bonsai::history::combine(rows, snapshot.quantum.clone(), Some(limit))
+            }
+            #[cfg(not(feature = "bonsai-regtest"))]
+            {
+                Ok(rows)
+            }
         })?
         .unwrap(),
     )

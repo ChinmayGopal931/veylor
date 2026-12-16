@@ -55,7 +55,7 @@ fn bip85_matches_the_specification() {
     let entropy = railgun_keys::tests::entropy_from_xprv(text(&vector["xprv"]), 0);
     assert_eq!(hex::encode(*entropy), text(&vector["entropy"]));
     assert_eq!(
-        keys::mnemonic_from_entropy(entropy.to_vec()).unwrap(),
+        keys::mnemonic_from_entropy(entropy.as_slice()).unwrap(),
         text(&vector["mnemonic"])
     );
 }

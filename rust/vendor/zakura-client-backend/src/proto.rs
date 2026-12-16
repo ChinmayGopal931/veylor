@@ -367,7 +367,8 @@ impl service::LightdInfo {
         if self.donation_address.is_empty() {
             None
         } else {
-            let (network_type, address) = unified::Address::decode(&self.donation_address).ok()?;
+            let (network_type, _, address) =
+                unified::Address::decode(&self.donation_address).ok()?;
             (Some(network_type) == self.chain_name()).then_some(address)
         }
     }
@@ -1112,13 +1113,8 @@ impl proposal::Proposal {
                 let proposed_version = self
                     .proposed_version
                     .map(|header| {
-                        if header == TxVersion::V5.header() {
-                            Ok(TxVersion::V5)
-                        } else if header == TxVersion::V6.header() {
-                            Ok(TxVersion::V6)
-                        } else {
-                            Err(ProposalDecodingError::ProposedVersionInvalid(header))
-                        }
+                        proposed_version_from_header(header)
+                            .ok_or(ProposalDecodingError::ProposedVersionInvalid(header))
                     })
                     .transpose()?;
 
@@ -1136,6 +1132,17 @@ impl proposal::Proposal {
     }
 }
 
+/// Returns the transaction version a proposal may request, given its encoded header.
+///
+/// Proposals record only the header; the version group follows from it. Version 7 (ZIP 248) is
+/// accepted alongside versions 5 and 6, so a proposal built for an NU8 v7 transaction survives
+/// serialization. Earlier versions are never requested explicitly.
+fn proposed_version_from_header(header: u32) -> Option<TxVersion> {
+    [TxVersion::V5, TxVersion::V6, TxVersion::V7]
+        .into_iter()
+        .find(|version| version.header() == header)
+}
+
 #[cfg(feature = "lightwalletd-tonic-transport")]
 impl service::compact_tx_streamer_client::CompactTxStreamerClient<tonic::transport::Channel> {
     /// Attempt to create a new client by connecting to a given endpoint.
@@ -1146,5 +1153,29 @@ impl service::compact_tx_streamer_client::CompactTxStreamerClient<tonic::transpo
     {
         let conn = tonic::transport::Endpoint::new(dst)?.connect().await?;
         Ok(Self::new(conn))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use zcash_primitives::transaction::TxVersion;
+
+    use super::proposed_version_from_header;
+
+    #[test]
+    fn requested_versions_round_trip_through_their_header() {
+        for version in [TxVersion::V5, TxVersion::V6, TxVersion::V7] {
+            assert_eq!(
+                proposed_version_from_header(version.header()),
+                Some(version)
+            );
+        }
+    }
+
+    #[test]
+    fn unknown_or_pre_v5_headers_are_refused() {
+        assert_eq!(proposed_version_from_header(TxVersion::V4.header()), None);
+        assert_eq!(proposed_version_from_header(0x8000_0008), None);
+        assert_eq!(proposed_version_from_header(0), None);
     }
 }

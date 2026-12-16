@@ -9,6 +9,18 @@ was signed under, so releases from before the rename (Android 1.0.7, Linux and
 Windows 0.9.5 and earlier) verify with `ChinmayGopal931/vizor-fork` and later
 ones with `ChinmayGopal931/veylor`.
 
+## iOS Swap navigation (VIZOR_FORCE_DISABLE_IOS_MOBILE_SWAP)
+
+`VIZOR_FORCE_DISABLE_IOS_MOBILE_SWAP=true` hides the ordinary mobile Swap
+navigation entries (tab bar and wide-layout sidebar) on non-debug iOS builds
+in every region. Debug builds bypass this restriction. Fastlane forwards the
+environment variable to Dart, defaulting to false. Deployment sets it to true
+for stable builds and false for prereleases. Do not query StoreKit or a
+remote policy to decide visibility.
+The existing mainnet-only feature policy still applies. Pay, activity receipts,
+and restarting expired swaps remain available on mainnet. Keep route and API
+access independent of the navigation flag.
+
 ## Google Play opt-out (VIZOR_DEGOOGLED)
 
 Android builds include Google Play integrations by default. Direct APK and

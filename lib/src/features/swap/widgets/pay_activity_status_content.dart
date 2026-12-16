@@ -9,7 +9,7 @@ import '../../../core/widgets/review_wrap_card.dart';
 import '../../address_book/models/address_book_contact.dart';
 import '../domain/swap_asset.dart';
 import '../models/swap_activity_status_mapper.dart';
-import '../models/swap_address_formatting.dart';
+import '../../../core/formatting/address_display.dart';
 import 'swap_asset_icon.dart';
 import 'swap_status_page_content.dart';
 import 'swap_progress_explorer_footer.dart';
@@ -33,6 +33,7 @@ class PayActivityStatusContent extends StatelessWidget {
     this.activeTab = SwapStatusTab.progress,
     this.onTabChanged,
     this.flowConnector,
+    this.footer,
     super.key,
   });
 
@@ -47,6 +48,10 @@ class PayActivityStatusContent extends StatelessWidget {
   final SwapActivityStatusPresentation? progressPresentation;
   final SwapStatusTab activeTab;
   final ValueChanged<SwapStatusTab>? onTabChanged;
+
+  /// Shown under the details card once the record is final, such as the
+  /// unused ZEC of a completed swap ([SwapUnusedZecSlot]).
+  final Widget? footer;
 
   /// Optional replacement for the amount-to-recipient arrow.
   final Widget? flowConnector;
@@ -108,7 +113,7 @@ class PayActivityStatusContent extends StatelessWidget {
             if (activeTab == SwapStatusTab.progress)
               ReviewWrapCard(
                 key: const ValueKey('pay_status_progress_card'),
-                padding: progress.explorerUri == null
+                padding: progress.explorerUri == null && !progress.confidential
                     ? kReviewWrapCardPadding
                     : kReviewWrapCardPadding.copyWith(bottom: AppSpacing.sm),
                 children: [
@@ -122,15 +127,19 @@ class PayActivityStatusContent extends StatelessWidget {
                         badgeKind: progress.badgeKind,
                       ),
                       if (progress.explorerUri case final uri?)
-                        SwapProgressExplorerFooter(uri: uri),
+                        SwapProgressExplorerFooter(uri: uri)
+                      else if (progress.confidential)
+                        const SwapProgressConfidentialNote(payment: true),
                     ],
                   ),
                 ],
               )
             else
               _detailCard(context),
-          ] else
+          ] else ...[
             _detailCard(context),
+            ?footer,
+          ],
         ],
       ),
     );
@@ -138,13 +147,7 @@ class PayActivityStatusContent extends StatelessWidget {
 
   Widget _reviewInfo(BuildContext context) {
     final contact = recipientContact;
-    final compactRecipient = compactSwapAddress(
-      recipientAddress,
-      maxLength: 19,
-      prefixLength: 8,
-      suffixLength: 8,
-      separator: '...',
-    );
+    final compactRecipient = truncatedAddress(recipientAddress);
 
     return ConstrainedBox(
       key: const ValueKey('pay_status_review_info'),
@@ -266,7 +269,7 @@ class PayActivityStatusContent extends StatelessWidget {
                   status.refundAddress?.isNotEmpty == true)
                 ReviewListRow(
                   label: context.l10n.commonRefundTo,
-                  value: compactSwapAddress(status.refundAddress!),
+                  value: truncatedAddress(status.refundAddress!),
                   copyText: status.refundAddress,
                   scaleValueToFit: true,
                 ),

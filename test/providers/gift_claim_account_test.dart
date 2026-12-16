@@ -1989,6 +1989,7 @@ class _GiftAccountRustApi implements RustLibApi {
     required int zip32Index,
     BigInt? birthdayHeight,
     required String hardwareSignerKind,
+    String? hardwareReceiveKey,
   }) async {
     walletExists = true;
     File(dbPath).writeAsStringSync('hardware account database');

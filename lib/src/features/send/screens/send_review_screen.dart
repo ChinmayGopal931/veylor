@@ -1,9 +1,13 @@
+import '../../../providers/privacy_mode_provider.dart';
 import 'dart:async';
 
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../quantum_safe/quantum_safe_hardware.dart';
+import '../../quantum_safe/quantum_safe_navigation.dart';
+import '../../quantum_safe/quantum_vault_proposal_cleanup.dart';
 import '../../ledger/services/ledger_failure_guidance.dart';
 import '../../../../main.dart' show log;
 import '../../../core/formatting/zec_amount.dart';
@@ -31,8 +35,10 @@ import '../../../rust/api/sync.dart' as rust_sync;
 import '../../address_book/models/address_book_contact.dart';
 import '../../address_book/providers/address_book_provider.dart';
 import '../../keystone/services/keystone_batch_signing.dart';
+import '../../keystone/services/keystone_qr_config.dart';
 import '../../donation/widgets/donation_views.dart';
 import '../../keystone/widgets/keystone_signing_modal.dart';
+import '../../ledger/ledger_bonsai.dart';
 import '../../ledger/ledger_capability.dart';
 import '../../ledger/services/ledger_signing_service.dart';
 import '../../ledger/services/ledger_device_selection.dart';
@@ -84,7 +90,16 @@ final ledgerSendTexPcztsCreatorProvider = Provider<LedgerSendTexPcztsCreator>(
 );
 
 class SendReviewScreen extends ConsumerStatefulWidget {
-  const SendReviewScreen({super.key, required this.args});
+  const SendReviewScreen({super.key, required this.args}) : vaultReview = null;
+
+  /// A Vault move already has its own review. Only present the signer over it.
+  const SendReviewScreen.vaultKeystone({
+    super.key,
+    required this.args,
+    required Widget this.vaultReview,
+  });
+
+  final Widget? vaultReview;
 
   final SendReviewArgs args;
 
@@ -96,6 +111,8 @@ class _SendReviewScreenState extends ConsumerState<SendReviewScreen> {
   late final ExternalActionGuardNotifier _externalActionGuard;
   ExternalActionLease? _externalActionLease;
   late final SyncNotifier _syncNotifier;
+  QuantumVaultProposalCleanup? _vaultCleanup;
+  late final LedgerPaymentSession _ledgerPayment;
   Future<bool>? _discardFuture;
   bool _cancelling = false;
   bool _proposalAbandoned = false;
@@ -113,6 +130,10 @@ class _SendReviewScreenState extends ConsumerState<SendReviewScreen> {
   List<String> _keystoneUrParts = const [];
   List<List<String>> _keystoneUrPartsByRound = const [];
   List<KeystoneBatchSigningRequest?> _keystoneBatchRequestsByRound = const [];
+  bool _keystoneQuantumSafe = false;
+  rust_sync.ApiKeystoneSigningTime? _keystoneSigningTime;
+  bool get _keystoneRequestReady =>
+      _keystoneQuantumSafe || _keystonePcztsWithProofs.isNotEmpty;
   List<List<int>> _keystonePcztsWithProofs = const [];
   final List<List<int>> _keystoneSignatures = [];
   int _keystoneRound = 0;
@@ -139,8 +160,12 @@ class _SendReviewScreenState extends ConsumerState<SendReviewScreen> {
   void initState() {
     super.initState();
     _reviewArgs = widget.args;
+    if (widget.vaultReview != null) {
+      _vaultCleanup = ref.read(quantumVaultProposalCleanupProvider);
+    }
     _externalActionGuard = ref.read(externalActionGuardProvider.notifier);
     _syncNotifier = ref.read(syncProvider.notifier);
+    _ledgerPayment = ref.read(ledgerPaymentSessionProvider);
     _cancelLedgerOperation = ref.read(ledgerOperationCancellerProvider);
     _ledgerOperationId =
         'send:${widget.args.proposalAccountUuid}:${widget.args.sendFlowId}';
@@ -148,7 +173,34 @@ class _SendReviewScreenState extends ConsumerState<SendReviewScreen> {
       if (!mounted) return;
       _externalActionLease ??= _externalActionGuard.acquire();
       ref.read(appLayoutProvider.notifier).setMode(AppLayoutMode.large);
+      unawaited(_loadKeystoneSigningTime());
+      if (widget.vaultReview != null) _showKeystoneSigningModal();
     });
+  }
+
+  /// Reads how long the Keystone takes over the reviewed Quantum-Safe payment,
+  /// for the review row and the reply scanner.
+  Future<void> _loadKeystoneSigningTime() async {
+    final args = _reviewArgs;
+    if (args.usesTexFlow ||
+        !ref.read(bonsaiHardwareEnabledProvider) ||
+        ref
+                .read(accountProvider.notifier)
+                .hardwareSignerKindForAccount(args.proposalAccountUuid) !=
+            HardwareSignerKind.keystone) {
+      return;
+    }
+    try {
+      final time = await rust_sync.bonsaiKeystoneSigningTime(
+        dbPath: await getWalletDbPath(),
+        proposalId: args.proposalId,
+        sendFlowId: args.sendFlowId,
+      );
+      if (!mounted || !identical(args, _reviewArgs)) return;
+      setState(() => _keystoneSigningTime = time);
+    } catch (error) {
+      log('SendReview: Keystone signing time unavailable: $error');
+    }
   }
 
   @override
@@ -166,7 +218,10 @@ class _SendReviewScreenState extends ConsumerState<SendReviewScreen> {
     }
     // Approval alone does not transfer the proposal. Once saving starts, a
     // native commit may succeed after disposal, so preserve its reservation.
-    final discard = _handoffToHardware || _ledgerCheckpointStarted
+    final discard =
+        _handoffToHardware ||
+            _ledgerCheckpointStarted ||
+            _ledgerPayment.owns(_reviewArgs)
         ? null
         : _scheduleDiscard();
     _releaseExternalActionLease(after: discard);
@@ -182,6 +237,9 @@ class _SendReviewScreenState extends ConsumerState<SendReviewScreen> {
             await _proposalConsumption;
           } catch (_) {
             // A failed creator still needs idempotent proposal cleanup.
+          }
+          if (_vaultCleanup case final cleanup?) {
+            return cleanup.release(args, _syncNotifier);
           }
           return discardSendProposal(
             proposalId: args.proposalId,
@@ -232,7 +290,8 @@ class _SendReviewScreenState extends ConsumerState<SendReviewScreen> {
     final signerKind = ref
         .read(accountProvider.notifier)
         .hardwareSignerKindForAccount(_reviewArgs.proposalAccountUuid);
-    if (signerKind == HardwareSignerKind.ledger) {
+    if (signerKind == HardwareSignerKind.ledger &&
+        !isLedgerBonsaiProposal(ref, _reviewArgs)) {
       _showLedgerSigningModal();
       return;
     }
@@ -240,13 +299,25 @@ class _SendReviewScreenState extends ConsumerState<SendReviewScreen> {
       _showKeystoneSigningModal();
       return;
     }
+    if (signerKind == HardwareSignerKind.ledger) {
+      // A retried payment keeps its flow id; its status starts from no step.
+      ref.read(ledgerBonsaiPaymentProgressProvider.notifier).clear();
+    }
 
     ref.read(sendStatusRoutePayloadProvider.notifier).retain(_reviewArgs);
     _releaseExternalActionLease();
-    await context.push(
+    final result = await context.push<Object?>(
       sendStatusRouteLocation(_reviewArgs.sendFlowId),
       extra: _reviewArgs,
     );
+    if (!mounted || result is! LedgerReviewReturn) return;
+    _externalActionLease ??= _externalActionGuard.acquire();
+    // Status already discarded this handle and refreshed the locked inputs.
+    _discardFuture = Future.value(true);
+    if (result == LedgerReviewReturn.notAccepted) {
+      showAppToast(context, context.l10n.ledgerFailureMsgRejectedNewRequest);
+    }
+    await _cancelSigningAndRefreshReview();
   }
 
   void _showLedgerSigningModal() {
@@ -469,7 +540,7 @@ class _SendReviewScreenState extends ConsumerState<SendReviewScreen> {
     if (existingFuture != null) return existingFuture;
 
     final creationFuture =
-        (_reviewArgs.addressType == 'tex'
+        (_reviewArgs.usesTexFlow
                 ? ref
                       .read(ledgerSendTexPcztsCreatorProvider)(
                         dbPath: dbPath,
@@ -544,8 +615,8 @@ class _SendReviewScreenState extends ConsumerState<SendReviewScreen> {
     } else if (isLedgerMemoHashUnsupported(error)) {
       failure = ledgerMemoHashUpdateFailure(context.l10n);
       action = _LedgerSendRecoveryAction.retrySigning;
-    } else if (isLedgerAppUpdateRequired(error)) {
-      failure = ledgerAppUpdateFailure(context.l10n);
+    } else if (ledgerAppUpdateRequiredVersion(error) case final version?) {
+      failure = ledgerAppUpdateFailure(context.l10n, version: version);
       action = _LedgerSendRecoveryAction.retrySigning;
     } else if (lower.contains('sapling')) {
       failure = LedgerSigningFailurePresentation(
@@ -801,9 +872,16 @@ class _SendReviewScreenState extends ConsumerState<SendReviewScreen> {
 
   void _handleCancel() => unawaited(
     _leaveReview(
-      () => context.go(
-        _reviewArgs.flowKind == SendFlowKind.donation ? '/donation' : '/send',
-      ),
+      () => _reviewArgs.fromVault
+          ? returnToQuantumSafeStorage(context)
+          : context.go(switch (_reviewArgs.flowKind) {
+              SendFlowKind.donation => '/donation',
+              SendFlowKind.quantumSafeMoveIn ||
+              SendFlowKind.quantumSafeMoveOut => sendFlowExitLocation(
+                _reviewArgs.flowKind,
+              ),
+              SendFlowKind.send => '/send',
+            }),
     ),
   );
 
@@ -827,6 +905,7 @@ class _SendReviewScreenState extends ConsumerState<SendReviewScreen> {
       _keystoneUrParts = const [];
       _keystoneUrPartsByRound = const [];
       _keystoneBatchRequestsByRound = const [];
+      _keystoneQuantumSafe = false;
       _keystonePcztsWithProofs = const [];
       _keystoneSignatures.clear();
       _keystoneRound = 0;
@@ -900,7 +979,34 @@ class _SendReviewScreenState extends ConsumerState<SendReviewScreen> {
           .ensureReady();
       if (!isCurrent()) return;
 
-      final texFuture = args.addressType == 'tex'
+      // Only builds with hardware vault signing make Quantum-Safe proposals
+      // for a Keystone.
+      final quantumSafe =
+          !args.usesTexFlow && ref.read(bonsaiHardwareEnabledProvider)
+          ? await rust_sync.bonsaiKeystoneSignRequest(
+              dbPath: dbPath,
+              proposalId: args.proposalId,
+              sendFlowId: args.sendFlowId,
+            )
+          : null;
+      if (!isCurrent()) return;
+      if (quantumSafe != null) {
+        final urParts = await rust_keystone.encodePcztUrParts(
+          pcztBytes: quantumSafe,
+          maxFragmentLen: BigInt.from(keystoneQrFragmentLength),
+        );
+        if (!isCurrent()) return;
+        setState(() {
+          _keystoneQuantumSafe = true;
+          _keystonePhase = KeystoneSigningModalPhase.ready;
+          _keystoneUrPartsByRound = [urParts];
+          _keystoneBatchRequestsByRound = [null];
+          _keystoneUrParts = urParts;
+        });
+        return;
+      }
+
+      final texFuture = args.usesTexFlow
           ? rust_sync.createTexPcztsFromProposal(
               dbPath: dbPath,
               lightwalletdUrl: endpoint.normalizedLightwalletdUrl,
@@ -928,12 +1034,12 @@ class _SendReviewScreenState extends ConsumerState<SendReviewScreen> {
       final batchRequestsByRound = <KeystoneBatchSigningRequest?>[];
       final signerPczts = texPczts?.signerPczts;
       for (var index = 0; index < pczts.length; index++) {
-        if (args.addressType == 'tex') {
+        if (args.usesTexFlow) {
           final redacted = signerPczts![index];
           urPartsByRound.add(
             await rust_keystone.encodePcztUrParts(
               pcztBytes: redacted,
-              maxFragmentLen: BigInt.from(140),
+              maxFragmentLen: BigInt.from(keystoneQrFragmentLength),
             ),
           );
           batchRequestsByRound.add(null);
@@ -1001,6 +1107,8 @@ class _SendReviewScreenState extends ConsumerState<SendReviewScreen> {
     }
     final batchError = keystoneBatchSigningFriendlyError(context.l10n, error);
     if (batchError != null) return batchError;
+    final saplingClosed = saplingRecipientClosedMessage(context.l10n, error);
+    if (saplingClosed != null) return saplingClosed;
     if (lower.contains('sapling') || lower.contains('download')) {
       return context.l10n.commonProvingParamsFailed;
     }
@@ -1034,6 +1142,12 @@ class _SendReviewScreenState extends ConsumerState<SendReviewScreen> {
       });
       return;
     }
+    if (widget.vaultReview != null) {
+      // A cancelled Vault move must be recreated by the Vault, never by
+      // ordinary Send with a different funding selection.
+      if (ModalRoute.of(context)?.isCurrent == true) context.pop();
+      return;
+    }
     setState(() {
       _keystonePhase = null;
       if (isLedger) {
@@ -1053,18 +1167,23 @@ class _SendReviewScreenState extends ConsumerState<SendReviewScreen> {
     });
     final previous = _reviewArgs;
     try {
+      // Rebuilding a cancelled review must not request another Ledger approval.
       final refreshed = await proposeSendTransfer(
+        prepareHardwareKeys: false,
         ref: ref,
         accountUuid: previous.proposalAccountUuid,
         sendFlowId: previous.sendFlowId,
         address: previous.address,
         addressType: previous.addressType,
+        requiresTransparentInputs: previous.requiresTransparentInputs,
+        texAddress: previous.texAddress,
         amountZatoshi: previous.amountZatoshi,
         memo: previous.memo,
         isPaymentRequest: previous.isPaymentRequest,
         requestedBy: previous.requestedBy,
         requestedAmountZatoshi: previous.requestedAmountZatoshi,
         flowKind: previous.flowKind,
+        fundingPool: previous.fundingPool,
       );
       if (!mounted) {
         await discardSendProposal(
@@ -1078,11 +1197,13 @@ class _SendReviewScreenState extends ConsumerState<SendReviewScreen> {
       }
       setState(() {
         _reviewArgs = refreshed;
+        _keystoneSigningTime = null;
         _discardFuture = null;
         _proposalConsumption = null;
         _proposalAbandoned = false;
         _cancelling = false;
       });
+      unawaited(_loadKeystoneSigningTime());
     } catch (error) {
       if (!mounted) return;
       setState(() {
@@ -1091,7 +1212,12 @@ class _SendReviewScreenState extends ConsumerState<SendReviewScreen> {
       });
       showAppToast(
         context,
-        friendlyProposeSendError(context.l10n, error.toString()),
+        friendlyProposeSendError(
+          context.l10n,
+          error,
+          privacyModeEnabled: ref.read(privacyModeProvider),
+          fromVault: previous.fromVault,
+        ),
         iconName: AppIcons.warningCircle,
         tone: AppToastTone.destructive,
       );
@@ -1103,7 +1229,7 @@ class _SendReviewScreenState extends ConsumerState<SendReviewScreen> {
     final saplingParams = _keystoneSaplingParams;
     if (_proposalAbandoned ||
         _keystonePhase != KeystoneSigningModalPhase.ready ||
-        _keystonePcztsWithProofs.isEmpty ||
+        !_keystoneRequestReady ||
         saplingParams == null) {
       return;
     }
@@ -1112,6 +1238,9 @@ class _SendReviewScreenState extends ConsumerState<SendReviewScreen> {
       '/send/keystone/scan',
       extra: _keystoneBatchRequestsByRound[_keystoneRound] == null
           ? KeystoneSendScanArgs(
+              quantumSafeTime: _keystoneQuantumSafe
+                  ? _keystoneSigningTime
+                  : null,
               suppressSidebarSelection:
                   _reviewArgs.flowKind == SendFlowKind.donation,
             )
@@ -1154,22 +1283,97 @@ class _SendReviewScreenState extends ConsumerState<SendReviewScreen> {
     }
     if (!mounted) return;
 
-    _handoffToHardware = true;
+    if (widget.vaultReview != null &&
+        ref.read(accountProvider).value?.activeAccountUuid !=
+            _reviewArgs.proposalAccountUuid) {
+      await _cancelSigningAndRefreshReview();
+      return;
+    }
+    setState(() => _handoffToHardware = true);
     _releaseExternalActionLease();
     final statusArgs = KeystoneBroadcastArgs(
       reviewArgs: _reviewArgs,
+      quantumSafe: _keystoneQuantumSafe,
       pcztWithProofs: _keystonePcztsWithProofs,
       pcztWithSignatures: List<List<int>>.of(_keystoneSignatures),
     );
     ref.read(sendStatusRoutePayloadProvider.notifier).retain(statusArgs);
-    context.go(
-      sendStatusRouteLocation(_reviewArgs.sendFlowId),
-      extra: statusArgs,
-    );
+    final location = sendStatusRouteLocation(_reviewArgs.sendFlowId);
+    if (widget.vaultReview != null) {
+      unawaited(context.push<void>(location, extra: statusArgs));
+    } else {
+      context.go(location, extra: statusArgs);
+    }
   }
+
+  List<Widget> _keystoneOverlays(KeystoneSigningModalPhase? keystonePhase) => [
+    // The review's outer hold protects its proposal inputs. This
+    // nested hold protects the live QR as well, so the latch cannot
+    // briefly open while signing subtrees change.
+    if (keystonePhase != null)
+      ExternalActionGuardHold(
+        child: AppPaneModalOverlay(
+          // A stray click beside the QR while the device is
+          // scanning must not cancel the payment.
+          barrierDismissible: false,
+          onDismiss: () => unawaited(_cancelSigningAndRefreshReview()),
+          child: KeystoneSigningModal(
+            phase: keystonePhase,
+            urParts: _keystoneUrParts,
+            error: _keystoneError,
+            title: context.l10n.commonConfirmWithKeystone,
+            subtitle: _keystoneUrPartsByRound.length == 2
+                ? context.l10n.sendKeystoneTransactionOfTwo(_keystoneRound + 1)
+                : context.l10n.commonScanWithYourKeystone,
+            instruction:
+                _keystoneError ??
+                (!_keystoneRequestReady
+                    ? context.l10n.sendKeystoneScanNow
+                    : context.l10n.commonKeystoneAfterScan),
+            primaryLabel: !_keystoneRequestReady
+                ? context.l10n.commonPreparing
+                : context.l10n.commonGetSignature,
+            onPrimary:
+                !_proposalAbandoned &&
+                    keystonePhase == KeystoneSigningModalPhase.ready &&
+                    _keystoneRequestReady
+                ? () => unawaited(_getKeystoneSignature())
+                : null,
+            secondaryLabel: _cancelling
+                ? context.l10n.commonCancelling
+                : context.l10n.commonCancel,
+            onSecondary: _cancelling
+                ? null
+                : () => unawaited(_cancelSigningAndRefreshReview()),
+          ),
+        ),
+      ),
+    if (_showSaplingParamsPrompt)
+      Positioned.fill(
+        child: SaplingParamsPrompt(
+          onDownload: () => _resolveSaplingParamsDialog(true),
+          onCancel: () => _resolveSaplingParamsDialog(false),
+        ),
+      ),
+  ];
 
   @override
   Widget build(BuildContext context) {
+    if (widget.vaultReview case final review?) {
+      return PopScope<Object?>(
+        canPop: _handoffToHardware,
+        onPopInvokedWithResult: (didPop, _) {
+          if (!didPop) unawaited(_cancelSigningAndRefreshReview());
+        },
+        child: Stack(
+          fit: StackFit.expand,
+          children: [
+            IgnorePointer(child: review),
+            ..._keystoneOverlays(_keystonePhase),
+          ],
+        ),
+      );
+    }
     final signerKind = ref
         .read(accountProvider.notifier)
         .hardwareSignerKindForAccount(_reviewArgs.proposalAccountUuid);
@@ -1195,6 +1399,17 @@ class _SendReviewScreenState extends ConsumerState<SendReviewScreen> {
     final hasMemo = memo != null && memo.isNotEmpty;
     final requestedAmountZatoshi = _reviewArgs.differingRequestedAmountZatoshi;
     final backTarget = AppBackResolver.resolve(context);
+    final ledgerCoins = isLedger
+        ? ledgerBonsaiProposalCoins(ref, _reviewArgs)
+        : 0;
+    final backToVault = _reviewArgs.fromVault && !context.canPop();
+    void goBack() {
+      if (backToVault) {
+        returnToQuantumSafeStorage(context);
+      } else {
+        backTarget.navigate(context);
+      }
+    }
 
     return PopScope<Object?>(
       canPop:
@@ -1209,7 +1424,7 @@ class _SendReviewScreenState extends ConsumerState<SendReviewScreen> {
         } else if (keystonePhase != null) {
           unawaited(_cancelSigningAndRefreshReview());
         } else if (_proposalAbandoned) {
-          unawaited(_leaveReview(() => backTarget.navigate(context)));
+          unawaited(_leaveReview(goBack));
         }
       },
       child: AppDesktopShell(
@@ -1231,15 +1446,15 @@ class _SendReviewScreenState extends ConsumerState<SendReviewScreen> {
                           onTap: _handleDonationBack,
                         )
                       : AppBackLink(
-                          label: backTarget.label,
+                          label: backToVault
+                              ? context.l10n.commonBack
+                              : backTarget.label,
                           minWidth: 60,
                           onTap: () => _ledgerPhase != null
                               ? _dismissLedgerSigningModal()
                               : keystonePhase != null
                               ? _cancelSigningAndRefreshReview()
-                              : _leaveReview(
-                                  () => backTarget.navigate(context),
-                                ),
+                              : _leaveReview(goBack),
                         ),
                   backLinkMinWidth: 60,
                 ),
@@ -1271,6 +1486,11 @@ class _SendReviewScreenState extends ConsumerState<SendReviewScreen> {
                             : () => unawaited(_handleSend()),
                       )
                     : SendReviewContentView(
+                        fundingSource: reviewFundingSource(
+                          context.l10n,
+                          _reviewArgs.flowKind,
+                          _reviewArgs.fundingPool,
+                        ),
                         isPaymentRequest: _reviewArgs.isPaymentRequest,
                         requestedAmountText: requestedAmountZatoshi == null
                             ? null
@@ -1286,6 +1506,14 @@ class _SendReviewScreenState extends ConsumerState<SendReviewScreen> {
                         recipientAddressType: _reviewArgs.addressType,
                         memoText: hasMemo ? memo : null,
                         memoExpanded: _messageExpanded,
+                        signingTimeText: isLedger
+                            ? ledgerSigningTimeText(context.l10n, ledgerCoins)
+                            : _keystoneSigningTime == null
+                            ? null
+                            : keystoneSigningTimeText(
+                                context.l10n,
+                                _keystoneSigningTime!,
+                              ),
                         confirmLabel: _reviewRecoveryFailed
                             ? context.l10n.commonRetry
                             : _cancelling
@@ -1316,49 +1544,9 @@ class _SendReviewScreenState extends ConsumerState<SendReviewScreen> {
                   accountUuid: _reviewArgs.proposalAccountUuid,
                   address: _reviewArgs.address.trim(),
                   isShieldedAddress: _reviewArgs.isShielded,
+                  isQuantumSafeAddress:
+                      _reviewArgs.addressType == 'quantum_safe',
                   onClose: () => setState(() => _showVerifyAddress = false),
-                ),
-              // The review's outer hold protects its proposal inputs. This
-              // nested hold protects the live QR as well, so the latch cannot
-              // briefly open while signing subtrees change.
-              if (keystonePhase != null)
-                ExternalActionGuardHold(
-                  child: AppPaneModalOverlay(
-                    onDismiss: () =>
-                        unawaited(_cancelSigningAndRefreshReview()),
-                    child: KeystoneSigningModal(
-                      phase: keystonePhase,
-                      urParts: _keystoneUrParts,
-                      error: _keystoneError,
-                      title: context.l10n.commonConfirmWithKeystone,
-                      subtitle: _keystoneUrPartsByRound.length == 2
-                          ? context.l10n.sendKeystoneTransactionOfTwo(
-                              _keystoneRound + 1,
-                            )
-                          : context.l10n.commonScanWithYourKeystone,
-                      instruction:
-                          _keystoneError ??
-                          (_keystonePcztsWithProofs.isEmpty
-                              ? context.l10n.sendKeystoneScanNow
-                              : context.l10n.commonKeystoneAfterScan),
-                      primaryLabel: _keystonePcztsWithProofs.isEmpty
-                          ? context.l10n.commonPreparing
-                          : context.l10n.commonGetSignature,
-                      onPrimary:
-                          !_proposalAbandoned &&
-                              keystonePhase ==
-                                  KeystoneSigningModalPhase.ready &&
-                              _keystonePcztsWithProofs.isNotEmpty
-                          ? () => unawaited(_getKeystoneSignature())
-                          : null,
-                      secondaryLabel: _cancelling
-                          ? context.l10n.commonCancelling
-                          : context.l10n.commonCancel,
-                      onSecondary: _cancelling
-                          ? null
-                          : () => unawaited(_cancelSigningAndRefreshReview()),
-                    ),
-                  ),
                 ),
               if (_ledgerPhase case final ledgerPhase?)
                 AppPaneModalOverlay(
@@ -1389,13 +1577,7 @@ class _SendReviewScreenState extends ConsumerState<SendReviewScreen> {
                     roundCount: _ledgerBasePczts?.length ?? 1,
                   ),
                 ),
-              if (_showSaplingParamsPrompt)
-                Positioned.fill(
-                  child: SaplingParamsPrompt(
-                    onDownload: () => _resolveSaplingParamsDialog(true),
-                    onCancel: () => _resolveSaplingParamsDialog(false),
-                  ),
-                ),
+              ..._keystoneOverlays(keystonePhase),
             ],
           ),
         ),

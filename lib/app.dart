@@ -1,3 +1,4 @@
+import 'src/features/quantum_safe/post_quantum_routes.dart';
 import 'dart:async';
 import 'dart:io' show Platform;
 
@@ -16,6 +17,7 @@ import 'src/core/input/app_password_input_source.dart';
 import 'src/app_bootstrap.dart';
 import 'src/providers/wallet_pir_server_provider.dart';
 import 'src/providers/account_provider.dart';
+import 'src/providers/home_announcement_provider.dart';
 import 'src/core/lifecycle/signing_shutdown_host.dart';
 import 'src/core/lifecycle/app_shutdown_signal.dart';
 import 'src/core/config/swap_feature_config.dart';
@@ -33,6 +35,7 @@ import 'src/core/navigation/incoming_link_dispatch.dart';
 import 'src/core/navigation/incoming_link_entry_policy.dart';
 import 'src/core/navigation/external_action_guard_provider.dart';
 import 'src/core/navigation/payment_uri_drain_policy.dart';
+import 'src/core/navigation/shared_payment_intake.dart';
 import 'src/core/navigation/windows_update_prompt_policy.dart';
 import 'src/core/navigation/payload_page_key.dart';
 import 'src/core/navigation/swap_composer_session_route_tracker.dart';
@@ -64,6 +67,7 @@ import 'src/features/migration/services/ironwood_migration_background_credential
 import 'src/features/donation/donation_config.dart';
 import 'src/features/donation/screens/donation_screen.dart';
 import 'src/features/ledger/ledger_capability.dart';
+import 'src/features/ledger/widgets/mobile/mobile_ledger_bonsai_host.dart';
 import 'src/features/ledger/services/ledger_account_service.dart';
 import 'src/features/ledger/services/ledger_operation_recovery.dart';
 import 'src/features/migration/providers/ironwood_migration_coordinator_provider.dart';
@@ -127,6 +131,7 @@ import 'src/features/payment_links/screens/desktop_gift_password_screen.dart';
 import 'src/features/payment_links/screens/payment_links_screen.dart';
 import 'src/features/payment_links/services/payment_link_entry_policy.dart';
 import 'src/features/receive/screens/receive_screen.dart';
+import 'src/features/receive/widgets/receive_address_widgets.dart';
 import 'src/features/send/screens/keystone_send_scan_screen.dart';
 import 'src/features/send/models/send_prefill_args.dart';
 import 'src/features/send/screens/send_review_screen.dart';
@@ -179,6 +184,7 @@ import 'src/providers/rpc_endpoint_provider.dart';
 import 'src/providers/router_refresh_provider.dart';
 import 'src/providers/migration_send_gate_provider.dart';
 import 'src/providers/payment_uri_prefill_provider.dart';
+import 'src/providers/shared_payment_inbox_provider.dart';
 import 'src/providers/voting/voting_share_tracking_restorer_provider.dart';
 import 'src/providers/wallet_provider.dart';
 import 'src/providers/windows_update_provider.dart';
@@ -194,6 +200,7 @@ import 'src/rust/api/voting.dart' as rust_voting;
 import 'src/rust/frb_generated.dart';
 import 'src/rust/api/simple.dart' as rust_simple;
 import 'src/services/incoming_uri_service.dart';
+import 'src/services/shared_payment_service.dart';
 import 'src/providers/payment_request_flow_provider.dart';
 import 'src/core/layout/mobile/app_mobile_tab_bar.dart'
     show kIosNativeTabBarEnabled;
@@ -1870,7 +1877,7 @@ List<RouteBase> _desktopRoutes(Ref ref) => [
   ),
   GoRoute(
     path: '/send/status',
-    builder: (_, state) {
+    pageBuilder: (_, state) {
       final routeArgs = state.extra;
       final retainedArgs = ref.read(sendStatusRoutePayloadProvider);
       final args = resolveSendStatusRoutePayload(
@@ -1881,17 +1888,53 @@ List<RouteBase> _desktopRoutes(Ref ref) => [
       if (routeArgs == null && args != null) {
         log('Send status: restored route payload after router refresh');
       }
-      if (args is KeystoneBroadcastArgs) {
-        return SendStatusScreen(args: args.reviewArgs, keystone: args);
+      // A native Ledger payment signs before broadcasting. The transparent
+      // route keeps the actual review (including a Vault review) underneath.
+      if (args is SendReviewArgs &&
+          ref
+              .read(accountProvider.notifier)
+              .isLedgerAccount(args.proposalAccountUuid)) {
+        return CustomTransitionPage<Object?>(
+          key: state.pageKey,
+          name: state.path,
+          opaque: false,
+          transitionsBuilder: (_, _, _, child) => child,
+          transitionDuration: Duration.zero,
+          reverseTransitionDuration: Duration.zero,
+          child: SendStatusScreen(args: args, ledgerReview: true),
+        );
       }
-      if (args is LedgerBroadcastArgs) {
-        return SendStatusScreen(args: args.reviewArgs, ledger: args);
-      }
-      if (args is! SendReviewArgs) return const SendScreen();
-      return SendStatusScreen(args: args);
+      return MaterialPage<void>(
+        key: state.pageKey,
+        name: state.name ?? state.path,
+        restorationId: state.pageKey.value,
+        arguments: <String, String>{
+          ...state.pathParameters,
+          ...state.uri.queryParameters,
+        },
+        child: switch (args) {
+          KeystoneBroadcastArgs() => SendStatusScreen(
+            args: args.reviewArgs,
+            keystone: args,
+          ),
+          LedgerBroadcastArgs() => SendStatusScreen(
+            args: args.reviewArgs,
+            ledger: args,
+          ),
+          SendReviewArgs() => SendStatusScreen(args: args),
+          _ => const SendScreen(),
+        },
+      );
     },
   ),
-  GoRoute(path: '/receive', builder: (_, _) => const ReceiveScreen()),
+  GoRoute(
+    path: '/receive',
+    builder: (_, state) => ReceiveScreen(
+      initialType: state.uri.queryParameters['pool'] == 'transparent'
+          ? ReceiveAddressType.transparent
+          : ReceiveAddressType.shielded,
+    ),
+  ),
   GoRoute(path: '/accounts', builder: (_, _) => const AccountsScreen()),
   GoRoute(path: '/settings', builder: (_, _) => const SettingsScreen()),
   GoRoute(
@@ -1921,6 +1964,7 @@ List<RouteBase> _desktopRoutes(Ref ref) => [
     path: '/settings/endpoint',
     builder: (_, _) => const SettingsEndpointScreen(),
   ),
+  ...buildPostQuantumDesktopRoutes(),
   GoRoute(
     path: '/settings/explorer',
     builder: (_, _) => const SettingsExplorerScreen(),
@@ -2058,6 +2102,7 @@ class ZcashWalletApp extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    ref.watch(homeAnnouncementHistoryProvider);
     ref.watch(votingShareTrackingRestorerProvider);
     ref.watch(paymentLinkClaimCoordinatorProvider);
     ref.watch(walletPirServerActivatorProvider);
@@ -2135,7 +2180,13 @@ class ZcashWalletApp extends ConsumerWidget {
                                                 child: AppReviewHost(
                                                   router: router,
                                                   child: UnlockRevealHost(
-                                                    child: child!,
+                                                    child:
+                                                        kAppFormFactor ==
+                                                            AppFormFactor.mobile
+                                                        ? MobileLedgerBonsaiHost(
+                                                            child: child!,
+                                                          )
+                                                        : child!,
                                                   ),
                                                 ),
                                               ),
@@ -2248,6 +2299,9 @@ Widget buildIncomingLinkHostForTest({
 /// * **vizor home** — brings an idle, unlocked wallet to `/home`. An active
 ///   task keeps its screen and receives a notice; the weak home intent is
 ///   ignored rather than queued for a later jump.
+/// * **shared content** (the system share sheet, Android) — resolved by
+///   `SharedPaymentInbox` into one of the links above, then handed to that
+///   link's lane exactly as if it had been tapped.
 ///
 /// The two intakes defer to each other: a Gift Card waits while a request card
 /// is up (`paymentLinkEntryDeferredMessageAtLocation`), and a request waits
@@ -2273,6 +2327,7 @@ class _IncomingLinkHostState extends ConsumerState<_IncomingLinkHost> {
   // covered page's more recently mounted host cannot receive them offstage.
   final _toastScopeKey = GlobalKey();
   StreamSubscription<String>? _subscription;
+  StreamSubscription<SharedPaymentOutcome>? _sharedSubscription;
   ProviderSubscription<List<VizorPaymentLink>>? _intakeSubscription;
 
   // --- gift card lane ---
@@ -2313,6 +2368,15 @@ class _IncomingLinkHostState extends ConsumerState<_IncomingLinkHost> {
     final service = ref.read(incomingUriServiceProvider);
     _subscription = service.uriStream.listen(_handleIncomingUri);
     unawaited(service.initialize());
+    // A link tapped while a share is still resolving overtakes it, as it
+    // would a parked link; the runner numbers both channels so the inbox
+    // can tell, see `SharedPaymentInbox`. Only a wallet reset is reported
+    // from here.
+    _sharedSubscription = ref
+        .read(sharedPaymentInboxProvider)
+        .outcomes
+        .listen(_handleSharedOutcome);
+    unawaited(ref.read(sharedPaymentServiceProvider).initialize());
   }
 
   @override
@@ -2327,6 +2391,7 @@ class _IncomingLinkHostState extends ConsumerState<_IncomingLinkHost> {
   void dispose() {
     widget.router.routerDelegate.removeListener(_handleRouteChanged);
     unawaited(_subscription?.cancel());
+    unawaited(_sharedSubscription?.cancel());
     _intakeSubscription?.close();
     super.dispose();
   }
@@ -2357,6 +2422,7 @@ class _IncomingLinkHostState extends ConsumerState<_IncomingLinkHost> {
           // by design — see `paymentLinkIntakeProvider`.
           ref.read(paymentUriPrefillProvider.notifier).clear();
           ref.read(paymentRequestFlowProvider.notifier).clear();
+          ref.read(sharedPaymentInboxProvider).supersede();
           return;
         }
       }
@@ -2417,7 +2483,7 @@ class _IncomingLinkHostState extends ConsumerState<_IncomingLinkHost> {
   void _handleIncomingUri(String rawUri) {
     switch (classifyIncomingLink(rawUri)) {
       case IncomingPaymentRequestLink(:final raw):
-        _handlePaymentRequestLink(raw);
+        _handlePaymentRequestLink(raw, PaymentRequestSource.link);
       case IncomingGiftCardLink():
         _handleGiftCardLink(rawUri);
       case IncomingVizorHomeLink():
@@ -2425,6 +2491,23 @@ class _IncomingLinkHostState extends ConsumerState<_IncomingLinkHost> {
       case IncomingLinkUnknown():
         // Silent by contract — see `classifyIncomingLink`.
         return;
+    }
+  }
+
+  /// A share takes the lane a tapped link of its kind takes, so every rule
+  /// downstream (the park and drain policy, the request card, the Gift Card
+  /// queue) applies to it as to a link. A payment request is presented as a
+  /// pasted link: warned about the same way, but reviewed rather than
+  /// re-scanned, since what was shared is rarely a QR the user can point the
+  /// camera at.
+  void _handleSharedOutcome(SharedPaymentOutcome outcome) {
+    switch (outcome) {
+      case SharedPaymentRequest(:final raw):
+        _handlePaymentRequestLink(raw, PaymentRequestSource.pastedLink);
+      case SharedGiftCard(:final link):
+        _handleGiftCardLink(link);
+      case SharedPaymentNotice notice:
+        _showLinkToast(notice.text);
     }
   }
 
@@ -2619,11 +2702,14 @@ class _IncomingLinkHostState extends ConsumerState<_IncomingLinkHost> {
   // Payment request lane
   // ---------------------------------------------------------------------
 
-  void _handlePaymentRequestLink(String rawUri) {
+  void _handlePaymentRequestLink(
+    String rawUri,
+    PaymentRequestSource requestSource,
+  ) {
     try {
       final replacedParkedPrefill = ref
           .read(paymentUriPrefillProvider.notifier)
-          .set(_prefillFromUri(rawUri));
+          .set(_prefillFromUri(rawUri).withRequestSource(requestSource));
       _schedulePendingDrain();
       if (replacedParkedPrefill) {
         // A batch of links from native on cold start, or a second link while

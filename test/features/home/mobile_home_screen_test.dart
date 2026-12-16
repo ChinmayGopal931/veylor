@@ -37,25 +37,24 @@ import 'package:zcash_wallet/src/core/widgets/mobile/neon_scramble_text.dart';
 import 'package:zcash_wallet/src/core/widgets/mobile/mobile_action_card.dart';
 import 'package:zcash_wallet/src/features/receive/widgets/mobile/receive_options_sheet.dart';
 import 'package:zcash_wallet/src/features/home/screens/mobile/mobile_home_screen.dart';
-import 'package:zcash_wallet/src/core/layout/mobile/app_mobile_sheet.dart';
 import 'package:zcash_wallet/src/core/navigation/mobile_sidebar_route_observer.dart';
-import 'package:zcash_wallet/src/features/home/providers/nu7_announcement_provider.dart';
 import 'package:zcash_wallet/src/features/activity/gift_card_activity_index.dart';
 import 'package:zcash_wallet/src/features/activity/widgets/activity_feed.dart';
 import 'package:zcash_wallet/src/features/activity/screens/mobile/mobile_transaction_status_screen.dart';
 import 'package:zcash_wallet/src/features/migration/models/mobile_ironwood_migration_attention_state.dart';
 import 'package:zcash_wallet/src/features/migration/providers/ironwood_migration_announcement_provider.dart';
 import 'package:zcash_wallet/src/features/migration/providers/ironwood_migration_coordinator_provider.dart';
-import 'package:zcash_wallet/src/features/migration/widgets/mobile/mobile_ironwood_migration_announcement_sheet.dart';
 import 'package:zcash_wallet/src/features/swap/models/swap_models.dart';
 import 'package:zcash_wallet/src/features/swap/providers/swap_activity_store.dart';
 import 'package:zcash_wallet/src/features/swap/providers/swap_payout_discovery_provider.dart';
 import 'package:zcash_wallet/src/features/swap/providers/pay_selected_asset_store.dart';
 import 'package:zcash_wallet/src/features/swap/providers/swap_state_provider.dart';
 import 'package:zcash_wallet/src/providers/account_provider.dart';
+import 'package:zcash_wallet/src/providers/post_quantum_activation_provider.dart';
 import 'package:zcash_wallet/src/providers/privacy_mode_provider.dart';
 import 'package:zcash_wallet/src/providers/sync_failure.dart';
 import 'package:zcash_wallet/src/providers/sync_keep_awake_provider.dart';
+import 'package:zcash_wallet/src/providers/enhance_pir_provider.dart';
 import 'package:zcash_wallet/src/providers/sync_provider.dart';
 import 'package:zcash_wallet/src/features/activity/activity_eta_provider.dart';
 import 'package:zcash_wallet/src/providers/zec_price_change_provider.dart';
@@ -63,6 +62,7 @@ import 'package:zcash_wallet/src/core/widgets/app_tooltip.dart';
 import 'package:zcash_wallet/src/rust/api/sync.dart' as rust_sync;
 import 'package:zcash_wallet/src/core/l10n/app_language.dart';
 
+import '../../fakes/fake_enhance_pir_notifier.dart';
 import '../../fakes/fake_sync_notifier.dart';
 import '../../support/app_test_fonts.dart';
 import '../../support/wallet_path_read_blocker.dart';
@@ -103,34 +103,6 @@ class _FakePaySelectedAssetStore implements PaySelectedAssetStore {
   }) async {}
 }
 
-class _MemoryNu7AnnouncementStore implements Nu7AnnouncementStore {
-  final seen = <String>{};
-
-  @override
-  Future<bool> isSeen(String network) async => seen.contains(network);
-
-  @override
-  Future<void> markSeen(String network) async => seen.add(network);
-}
-
-class _FakeIronwoodAnnouncementStore
-    implements IronwoodMigrationAnnouncementStore {
-  bool seen = false;
-
-  @override
-  Future<bool> isSeen({required String network, required String accountUuid}) {
-    return Future.value(seen);
-  }
-
-  @override
-  Future<void> markSeen({
-    required String network,
-    required String accountUuid,
-  }) async {
-    seen = true;
-  }
-}
-
 class _ResumeGateMigrationCoordinator extends IronwoodMigrationCoordinator {
   final Completer<void> refresh = Completer<void>();
   int refreshCount = 0;
@@ -164,6 +136,18 @@ class _FakeSyncKeepAwakeNotifier extends SyncKeepAwakeNotifier {
   @override
   Future<void> markPromptSeen() async {
     state = state.copyWith(promptSeen: true);
+  }
+}
+
+class _CountingSwapActivityStore extends _FakeSwapActivityStore {
+  _CountingSwapActivityStore(super.records);
+
+  int loads = 0;
+
+  @override
+  Future<List<SwapIntentRecord>> loadRecords({required String accountUuid}) {
+    loads++;
+    return super.loadRecords(accountUuid: accountUuid);
   }
 }
 
@@ -259,8 +243,6 @@ Widget _app(
   IronwoodHomeMigrationCtaState migrationCta =
       const IronwoodHomeMigrationCtaState.hidden(),
   IronwoodHomeMigrationCtaState? migrationPresentationCta,
-  IronwoodMigrationAnnouncementState announcement =
-      const IronwoodMigrationAnnouncementState.hidden(),
   AsyncValue<IronwoodMigrationCompletionState>? migrationCompletion,
   Future<IronwoodMigrationCompletionState>? migrationCompletionFuture,
   bool useShellRouter = false,
@@ -273,12 +255,10 @@ Widget _app(
   AppThemeData theme = AppThemeData.dark,
   AccountState accountState = _accountState,
   Widget Function(GoRouterState)? receiptBuilder,
-  Nu7AnnouncementState nu7Announcement = const Nu7AnnouncementState.hidden(),
-  _MemoryNu7AnnouncementStore? nu7AnnouncementStore,
+  bool privateQueriesEnabled = false,
+  bool quantumSafe = false,
 }) {
   final effectiveSyncNotifier = syncNotifier ?? FakeSyncNotifier(syncState);
-  final ironwoodAnnouncementStore = _FakeIronwoodAnnouncementStore();
-  final nu7Store = nu7AnnouncementStore ?? _MemoryNu7AnnouncementStore();
   final popupObserver = MobileSidebarRouteObserver();
   final router = GoRouter(
     initialLocation: '/home',
@@ -423,6 +403,9 @@ Widget _app(
         ),
       accountProvider.overrideWith(AccountNotifier.new),
       syncProvider.overrideWith(() => effectiveSyncNotifier),
+      if (privateQueriesEnabled)
+        enhancePirProvider.overrideWith(() => FakeEnhancePirNotifier(true)),
+      if (quantumSafe) postQuantumActiveProvider.overrideWithValue(true),
       if (syncKeepAwakeNotifier != null)
         syncKeepAwakeProvider.overrideWith(() => syncKeepAwakeNotifier),
       privacyModeProvider.overrideWith(_FakePrivacyModeNotifier.new),
@@ -441,22 +424,7 @@ Widget _app(
       ironwoodHomeMigrationPresentationProvider.overrideWithValue(
         migrationPresentationCta ?? migrationCta,
       ),
-      ironwoodMigrationAnnouncementProvider.overrideWith(
-        (ref) async => ironwoodAnnouncementStore.seen
-            ? const IronwoodMigrationAnnouncementState.hidden()
-            : announcement,
-      ),
-      ironwoodMigrationAnnouncementStoreProvider.overrideWithValue(
-        ironwoodAnnouncementStore,
-      ),
-      nu7AnnouncementProvider.overrideWith(
-        (ref) async => nu7Store.seen.contains(nu7Announcement.network)
-            ? const Nu7AnnouncementState.hidden()
-            : nu7Announcement,
-      ),
-      nu7AnnouncementStoreProvider.overrideWithValue(nu7Store),
       mobileSidebarRouteObserverProvider.overrideWithValue(popupObserver),
-      nu7AnnouncementMotionEnabledProvider.overrideWithValue(false),
       if (migrationCoordinator != null)
         ironwoodMigrationCoordinatorProvider.overrideWith(migrationCoordinator),
       mobileIronwoodMigrationAttentionSessionProvider.overrideWith(
@@ -613,7 +581,7 @@ rust_sync.MigrationStatus _proofReadyMigrationStatus({
   );
 }
 
-rust_sync.TransactionInfo _tx(int index) {
+rust_sync.TransactionInfo _tx(int index, {bool provisional = false}) {
   final seconds = BigInt.from(1800000000 + index);
   return rust_sync.TransactionInfo(
     txidHex: 'tx-$index',
@@ -623,7 +591,8 @@ rust_sync.TransactionInfo _tx(int index) {
     fee: BigInt.zero,
     feeState: rust_sync.TransactionFeeState.notApplicable,
     detailsComplete: true,
-    provisional: false,
+    provisional: provisional,
+    awaitsPrivateCheck: provisional,
     amountIncludesFee: false,
     blockTime: seconds,
     isTransparent: false,
@@ -2752,211 +2721,6 @@ void main() {
     },
   );
 
-  testWidgets('shows the NU7 announcement once and remembers it', (
-    tester,
-  ) async {
-    await tester.binding.setSurfaceSize(const Size(393, 852));
-    addTearDown(() => tester.binding.setSurfaceSize(null));
-    final store = _MemoryNu7AnnouncementStore();
-
-    await tester.pumpWidget(
-      _app(
-        _syncedState(),
-        nu7Announcement: const Nu7AnnouncementState.visible(network: 'main'),
-        nu7AnnouncementStore: store,
-      ),
-    );
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 600));
-
-    expect(
-      find.text('NU7 Update is live.\nWhat does this mean?'),
-      findsOneWidget,
-    );
-
-    await tester.tap(
-      find.byKey(const ValueKey('nu7_announcement_got_it_button')),
-    );
-    await tester.pumpAndSettle();
-
-    expect(find.byKey(const ValueKey('nu7_announcement')), findsNothing);
-    expect(store.seen, {'main'});
-  });
-
-  testWidgets('does not stack the NU7 announcement on an Ironwood sheet', (
-    tester,
-  ) async {
-    await tester.binding.setSurfaceSize(const Size(393, 852));
-    addTearDown(() => tester.binding.setSurfaceSize(null));
-
-    await tester.pumpWidget(
-      _app(
-        _syncedState(orchardBalance: BigInt.from(14312000000)),
-        announcement: IronwoodMigrationAnnouncementState.visible(
-          network: 'main',
-          accountUuid: 'account-1',
-          status: _migrationStatusForPhase(kIronwoodMigrationReadyPhase),
-        ),
-        nu7Announcement: const Nu7AnnouncementState.visible(network: 'main'),
-      ),
-    );
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 600));
-
-    expect(
-      find.byKey(const ValueKey('mobile_ironwood_announcement_sheet')),
-      findsOneWidget,
-    );
-    expect(find.byKey(const ValueKey('nu7_announcement')), findsNothing);
-
-    await tester.tap(
-      find.byKey(const ValueKey('mobile_ironwood_announcement_close_button')),
-    );
-    await tester.pumpAndSettle();
-
-    expect(
-      find.byKey(const ValueKey('mobile_ironwood_announcement_sheet')),
-      findsNothing,
-    );
-    expect(find.byKey(const ValueKey('nu7_announcement')), findsOneWidget);
-  });
-
-  testWidgets('holds the NU7 announcement until home is visible', (
-    tester,
-  ) async {
-    await tester.binding.setSurfaceSize(const Size(393, 852));
-    addTearDown(() => tester.binding.setSurfaceSize(null));
-    // Seen until the test clears it, standing in for activation arriving later.
-    final store = _MemoryNu7AnnouncementStore()..seen.add('main');
-
-    await tester.pumpWidget(
-      _app(
-        _syncedState(),
-        useShellRouter: true,
-        nu7Announcement: const Nu7AnnouncementState.visible(network: 'main'),
-        nu7AnnouncementStore: store,
-      ),
-    );
-    await tester.pumpAndSettle();
-    final home = tester.element(find.byType(MobileHomeScreen));
-    final router = GoRouter.of(home);
-    router.go('/shell-activity');
-    await tester.pumpAndSettle();
-
-    store.seen.clear();
-    ProviderScope.containerOf(home).invalidate(nu7AnnouncementProvider);
-    await tester.pumpAndSettle();
-
-    expect(find.text('shell activity route'), findsOneWidget);
-    expect(find.byKey(const ValueKey('nu7_announcement')), findsNothing);
-
-    router.go('/home');
-    await tester.pumpAndSettle();
-
-    expect(find.byKey(const ValueKey('nu7_announcement')), findsOneWidget);
-  });
-
-  testWidgets('holds the NU7 announcement while another sheet is open', (
-    tester,
-  ) async {
-    await tester.binding.setSurfaceSize(const Size(393, 852));
-    addTearDown(() => tester.binding.setSurfaceSize(null));
-    final store = _MemoryNu7AnnouncementStore()..seen.add('main');
-
-    await tester.pumpWidget(
-      _app(
-        _syncedState(),
-        nu7Announcement: const Nu7AnnouncementState.visible(network: 'main'),
-        nu7AnnouncementStore: store,
-      ),
-    );
-    await tester.pumpAndSettle();
-    final home = tester.element(find.byType(MobileHomeScreen));
-    unawaited(
-      showAppMobileSheet<void>(
-        context: home,
-        builder: (_) => const Text('other sheet'),
-      ),
-    );
-    await tester.pumpAndSettle();
-
-    store.seen.clear();
-    ProviderScope.containerOf(home).invalidate(nu7AnnouncementProvider);
-    await tester.pumpAndSettle();
-
-    expect(find.text('other sheet'), findsOneWidget);
-    expect(find.byKey(const ValueKey('nu7_announcement')), findsNothing);
-
-    Navigator.of(home, rootNavigator: true).pop();
-    await tester.pumpAndSettle();
-
-    expect(find.text('other sheet'), findsNothing);
-    expect(find.byKey(const ValueKey('nu7_announcement')), findsOneWidget);
-  });
-
-  testWidgets('shows the mobile Ironwood announcement sheet', (tester) async {
-    await tester.binding.setSurfaceSize(const Size(393, 852));
-    addTearDown(() => tester.binding.setSurfaceSize(null));
-
-    await tester.pumpWidget(
-      _app(
-        _syncedState(orchardBalance: BigInt.from(14312000000)),
-        announcement: IronwoodMigrationAnnouncementState.visible(
-          network: 'main',
-          accountUuid: 'account-1',
-          status: rust_sync.MigrationStatus(
-            phase: kIronwoodMigrationReadyPhase,
-            activeRunId: null,
-            preparedNoteCount: 0,
-            targetValuesZatoshi: frb.Uint64List.fromList([]),
-            denominationConfirmationCount: 0,
-            denominationConfirmationTarget: 0,
-            denominationSplitCompletedCount: 0,
-            denominationSplitTotalCount: 0,
-            pendingTxCount: 0,
-            broadcastedTxCount: 0,
-            confirmedTxCount: 0,
-            totalCount: 0,
-            signedChildPcztCount: 0,
-            pendingSplitStageCount: 0,
-            message: null,
-            canAbandon: false,
-            signingBatchLimit: 0,
-            scheduleMeanDelayBlocks: 144,
-            scheduleMaxDelayBlocks: 576,
-            scheduledBroadcasts: const [],
-            parts: const [],
-          ),
-        ),
-      ),
-    );
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 600));
-
-    expect(
-      find.byKey(const ValueKey('mobile_ironwood_announcement_sheet')),
-      findsOneWidget,
-    );
-    expect(find.text('Upgrade to Ironwood'), findsOneWidget);
-    expect(find.text('Official announcement'), findsOneWidget);
-    expect(
-      find.byKey(const ValueKey('mobile_ironwood_announcement_close_button')),
-      findsOneWidget,
-    );
-
-    final bodyRect = tester.getRect(
-      find.textContaining('Zcash’s latest shielded pool'),
-    );
-    final startRect = tester.getRect(
-      find.byKey(const ValueKey('mobile_ironwood_start_migration_button')),
-    );
-    final announcementRect = tester.getRect(
-      find.byKey(const ValueKey('mobile_ironwood_release_notes_button')),
-    );
-    expect(startRect.top, greaterThanOrEqualTo(bodyRect.bottom));
-    expect(announcementRect.top, greaterThanOrEqualTo(startRect.bottom));
-  });
-
   testWidgets('Ironwood home surfaces do not overflow at 320 by 568', (
     tester,
   ) async {
@@ -2970,75 +2734,18 @@ void main() {
           network: 'main',
           accountUuid: 'account-1',
         ),
-        announcement: IronwoodMigrationAnnouncementState.visible(
-          network: 'main',
-          accountUuid: 'account-1',
-          status: rust_sync.MigrationStatus(
-            phase: kIronwoodMigrationReadyPhase,
-            activeRunId: null,
-            preparedNoteCount: 0,
-            targetValuesZatoshi: frb.Uint64List.fromList([]),
-            denominationConfirmationCount: 0,
-            denominationConfirmationTarget: 0,
-            denominationSplitCompletedCount: 0,
-            denominationSplitTotalCount: 0,
-            pendingTxCount: 0,
-            broadcastedTxCount: 0,
-            confirmedTxCount: 0,
-            totalCount: 0,
-            signedChildPcztCount: 0,
-            pendingSplitStageCount: 0,
-            message: null,
-            canAbandon: false,
-            signingBatchLimit: 0,
-            scheduleMeanDelayBlocks: 144,
-            scheduleMaxDelayBlocks: 576,
-            scheduledBroadcasts: const [],
-            parts: const [],
-          ),
-        ),
       ),
     );
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 600));
 
     expect(tester.takeException(), isNull);
-    expect(find.text('Upgrade to Ironwood'), findsOneWidget);
-    await tester.ensureVisible(find.text('Official announcement'));
-    await tester.pump();
-    expect(tester.takeException(), isNull);
-  });
-
-  testWidgets('announcement scrolls at 320 width with larger text', (
-    tester,
-  ) async {
-    await tester.binding.setSurfaceSize(const Size(320, 568));
-    tester.platformDispatcher.textScaleFactorTestValue = 1.4;
-    addTearDown(() => tester.binding.setSurfaceSize(null));
-    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
-
-    await tester.pumpWidget(
-      MaterialApp(
-        localizationsDelegates: appLocalizationsDelegates,
-        builder: (_, child) => AppTheme(data: AppThemeData.dark, child: child!),
-        home: Align(
-          alignment: Alignment.bottomCenter,
-          child: SizedBox(
-            width: 288,
-            height: 536,
-            child: MobileIronwoodMigrationAnnouncementSheet(
-              onStartMigration: () {},
-              onOpenReleaseNotes: () {},
-            ),
-          ),
-        ),
-      ),
+    final banner = find.byKey(
+      const ValueKey('mobile_home_ironwood_migration_banner'),
     );
+    await tester.ensureVisible(banner);
     await tester.pump();
-
-    expect(tester.takeException(), isNull);
-    await tester.ensureVisible(find.text('Official announcement'));
-    await tester.pump();
+    expect(banner.hitTestable(), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 
@@ -3247,6 +2954,67 @@ void main() {
 
     await tester.pumpAndSettle();
     expect(stripFinder, findsNothing);
+  });
+
+  testWidgets('shows the Post-quantum vault apart from the shielded balance', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(800, 1400));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await tester.pumpWidget(
+      _app(
+        SyncState(
+          accountUuid: 'account-1',
+          hasAccountScopedData: true,
+          isSyncComplete: true,
+          percentage: 1.0,
+          orchardBalance: BigInt.from(500000000),
+          transparentBalance: BigInt.from(200000000),
+          quantumSafeTotalBalance: BigInt.from(300000000),
+          totalBalance: BigInt.from(700000000),
+        ),
+        quantumSafe: true,
+      ),
+    );
+    await tester.pump();
+    await tester.pump();
+
+    expect(_shieldedBalanceText(tester), '5 ZEC');
+    expect(find.text('Transparent: 2 ZEC'), findsOneWidget);
+    expect(find.text('Post-quantum: 3 ZEC'), findsOneWidget);
+    // Holding funds, the vault has its strip in place of the live banner.
+    expect(
+      find.byKey(const ValueKey('post_quantum_home_banner')),
+      findsNothing,
+    );
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('says the Post-quantum vault is live until it holds funds', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(800, 1400));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final state = _syncedState(orchardBalance: BigInt.from(500000000));
+    await tester.pumpWidget(_app(state));
+    await tester.pump();
+    await tester.pump();
+    expect(
+      find.byKey(const ValueKey('post_quantum_home_banner')),
+      findsNothing,
+    );
+
+    await tester.pumpWidget(const SizedBox());
+    await tester.pumpWidget(_app(state, quantumSafe: true));
+    await tester.pump();
+    await tester.pump();
+    expect(
+      find.byKey(const ValueKey('post_quantum_home_banner')),
+      findsOneWidget,
+    );
+    expect(find.text(testL10n.postQuantumLive), findsOneWidget);
+    expect(find.textContaining('Post-quantum:'), findsNothing);
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('lays out the neon balance sign, its controls and actions', (
@@ -3529,6 +3297,39 @@ void main() {
       find.byKey(const ValueKey('mobile_home_activity_row_10')),
       findsNothing,
     );
+  });
+
+  group('the private check notice speaks only for the rows Home shows', () {
+    // Twelve receives, newest first; Home shows the newest ten.
+    Future<void> pumpWith(WidgetTester tester, Set<int> waiting) async {
+      await tester.binding.setSurfaceSize(const Size(800, 1400));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      await tester.pumpWidget(
+        _app(
+          _syncedState(orchardBalance: BigInt.from(100000000)).copyWith(
+            recentTransactions: [
+              for (var i = 1; i <= 12; i++)
+                _tx(i, provisional: waiting.contains(i)),
+            ],
+          ),
+          privateQueriesEnabled: true,
+        ),
+      );
+      // The notice's loader keeps turning, so the screen never settles.
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 500));
+    }
+
+    testWidgets('waiting rows below the cut show no notice', (tester) async {
+      await pumpWith(tester, {1, 2});
+      expect(find.text(testL10n.activityPrivateCheckNotice), findsNothing);
+    });
+
+    testWidgets('waiting rows Home shows share the notice', (tester) async {
+      await pumpWith(tester, {11, 12});
+      expect(find.text(testL10n.activityPrivateCheckNotice), findsOneWidget);
+      expect(find.text(testL10n.activityRowCheckingPrivately), findsNothing);
+    });
   });
 
   testWidgets('recent activity shows a submitted claim before wallet history', (
@@ -3871,6 +3672,110 @@ void main() {
     expect(find.text('activity tx route $receiveWalletOrder'), findsOneWidget);
   });
 
+  testWidgets('recent activity folds a swap\'s returned ZEC into its row', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(800, 1400));
+    addTearDown(() async {
+      await tester.binding.setSurfaceSize(null);
+    });
+
+    const depositDisplayOrder =
+        '0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef';
+    const refundDisplayOrder =
+        'fedcba9876543210fedcba9876543210fedcba9876543210fedcba9876543210';
+    final refundWalletOrder = swapChainTxidToWalletTxidHex(refundDisplayOrder)!;
+
+    await tester.pumpWidget(
+      _app(
+        _syncedState(orchardBalance: BigInt.from(100000000)).copyWith(
+          recentTransactions: [
+            _receivedZecTx(
+              txidHex: refundWalletOrder,
+              zatoshi: BigInt.from(1990000),
+            ),
+          ],
+        ),
+        swapEnabled: true,
+        swapActivityStore: _FakeSwapActivityStore([
+          SwapIntentRecord(
+            id: 'swap-home-unused',
+            providerLabel: 'NEAR Intents',
+            pairText: 'ZEC -> USDC',
+            sellAmountText: '1.00 ZEC',
+            receiveEstimateText: '70 USDC',
+            status: SwapIntentStatus.complete,
+            nextAction: 'Swap complete',
+            direction: SwapDirection.zecToExternal,
+            externalAsset: SwapAsset.usdc,
+            depositAddress: 't1home-unused',
+            depositTxHash: depositDisplayOrder,
+            providerQuoteId: 'quote-swap-home-unused',
+            originChainTxHashes: const [depositDisplayOrder],
+            destinationChainTxHashes: const ['0xdelivery', refundDisplayOrder],
+            providerRefundInfo: const SwapProviderRefundInfo(
+              depositedAmountText: '1.02 ZEC',
+              refundedAmountText: '0.0199 ZEC',
+            ),
+            accountUuid: 'account-1',
+            createdAt: DateTime.utc(2026, 7, 20, 10),
+            updatedAt: DateTime.utc(2026, 7, 20, 10),
+            completedAt: DateTime.utc(2026, 7, 20, 10, 5),
+          ),
+        ]),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    // The returned ZEC has no row of its own; the record shows it.
+    expect(find.text('Swapped'), findsOneWidget);
+    expect(find.text('1.00 ZEC'), findsOneWidget);
+    expect(find.text('Unused ZEC'), findsNothing);
+    expect(find.text('Received'), findsNothing);
+  });
+
+  testWidgets('recent activity leaves swaps out while swaps are off', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(800, 1400));
+    addTearDown(() async {
+      await tester.binding.setSurfaceSize(null);
+    });
+
+    const destinationDisplayOrder =
+        'aabbccddeeff00112233445566778899aabbccddeeff00112233445566778899';
+    final store = _CountingSwapActivityStore([
+      _externalToZecActivityRecord(
+        id: 'swap-home-disabled',
+        destinationChainTxHash: destinationDisplayOrder,
+      ),
+    ]);
+
+    await tester.pumpWidget(
+      _app(
+        // A complete sync, so the ETA labels read their sources too.
+        _syncedState(orchardBalance: BigInt.from(100000000)).copyWith(
+          isSyncComplete: true,
+          recentTransactions: [
+            _receivedZecTx(
+              txidHex: swapChainTxidToWalletTxidHex(destinationDisplayOrder)!,
+              zatoshi: BigInt.from(1213000000),
+            ),
+          ],
+        ),
+        swapEnabled: false,
+        swapActivityStore: store,
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    // The payout reads as an ordinary receipt, as in Activity.
+    expect(find.text('Swapped'), findsNothing);
+    expect(find.text('Received ZEC'), findsNothing);
+    expect(find.text('Received'), findsOneWidget);
+    expect(store.loads, 0);
+  });
+
   testWidgets('home checks payouts only for the swaps it shows', (
     tester,
   ) async {
@@ -3904,9 +3809,7 @@ void main() {
     expect(checked, isNot(contains(swapChainTxidToWalletTxidHex(txid(0)))));
   });
 
-  testWidgets('recent activity section shares the screen margin', (
-    tester,
-  ) async {
+  testWidgets('recent activity section uses its Home inset', (tester) async {
     await tester.binding.setSurfaceSize(const Size(800, 1400));
     addTearDown(() async {
       await tester.binding.setSurfaceSize(null);

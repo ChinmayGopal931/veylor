@@ -2,15 +2,26 @@
 library;
 
 import 'dart:async';
+import 'package:zcash_wallet/src/features/quantum_safe/screens/quantum_vault_flow.dart';
+import 'package:zcash_wallet/src/features/quantum_safe/quantum_safe_navigation.dart';
+import 'package:zcash_wallet/src/providers/privacy_mode_provider.dart';
+import 'package:zcash_wallet/src/core/layout/app_desktop_shell.dart';
+import 'package:zcash_wallet/src/providers/post_quantum_activation_provider.dart';
+import 'package:zcash_wallet/src/providers/post_quantum_intro_provider.dart';
+import 'package:zcash_wallet/src/providers/receive_address_provider.dart';
+import 'package:zcash_wallet/src/features/quantum_safe/screens/post_quantum_vault_views.dart';
+import 'package:zcash_wallet/src/features/quantum_safe/screens/quantum_vault_screens.dart';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
+import 'package:zcash_wallet/src/core/formatting/address_display.dart';
 import 'package:zcash_wallet/src/app_bootstrap.dart';
 import 'package:zcash_wallet/src/core/config/rpc_endpoint_config.dart';
 import 'package:zcash_wallet/src/core/config/swap_feature_config.dart';
+import 'package:zcash_wallet/src/core/config/swap_navigation_config.dart';
 import 'package:zcash_wallet/src/core/layout/mobile/app_mobile_shell.dart';
 import 'package:zcash_wallet/src/core/layout/mobile/ios_native_tab_bar_root.dart';
 import 'package:zcash_wallet/src/core/layout/mobile/mobile_adaptive_frame.dart';
@@ -64,6 +75,12 @@ import '../../fakes/fake_sync_notifier.dart';
 import '../../support/go_route_descendants.dart';
 import 'package:zcash_wallet/src/core/layout/mobile/neon_sync_backdrop.dart';
 import '../../support/test_l10n.dart';
+import '../../support/app_test_fonts.dart';
+
+class _HiddenPrivacy extends PrivacyModeNotifier {
+  @override
+  bool build() => true;
+}
 
 class _NativeGeometryFixture extends NativeMobileNavigationGeometry {
   _NativeGeometryFixture(this.value);
@@ -120,6 +137,7 @@ Widget _app(
   String network = 'main',
   List<Override> overrides = const [],
   bool nativeRoot = false,
+  bool reduceMotion = false,
 }) => ProviderScope(
   overrides: [
     appBootstrapProvider.overrideWithValue(_bootstrap(network: network)),
@@ -143,9 +161,12 @@ Widget _app(
   child: MaterialApp.router(
     localizationsDelegates: appLocalizationsDelegates,
     routerConfig: router,
-    builder: (_, child) => AppTheme(
-      data: theme,
-      child: nativeRoot ? IosNativeTabBarRootHost(child: child!) : child!,
+    builder: (context, child) => MediaQuery(
+      data: MediaQuery.of(context).copyWith(disableAnimations: reduceMotion),
+      child: AppTheme(
+        data: theme,
+        child: nativeRoot ? IosNativeTabBarRootHost(child: child!) : child!,
+      ),
     ),
   ),
 );
@@ -199,7 +220,145 @@ List<({Color? fill, Color? label})> _sidebarPaints(WidgetTester tester) => [
     ),
 ];
 
+class _SeenPostQuantumIntro extends PostQuantumIntro {
+  @override
+  Future<bool> build() async => true;
+}
+
+class _PostQuantumReceiveFixture implements ReceiveAddressService {
+  @override
+  Future<String?> readCachedBonsaiReceiveAddress(String accountUuid) async =>
+      'cached-$accountUuid';
+
+  @override
+  Future<String> loadBonsaiReceiveAddress(String accountUuid) =>
+      throw StateError('Synchronous receive fixture failure');
+  @override
+  Future<String> loadShieldedAddress({
+    required String accountUuid,
+    String? currentShieldedAddress,
+  }) async => 'u1fixture';
+  @override
+  Future<String> loadTransparentReceiveAddress({
+    required String accountUuid,
+  }) async => 't1fixture';
+  @override
+  String? getCachedTransparentAddress(String accountUuid) => 't1fixture';
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+Future<void> _settlePostQuantumNavigation(WidgetTester tester) async {
+  await tester.pump();
+  await tester.pump(const Duration(milliseconds: 400));
+  await tester.pump(const Duration(milliseconds: 400));
+}
+
 void main() {
+  testWidgets(
+    'Post-quantum pushes full-screen routes and Back preserves Home',
+    (tester) async {
+      await loadAppTestFonts();
+      await tester.binding.setSurfaceSize(const Size(393, 852));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      final router = _router();
+      addTearDown(router.dispose);
+      await tester.pumpWidget(
+        _app(
+          router,
+          reduceMotion: true,
+          initialSyncState: SyncState(
+            accountUuid: 'account-1',
+            hasAccountScopedData: true,
+            hasBalanceData: true,
+            orchardBalance: BigInt.from(100000000),
+            transparentBalance: BigInt.from(100000000),
+            chainTipHeight: 100,
+            scannedHeight: 100,
+            quantumSafeTotalBalance: BigInt.from(100000000),
+          ),
+          overrides: [
+            postQuantumActiveProvider.overrideWithValue(true),
+            postQuantumWithdrawReceiverProvider.overrideWithValue(
+              (ref, account) async => 'u1native-account-1',
+            ),
+            postQuantumIntroProvider.overrideWith(_SeenPostQuantumIntro.new),
+            receiveAddressServiceProvider.overrideWithValue(
+              _PostQuantumReceiveFixture(),
+            ),
+          ],
+        ),
+      );
+      await _settlePostQuantumNavigation(tester);
+      await tester.tap(find.text('Open'));
+      await _settlePostQuantumNavigation(tester);
+      expect(find.byType(PostQuantumVaultView), findsOneWidget);
+      expect(find.byType(AppMobileTabBar), findsNothing);
+      await tester.tap(find.text('Receive'));
+      await _settlePostQuantumNavigation(tester);
+      expect(find.byType(MobileReceiveScreen), findsOneWidget);
+      final receiveContainer = ProviderScope.containerOf(
+        tester.element(find.byType(MobileReceiveScreen)),
+      );
+      expect(
+        receiveContainer
+            .read(bonsaiReceiveAddressProvider('account-1'))
+            .hasError,
+        isTrue,
+      );
+      expect(find.byType(AppDesktopShell), findsNothing);
+      router.pop();
+      await _settlePostQuantumNavigation(tester);
+      expect(find.byType(PostQuantumVaultView), findsOneWidget);
+      await tester.tap(find.text('Send'));
+      await _settlePostQuantumNavigation(tester);
+      expect(
+        tester
+            .widget<MobileSendScreen>(find.byType(MobileSendScreen))
+            .initialFundingPool,
+        'quantum_safe_only',
+      );
+      router.pop();
+      await _settlePostQuantumNavigation(tester);
+      await tester.tap(find.text('Withdraw'));
+      await _settlePostQuantumNavigation(tester);
+      expect(find.byType(QuantumVaultMoveOutRoute), findsOneWidget);
+      expect(
+        ModalRoute.of(
+          tester.element(find.byType(QuantumVaultMoveOutRoute)),
+        )!.popDisposition,
+        RoutePopDisposition.pop,
+      );
+      router.pop();
+      await _settlePostQuantumNavigation(tester);
+      expect(find.byType(PostQuantumVaultView), findsOneWidget);
+      await tester.tap(find.text('Deposit'));
+      await _settlePostQuantumNavigation(tester);
+      final deposit = find.byType(QuantumVaultMoveInView);
+      expect(deposit, findsOneWidget);
+      expect(
+        tester.widget<QuantumVaultMoveInView>(deposit).vaultAddress,
+        'cached-account-1',
+      );
+      await tester.tap(find.text('Transparent'));
+      await _settlePostQuantumNavigation(tester);
+      expect(find.textContaining('Entire balance'), findsNothing);
+      expect(find.textContaining('Shielded:'), findsOneWidget);
+      expect(find.textContaining('Transparent:'), findsOneWidget);
+      await tester.tap(find.text('Confirm'));
+      await _settlePostQuantumNavigation(tester);
+      expect(
+        tester.widget<QuantumVaultMoveInView>(deposit).source,
+        QuantumVaultSource.transparent,
+      );
+      router.pop();
+      await _settlePostQuantumNavigation(tester);
+      router.pop();
+      await _settlePostQuantumNavigation(tester);
+      expect(find.byType(MobileHomeScreen), findsOneWidget);
+    },
+  );
+
   testWidgets('Android system Back uses the same opaque page slide', (
     tester,
   ) async {
@@ -712,6 +871,43 @@ void main() {
       await tester.pumpWidget(const SizedBox());
     },
   );
+  testWidgets('Vault acknowledgement shows a draft while holdings are hidden', (
+    tester,
+  ) async {
+    final router = _router();
+    addTearDown(router.dispose);
+    await tester.pumpWidget(
+      _app(
+        router,
+        reduceMotion: true,
+        overrides: [privacyModeProvider.overrideWith(_HiddenPrivacy.new)],
+      ),
+    );
+    await _settlePostQuantumNavigation(tester);
+    unawaited(
+      router.push<void>(
+        kQuantumSafeBeforeMoveRoute,
+        extra: QuantumVaultMoveDraft(
+          accountUuid: 'account-1',
+          source: QuantumVaultSource.shielded,
+          address: 'fixture-only',
+          amountZatoshi: BigInt.from(123000000),
+        ),
+      ),
+    );
+    await _settlePostQuantumNavigation(tester);
+    expect(
+      tester
+          .widget<QuantumVaultBeforeMoveView>(
+            find.byType(QuantumVaultBeforeMoveView),
+          )
+          .amountText,
+      '1.23',
+    );
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox());
+  });
+
   testWidgets(
     'wide transitions include both margins and back swipes can cancel or complete',
     (tester) async {
@@ -756,7 +952,10 @@ void main() {
       expect(tester.getRect(receive), receiveRect);
       final start = Offset(viewport.left + 2, viewport.center.dy);
       var drag = await tester.startGesture(start);
-      await drag.moveBy(Offset(viewport.width * .25, 0));
+      // Resolve the new scroll view's gesture arena before measuring a drag.
+      await drag.moveBy(const Offset(20, 0));
+      await tester.pump();
+      await drag.moveBy(Offset(viewport.width * .25 - 20, 0));
       await tester.pump(const Duration(milliseconds: 400));
       final route = ModalRoute.of(tester.element(receive))!;
       expect(route.animation!.value, inExclusiveRange(0, 1));
@@ -768,7 +967,9 @@ void main() {
       expect(receive, findsOneWidget);
       expect(tester.getRect(receive), receiveRect);
       drag = await tester.startGesture(start);
-      await drag.moveBy(Offset(viewport.width * .75, 0));
+      await drag.moveBy(const Offset(20, 0));
+      await tester.pump();
+      await drag.moveBy(Offset(viewport.width * .75 - 20, 0));
       await tester.pump(const Duration(milliseconds: 400));
       await drag.up();
       await tester.pump();
@@ -1503,6 +1704,39 @@ void main() {
     }
   });
 
+  for (final restricted in [true, false]) {
+    testWidgets(
+      'iOS Swap restriction=$restricted hides Home Swap in both layouts',
+      (tester) async {
+        tester.view.physicalSize = const Size(430, 932);
+        tester.view.devicePixelRatio = 1;
+        addTearDown(tester.view.reset);
+        final router = _router();
+        addTearDown(router.dispose);
+        await tester.pumpWidget(
+          _app(
+            router,
+            overrides: [
+              iosSwapNavigationRestrictedProvider.overrideWithValue(restricted),
+            ],
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        // Swap opens from Home's button; the tabs and the sidebar never
+        // carry it.
+        final homeSwap = find.byKey(const ValueKey('mobile_home_swap'));
+        expect(homeSwap, restricted ? findsNothing : findsOneWidget);
+
+        tester.view.physicalSize = const Size(900, 720);
+        await tester.pumpAndSettle();
+        expect(find.byType(MobileWalletSidebar), findsOneWidget);
+        expect(homeSwap, restricted ? findsNothing : findsOneWidget);
+        await tester.pumpWidget(const SizedBox.shrink());
+      },
+    );
+  }
+
   testWidgets('home error shortcut switches to the settings tab', (
     tester,
   ) async {
@@ -1643,7 +1877,10 @@ void main() {
       await tester.pumpAndSettle();
 
       final firstPageKey = _sendPageKey(tester);
-      expect(find.text('u1firstrequestaddress'), findsOneWidget);
+      expect(
+        find.text(truncatedLongAddress('u1firstrequestaddress')),
+        findsOneWidget,
+      );
 
       // What the payment-request card's Edit does when the user is already
       // standing on /send. A shared page key would update the page in place,
@@ -1659,8 +1896,14 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(_sendPageKey(tester), isNot(firstPageKey));
-      expect(find.text('u1secondrequestaddress'), findsOneWidget);
-      expect(find.text('u1firstrequestaddress'), findsNothing);
+      expect(
+        find.text(truncatedLongAddress('u1secondrequestaddress')),
+        findsOneWidget,
+      );
+      expect(
+        find.text(truncatedLongAddress('u1firstrequestaddress')),
+        findsNothing,
+      );
     },
   );
   testWidgets('send amount and review routes push mobile pages', (
@@ -1718,6 +1961,35 @@ void main() {
     route = ModalRoute.of(tester.element(find.byType(MobileSendReviewScreen)));
     expect(route, isA<MobilePageRoute<dynamic>>());
   });
+
+  testWidgets(
+    'Keystone key sharing uses the mobile viewport and returns cancellation',
+    (tester) async {
+      final router = _router();
+      addTearDown(router.dispose);
+      await tester.pumpWidget(_app(router));
+      await tester.pumpAndSettle();
+      final result = router.push<bool>(
+        '/keystone/share-keys',
+        extra: (accountUuid: 'account-1', first: const ['ur:zcash-pczt/test']),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 600));
+      final cancel = find.byKey(const ValueKey('keystone_bonsai_keys_cancel'));
+      expect(
+        ModalRoute.of(tester.element(cancel)),
+        isA<MobilePageRoute<dynamic>>(),
+      );
+      expect(
+        find.ancestor(of: cancel, matching: find.byType(MobilePageViewport)),
+        findsWidgets,
+      );
+      await tester.tap(cancel);
+      await tester.pumpAndSettle();
+      expect(await result, isFalse);
+      expect(find.byType(MobileHomeScreen), findsOneWidget);
+    },
+  );
 
   testWidgets('swap Keystone signing route pushes a mobile page', (
     tester,

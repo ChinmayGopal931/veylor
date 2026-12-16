@@ -1,3 +1,4 @@
+import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
 import '../theme/app_theme.dart';
@@ -190,6 +191,7 @@ class AppContextMenuItem extends StatefulWidget {
     required this.label,
     required this.onTap,
     this.destructive = false,
+    this.height = 26,
     super.key,
   });
 
@@ -197,6 +199,7 @@ class AppContextMenuItem extends StatefulWidget {
   final String label;
   final VoidCallback onTap;
   final bool destructive;
+  final double height;
 
   @override
   State<AppContextMenuItem> createState() => _AppContextMenuItemState();
@@ -204,6 +207,7 @@ class AppContextMenuItem extends StatefulWidget {
 
 class _AppContextMenuItemState extends State<AppContextMenuItem> {
   bool _isHovered = false;
+  bool _isFocused = false;
 
   @override
   Widget build(BuildContext context) {
@@ -215,43 +219,63 @@ class _AppContextMenuItemState extends State<AppContextMenuItem> {
         ? colors.icon.destructiveLight
         : colors.icon.accent;
 
-    return MouseRegion(
-      cursor: SystemMouseCursors.click,
-      onEnter: (_) => _setHovered(true),
-      onExit: (_) => _setHovered(false),
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onTap: widget.onTap,
-        child: AnimatedContainer(
-          duration: const Duration(milliseconds: 120),
-          curve: Curves.easeOut,
-          height: 26,
-          padding: const EdgeInsets.symmetric(
-            horizontal: AppSpacing.xs,
-            vertical: AppSpacing.xxs,
-          ),
-          decoration: BoxDecoration(
-            color: _isHovered ? colors.state.hover : null,
-            borderRadius: BorderRadius.circular(AppRadii.small),
-          ),
-          child: Row(
-            children: [
-              AppIcon(
-                widget.iconName,
-                size: AppIconSize.medium,
-                color: iconColor,
+    return FocusableActionDetector(
+      onShowFocusHighlight: (value) => setState(() => _isFocused = value),
+      shortcuts: const {
+        SingleActivator(LogicalKeyboardKey.enter): ActivateIntent(),
+        SingleActivator(LogicalKeyboardKey.space): ActivateIntent(),
+      },
+      actions: {
+        ActivateIntent: CallbackAction<ActivateIntent>(
+          onInvoke: (_) {
+            widget.onTap();
+            return null;
+          },
+        ),
+      },
+      child: Semantics(
+        button: true,
+        child: MouseRegion(
+          cursor: SystemMouseCursors.click,
+          onEnter: (_) => _setHovered(true),
+          onExit: (_) => _setHovered(false),
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: widget.onTap,
+            child: AnimatedContainer(
+              duration: const Duration(milliseconds: 120),
+              curve: Curves.easeOut,
+              height: widget.height,
+              padding: const EdgeInsets.symmetric(
+                horizontal: AppSpacing.xs,
+                vertical: AppSpacing.xxs,
               ),
-              const SizedBox(width: AppSpacing.xxs),
-              Expanded(
-                child: Text(
-                  widget.label,
-                  maxLines: 1,
-                  softWrap: false,
-                  overflow: TextOverflow.ellipsis,
-                  style: AppTypography.labelMedium.copyWith(color: itemColor),
-                ),
+              decoration: BoxDecoration(
+                color: (_isHovered || _isFocused) ? colors.state.hover : null,
+                borderRadius: BorderRadius.circular(AppRadii.small),
               ),
-            ],
+              child: Row(
+                children: [
+                  AppIcon(
+                    widget.iconName,
+                    size: AppIconSize.medium,
+                    color: iconColor,
+                  ),
+                  const SizedBox(width: AppSpacing.xxs),
+                  Expanded(
+                    child: Text(
+                      widget.label,
+                      maxLines: 1,
+                      softWrap: false,
+                      overflow: TextOverflow.ellipsis,
+                      style: AppTypography.labelMedium.copyWith(
+                        color: itemColor,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
           ),
         ),
       ),

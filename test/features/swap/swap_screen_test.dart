@@ -94,6 +94,8 @@ import 'package:zcash_wallet/src/rust/api/sync.dart' as rust_sync;
 
 import 'support/swap_activity_fixture_intents.dart';
 
+import 'package:zcash_wallet/src/core/formatting/address_display.dart';
+import '../../support/address_line_finders.dart';
 import '../../support/full_text_expectations.dart';
 import '../../support/localized_test_scope.dart';
 import '../../support/test_l10n.dart';
@@ -106,6 +108,8 @@ import 'package:zcash_wallet/src/core/l10n/app_language.dart';
 part 'support/swap_screen_test_fakes.dart';
 part 'support/swap_persistence_interleavings.dart';
 
+/// The external address most swap fixtures send to.
+const _reviewDestination = '0x52908400098527886e0f7030069857d2e4169ee7';
 void main() {
   _swapPersistenceInterleavingTests();
   testWidgets(
@@ -364,7 +368,9 @@ void main() {
     expect(
       find.descendant(
         of: receiveSide,
-        matching: find.text('To: 0x5290840 ... 4169ee7 on Ethereum'),
+        matching: find.text(
+          'To: ${truncatedAddress(_reviewDestination)} on Ethereum',
+        ),
       ),
       findsOneWidget,
     );
@@ -411,7 +417,9 @@ void main() {
     expect(
       find.descendant(
         of: receiveSide,
-        matching: find.text('To: Treasury (0x5290840 ... 4169ee7) on Ethereum'),
+        matching: find.text(
+          'To: Treasury (${truncatedAddress(_reviewDestination)}) on Ethereum',
+        ),
       ),
       findsOneWidget,
     );
@@ -452,7 +460,9 @@ void main() {
     expect(
       find.descendant(
         of: receiveSide,
-        matching: find.text('To: Second (0x5290840 ... 4169ee7) on Ethereum'),
+        matching: find.text(
+          'To: Second (${truncatedAddress(_reviewDestination)}) on Ethereum',
+        ),
       ),
       findsOneWidget,
     );
@@ -482,7 +492,9 @@ void main() {
     expect(
       find.descendant(
         of: paySide,
-        matching: find.text('Refund to: 0x5290840 ... 4169ee7'),
+        matching: find.text(
+          'Refund to: ${truncatedAddress(_reviewDestination)}',
+        ),
       ),
       findsOneWidget,
     );
@@ -654,7 +666,7 @@ void main() {
 
     const depositAddress =
         '0x1111111111111111111111111111111111111111111111111111111111111111';
-    const compactDepositAddress = '0x1111111 ... 1111111';
+    final compactDepositAddress = truncatedAddress(depositAddress);
 
     await tester.pumpWidget(
       _themeHarness(
@@ -662,7 +674,7 @@ void main() {
           child: Center(
             child: SwapDepositTokensPageContent(
               asset: SwapAsset.usdc,
-              amountText: '999.99 USDC',
+              amountText: '113000.125 USDC',
               depositAddress: depositAddress,
               expiresInLabel: '16mins',
               onDeposited: () {},
@@ -717,7 +729,7 @@ void main() {
           .getRect(
             find.descendant(
               of: find.byKey(const ValueKey('swap_deposit_amount_right_item')),
-              matching: find.text('999.99 USDC'),
+              matching: find.text('113,000.125 USDC'),
             ),
           )
           .right,
@@ -755,7 +767,8 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('swap_copy_deposit_amount')));
     await tester.pump();
 
-    expect(clipboardWrites.last, '999.99');
+    expect(find.text('113,000.125 USDC'), findsNWidgets(2));
+    expect(clipboardWrites.last, '113000.125');
 
     await tester.tap(find.byKey(const ValueKey('swap_copy_deposit_address')));
     await tester.pump();
@@ -850,6 +863,211 @@ void main() {
     );
   });
 
+  testWidgets('a timeout whose deposit the user says they sent explains it '
+      'went undetected', (tester) async {
+    await tester.pumpWidget(
+      _themeHarnessWithTheme(
+        AppThemeData.light,
+        SwapDepositTimeoutPageContent(
+          onRestart: () {},
+          onLateDeposit: () {},
+          depositClaimed: true,
+        ),
+      ),
+    );
+
+    expect(find.text('Swap failed'), findsOneWidget);
+    expect(
+      find.text(
+        'Your deposit wasn’t detected in time.\nIf it arrives late, NEAR may '
+        'try to refund it to your refund address.',
+      ),
+      findsOneWidget,
+    );
+    expect(find.text('Sent a deposit?'), findsNothing);
+    final check = find.byKey(const ValueKey('swap_support_prompt'));
+    final restart = find.byKey(const ValueKey('swap_deposit_restart_button'));
+    expect(
+      find.descendant(of: check, matching: find.text('Get help')),
+      findsOneWidget,
+    );
+    // The same layout as any timeout: restart first, the help link under it.
+    expect(
+      tester.widget<AppButton>(restart).variant,
+      AppButtonVariant.secondary,
+    );
+    expect(tester.widget<AppButton>(check).variant, AppButtonVariant.ghost);
+    expect(tester.getRect(restart).bottom, lessThan(tester.getRect(check).top));
+
+    // Without a support sheet to open, the usual timeout stays.
+    await tester.pumpWidget(
+      _themeHarnessWithTheme(
+        AppThemeData.light,
+        SwapDepositTimeoutPageContent(onRestart: () {}, depositClaimed: true),
+      ),
+    );
+    expect(find.text('Get help'), findsNothing);
+    expect(
+      find.text(
+        'This deposit address is no longer valid.\nPlease, start '
+        'another swap transaction.',
+      ),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('an expired swap the user marked as sent shows the claimed '
+      'timeout in activity detail', (tester) async {
+    await _setViewport(tester, const Size(1080, 720));
+    final sessionStore = _FakeSwapPersistenceStore(
+      initialIntents: [
+        _persistedIntent(
+          id: 'claimed-deposit',
+          txHash: '',
+          status: SwapIntentStatus.expired,
+          nextAction: 'Start a fresh quote',
+        ).copyWith(depositClaimedAt: DateTime.utc(2026, 5, 7, 10)),
+      ],
+    );
+    final router = GoRouter(
+      initialLocation: '/activity/swap/claimed-deposit?from=swap',
+      routes: [_swapRoute(), _swapActivityRoute()],
+    );
+
+    await tester.pumpWidget(
+      _routerHarness(
+        router,
+        seedSwapActivityFixtures: false,
+        sessionStore: sessionStore,
+        swapProvider: _FakeSwapProvider()
+          ..unpaidDepositAddresses.add('claimed-deposit'),
+      ),
+    );
+    await _pumpUntilPresent(
+      tester,
+      find.byKey(const ValueKey('swap_deposit_timeout_panel')),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Get help'), findsOneWidget);
+    expect(find.text('Sent a deposit?'), findsNothing);
+  });
+
+  testWidgets('opening an expired swap checks its status once', (tester) async {
+    await _setViewport(tester, const Size(1080, 720));
+    final unpaid = _FakeSwapProvider()..unpaidDepositAddresses.add('unpaid');
+    await tester.pumpWidget(
+      _routerHarness(
+        GoRouter(
+          initialLocation: '/activity/swap/unpaid?from=swap',
+          routes: [_swapRoute(), _swapActivityRoute()],
+        ),
+        seedSwapActivityFixtures: false,
+        swapProvider: unpaid,
+        sessionStore: _FakeSwapPersistenceStore(
+          initialIntents: [
+            _persistedIntent(
+              id: 'unpaid',
+              txHash: '',
+              status: SwapIntentStatus.expired,
+              nextAction: 'Start a fresh quote',
+            ),
+          ],
+        ),
+      ),
+    );
+    await _pumpUntilPresent(
+      tester,
+      find.byKey(const ValueKey('swap_deposit_timeout_panel')),
+    );
+    await tester.pumpAndSettle();
+    // Still unpaid: one check, and the timeout stays.
+    expect(unpaid.statusRequests.map((r) => r.depositAddress), ['unpaid']);
+    expect(
+      find.byKey(const ValueKey('swap_deposit_timeout_panel')),
+      findsOneWidget,
+    );
+
+    // The provider saw the deposit after the deadline: the swap moves on.
+    final detected = _FakeSwapProvider();
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pumpWidget(
+      _routerHarness(
+        GoRouter(
+          initialLocation: '/activity/swap/late?from=swap',
+          routes: [_swapRoute(), _swapActivityRoute()],
+        ),
+        seedSwapActivityFixtures: false,
+        swapProvider: detected,
+        sessionStore: _FakeSwapPersistenceStore(
+          initialIntents: [
+            _persistedIntent(
+              id: 'late',
+              txHash: '',
+              status: SwapIntentStatus.expired,
+              nextAction: 'Start a fresh quote',
+            ),
+          ],
+        ),
+      ),
+    );
+    await _pumpUntilPresent(
+      tester,
+      find.byKey(const ValueKey('swap_activity_detail_page')),
+    );
+    await tester.pumpAndSettle();
+    expect(detected.statusRequests.map((r) => r.depositAddress), ['late']);
+    expect(
+      find.byKey(const ValueKey('swap_deposit_timeout_panel')),
+      findsNothing,
+    );
+  });
+
+  testWidgets('an expired swap opened during a refresh is checked after it', (
+    tester,
+  ) async {
+    await _setViewport(tester, const Size(1080, 720));
+    final gate = Completer<void>();
+    final provider = _PendingExternalDepositSwapProvider(statusGate: gate);
+    await tester.pumpWidget(
+      _routerHarness(
+        GoRouter(
+          initialLocation: '/activity/swap/late?from=swap',
+          routes: [_swapRoute(), _swapActivityRoute()],
+        ),
+        seedSwapActivityFixtures: false,
+        swapProvider: provider,
+        sessionStore: _FakeSwapPersistenceStore(
+          initialIntents: [
+            _persistedIntent(id: 'open', txHash: 'open-tx'),
+            _persistedIntent(
+              id: 'late',
+              txHash: '',
+              status: SwapIntentStatus.expired,
+              nextAction: 'Start a fresh quote',
+            ),
+          ],
+        ),
+      ),
+    );
+    await _pumpUntilPresent(
+      tester,
+      find.byKey(const ValueKey('swap_deposit_timeout_panel')),
+    );
+    await tester.pump();
+    // The refresh of the open swap is still in flight.
+    final requested = provider.statusRequests.map((r) => r.depositAddress);
+    expect(requested, contains('open'));
+    expect(requested, isNot(contains('late')));
+
+    gate.complete();
+    await tester.pumpAndSettle();
+    expect(
+      provider.statusRequests.where((r) => r.depositAddress == 'late'),
+      hasLength(1),
+    );
+  });
+
   testWidgets(
     'expired deposit timeout content stays centered in activity detail',
     (tester) async {
@@ -874,6 +1092,8 @@ void main() {
           router,
           seedSwapActivityFixtures: false,
           sessionStore: sessionStore,
+          swapProvider: _FakeSwapProvider()
+            ..unpaidDepositAddresses.add('expired-deposit'),
         ),
       );
       await _pumpUntilPresent(
@@ -943,6 +1163,8 @@ void main() {
         router,
         seedSwapActivityFixtures: false,
         sessionStore: sessionStore,
+        swapProvider: _FakeSwapProvider()
+          ..unpaidDepositAddresses.add('expired-pay'),
         priceRefreshInterval: const Duration(seconds: 1),
       ),
     );
@@ -1200,7 +1422,8 @@ void main() {
       blockchain: 'base',
       decimals: 6,
     );
-    final swapProvider = _DeferredSupportedAssetsSwapProvider();
+    final swapProvider = _DeferredSupportedAssetsSwapProvider()
+      ..unpaidDepositAddresses.add('dynamic-pay');
     final router = GoRouter(
       initialLocation: '/activity/swap/dynamic-pay?from=pay',
       routes: [_swapRoute(), _payRoute(), _swapActivityRoute()],
@@ -1291,7 +1514,8 @@ void main() {
       blockchain: 'base',
       decimals: 6,
     );
-    final swapProvider = _DeferredSupportedAssetsSwapProvider();
+    final swapProvider = _DeferredSupportedAssetsSwapProvider()
+      ..unpaidDepositAddresses.add('removed-pay');
     final router = GoRouter(
       initialLocation: '/activity/swap/removed-pay?from=pay',
       routes: [_swapRoute(), _payRoute(), _swapActivityRoute()],
@@ -1398,7 +1622,7 @@ void main() {
     expect(
       find.descendant(
         of: find.byKey(const ValueKey('swap_review_info_receive')),
-        matching: find.textContaining('To: '),
+        matching: findAddressLineContaining('To: '),
       ),
       findsOneWidget,
     );
@@ -1906,7 +2130,7 @@ void main() {
       );
       expect(amountAssetIcon.showChainBadge, isTrue);
       expect(find.text('New address'), findsOneWidget);
-      expect(find.text('0x529084...e4169ee7'), findsOneWidget);
+      expect(find.text(truncatedAddress(_reviewDestination)), findsOneWidget);
       expect(find.text('Payment progress'), findsOneWidget);
       expect(find.text('View on NEAR Intents'), findsOneWidget);
       expect(find.text('ZEC spent'), findsOneWidget);
@@ -1924,9 +2148,14 @@ void main() {
       expect(find.byKey(const ValueKey('swap_review_info')), findsNothing);
       expect(find.byKey(const ValueKey('pay_status_summary')), findsNothing);
 
+      // The test font's full-em glyphs push the full-address action onto its
+      // own line here; pay_activity_status_layout_test.dart pins the Figma
+      // height with the app's fonts.
       expect(
-        tester.getSize(find.byKey(const ValueKey('pay_status_review_info'))),
-        const Size(396, 204),
+        tester
+            .getSize(find.byKey(const ValueKey('pay_status_review_info')))
+            .width,
+        396,
       );
       expect(
         tester.getSize(find.byKey(const ValueKey('pay_status_detail_card'))),
@@ -2356,14 +2585,14 @@ void main() {
     await _setDesktopViewport(tester);
     const fullAddress =
         '0x1111111111111111111111111111111111111111111111111111111111111111';
-    const compactAddress = '0x1111111 ... 1111111';
+    final compactAddress = truncatedAddress(fullAddress);
 
     await tester.pumpWidget(
       _themeHarnessWithOverlay(
         _statusTestPage(
           activeTab: SwapStatusTab.details,
-          details: const [
-            SwapStatusDetailRowData(
+          details: [
+            const SwapStatusDetailRowData(
               label: 'Account',
               kind: SwapStatusDetailKind.account,
               value: 'John',
@@ -2941,7 +3170,10 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('swap_address_update_button')));
     await tester.pumpAndSettle();
 
-    expect(_destinationSummaryText(tester), '0x529084...169ee7');
+    expect(
+      _destinationSummaryText(tester),
+      truncatedAddress(_reviewDestination),
+    );
   });
 
   testWidgets('typed contact address shows the match line and names the chip', (
@@ -3110,6 +3342,20 @@ void main() {
 
     await tester.tap(find.byKey(const ValueKey('swap_address_summary')));
     await tester.pumpAndSettle();
+    final semantics = tester.ensureSemantics();
+    expect(
+      tester.getSemantics(
+        find.byKey(const ValueKey('swap_address_scan_button')),
+      ),
+      isSemantics(label: 'Scan QR code', isButton: true),
+    );
+    expect(
+      tester.getSemantics(
+        find.byKey(const ValueKey('swap_address_contacts_button')),
+      ),
+      isSemantics(label: 'Open contacts', isButton: true),
+    );
+    semantics.dispose();
     await tester.tap(
       find.byKey(const ValueKey('swap_address_contacts_button')),
     );
@@ -4890,6 +5136,14 @@ void main() {
       find.byKey(const ValueKey('swap_asset_search_clear_button')),
       findsOneWidget,
     );
+    final semantics = tester.ensureSemantics();
+    expect(
+      tester.getSemantics(
+        find.byKey(const ValueKey('swap_asset_search_clear_button')),
+      ),
+      isSemantics(label: 'Clear search', isButton: true),
+    );
+    semantics.dispose();
 
     await tester.tap(
       find.byKey(const ValueKey('swap_asset_search_clear_button')),
@@ -4976,6 +5230,44 @@ void main() {
     );
   });
 
+  testWidgets(
+    'quote settings keep Escape before editing and after selecting a preset',
+    (tester) async {
+      await _setDesktopViewport(tester);
+      await tester.pumpWidget(
+        _routerHarness(
+          GoRouter(
+            initialLocation: '/swap',
+            routes: [_swapRoute(), _swapActivityRoute()],
+          ),
+          swapProvider: _FakeSwapProvider(),
+          seedSwapActivityFixtures: false,
+          sessionStore: _FakeSwapPersistenceStore(),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final modal = find.byKey(const ValueKey('swap_slippage_modal'));
+      await tester.tap(find.byKey(const ValueKey('swap_settings_button')));
+      await tester.pumpAndSettle();
+      expect(modal, findsOneWidget);
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await tester.pumpAndSettle();
+      expect(modal, findsNothing);
+
+      await tester.tap(find.byKey(const ValueKey('swap_settings_button')));
+      await tester.pumpAndSettle();
+      await tester.tap(
+        find.byKey(const ValueKey('swap_slippage_custom_input')),
+      );
+      await tester.pump();
+      await tester.tap(find.byKey(const ValueKey('swap_slippage_100bps')));
+      await tester.pump();
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await tester.pumpAndSettle();
+      expect(modal, findsNothing);
+    },
+  );
+
   testWidgets('slippage settings are sent with the next quote request', (
     tester,
   ) async {
@@ -5028,6 +5320,74 @@ void main() {
 
     expect(swapProvider.requests.single.slippageBps, 200);
   });
+
+  testWidgets(
+    'turning confidential off in settings plays; other paths stay quiet',
+    (tester) async {
+      await _setDesktopViewport(tester);
+      await tester.pumpWidget(
+        _routerHarness(
+          GoRouter(
+            initialLocation: '/swap',
+            routes: [_swapRoute(), _swapActivityRoute()],
+          ),
+          swapProvider: _FakeSwapProvider(),
+          seedSwapActivityFixtures: false,
+          sessionStore: _FakeSwapPersistenceStore(),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final settings = find.byKey(const ValueKey('swap_settings_button'));
+      final mark = find.descendant(
+        of: settings,
+        matching: find.byType(SwapConfidentialIcon),
+      );
+      // This harness runs with Reduce Motion, so the turn off is the colour
+      // fade alone.
+      Color? markColor() => tester
+          .widget<AppIcon>(
+            find.descendant(of: mark, matching: find.byType(AppIcon)),
+          )
+          .color;
+      Future<void> flip() async {
+        await tester.tap(settings);
+        await tester.pumpAndSettle();
+        await tester.tap(
+          find.byKey(const ValueKey('swap_confidential_switch')),
+        );
+        await tester.pumpAndSettle();
+        await tester.tap(
+          find.byKey(const ValueKey('swap_slippage_update_button')),
+        );
+        await tester.pump();
+      }
+
+      await flip();
+      await tester.pumpAndSettle();
+      expect(tester.widget<SwapConfidentialIcon>(mark).on, isTrue);
+
+      final crimson = markColor();
+      await flip();
+      await tester.pump(kSwapConfidentialConcealDuration * 0.4);
+      expect(tester.widget<SwapConfidentialIcon>(mark).on, isFalse);
+      final fading = markColor();
+      await tester.pumpAndSettle();
+      final muted = markColor();
+      expect(fading, isNot(anyOf(crimson, muted)));
+
+      // Leaving the surface resets the route without a play.
+      await flip();
+      await tester.pumpAndSettle();
+      ProviderScope.containerOf(
+        tester.element(settings),
+      ).read(swapStateProvider.notifier).resetComposerQuoteSettings();
+      await tester.pump();
+      await tester.pump(kSwapConfidentialConcealDuration * 0.4);
+      expect(tester.widget<SwapConfidentialIcon>(mark).on, isFalse);
+      expect(markColor(), muted);
+      expect(tester.takeException(), isNull);
+    },
+  );
 
   testWidgets('the confidential setting sends the confidential route', (
     tester,
@@ -5177,9 +5537,7 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('swap_settings_button')));
     await tester.pumpAndSettle();
 
-    final description = find.byKey(
-      const ValueKey('swap_slippage_description'),
-    );
+    final description = find.byKey(const ValueKey('swap_slippage_description'));
     final explainerTop = tester.getBottomLeft(description).dy;
     final customCardTop = tester
         .getTopLeft(find.byKey(const ValueKey('swap_slippage_custom_card')))
@@ -5659,7 +6017,7 @@ void main() {
 
     expect(_fieldText(tester, 'swap_amount_field'), '100.00');
     expect(_fieldText(tester, 'swap_receive_amount_field'), '1.0000');
-    expect(find.text('1 USDC = 0.0100 ZEC'), findsOneWidget);
+    expect(find.text('1 ZEC = 100.00 USDC'), findsOneWidget);
   });
 
   testWidgets('draft conversion refreshes token prices automatically', (
@@ -5975,6 +6333,188 @@ void main() {
       }
     },
   );
+
+  testWidgets('activity tab folds a swap\'s returned ZEC into its row', (
+    tester,
+  ) async {
+    await _setDesktopViewport(tester);
+
+    await tester.pumpWidget(
+      _routerHarness(
+        GoRouter(
+          initialLocation: '/activity',
+          routes: [
+            _swapRoute(),
+            _swapActivityRoute(),
+            _activityTransactionRoute(),
+          ],
+        ),
+        seedSwapActivityFixtures: false,
+        sessionStore: _FakeSwapPersistenceStore(
+          initialIntents: [_completedSwapWithUnusedZec()],
+        ),
+        recentTransactions: _unusedZecWalletTransactions(),
+      ),
+    );
+    await _pumpUntilPresent(
+      tester,
+      find.byKey(const ValueKey('activity_screen_title_row')),
+    );
+    await tester.pump(const Duration(milliseconds: 250));
+
+    // The returned ZEC has no row of its own; the record shows it.
+    expect(find.text('Swapped'), findsOneWidget);
+    expect(find.text('-1.00 ZEC'), findsOneWidget);
+    expect(find.text('Unused ZEC'), findsNothing);
+    expect(find.text('Received'), findsNothing);
+    expect(find.text('Sent'), findsNothing);
+  });
+
+  testWidgets('a completed swap record opens its unused ZEC receipt', (
+    tester,
+  ) async {
+    await _setDesktopViewport(tester);
+    final refundWalletOrder = swapChainTxidToWalletTxidHex(
+      _unusedZecRefundDisplayOrder,
+    )!;
+    final previousPathProvider = PathProviderPlatform.instance;
+    PathProviderPlatform.instance = _FakePathProviderPlatform();
+    addTearDown(() {
+      PathProviderPlatform.instance = previousPathProvider;
+    });
+    final previousSecureStorage = FlutterSecureStoragePlatform.instance;
+    FlutterSecureStoragePlatform.instance = _FakeSecureStoragePlatform(const {
+      'zcash_wallet_db_name': 'zcash_wallet_test.db',
+    });
+    addTearDown(() {
+      FlutterSecureStoragePlatform.instance = previousSecureStorage;
+    });
+
+    await tester.pumpWidget(
+      _routerHarness(
+        GoRouter(
+          initialLocation: '/activity/swap/swap-unused-zec?from=activity',
+          routes: [
+            _swapRoute(),
+            _swapActivityRoute(),
+            _activityTransactionRoute(),
+          ],
+        ),
+        seedSwapActivityFixtures: false,
+        sessionStore: _FakeSwapPersistenceStore(
+          initialIntents: [_completedSwapWithUnusedZec()],
+        ),
+        recentTransactions: _unusedZecWalletTransactions(),
+      ),
+    );
+    await _pumpUntilPresent(
+      tester,
+      find.byKey(const ValueKey('swap_unused_zec_card')),
+    );
+
+    // The unused ZEC sits under the details, not among them.
+    final card = find.byKey(const ValueKey('swap_unused_zec_card'));
+    expect(
+      find.descendant(of: card, matching: find.text('0.0199 ZEC')),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(
+        of: find.byKey(const ValueKey('swap_final_details')),
+        matching: find.text('Unused ZEC'),
+      ),
+      findsNothing,
+    );
+
+    await tester.tap(card);
+    await tester.runAsync(() async {
+      for (var i = 0; i < 40; i++) {
+        await Future<void>.delayed(const Duration(milliseconds: 20));
+        if (find
+            .byType(ActivityTransactionStatusScreen)
+            .evaluate()
+            .isNotEmpty) {
+          break;
+        }
+      }
+    });
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 100));
+
+    final context = tester.element(
+      find.byType(ActivityTransactionStatusScreen).first,
+    );
+    expect(
+      GoRouterState.of(context).uri.path,
+      '/activity/tx/$refundWalletOrder',
+    );
+    Object? pending;
+    while ((pending = tester.takeException()) != null) {
+      final isOverflow =
+          pending is FlutterError && pending.message.contains('overflowed');
+      if (!isOverflow) throw pending!;
+    }
+  });
+
+  testWidgets('opening a completed swap asks once for its unused ZEC', (
+    tester,
+  ) async {
+    await _setDesktopViewport(tester);
+    Future<_FakeSwapProvider> open(SwapIntent saved) async {
+      final provider = _FakeSwapProvider()
+        ..statusSnapshots['t1unused-zec'] = _unusedZecRefundSnapshot();
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pumpWidget(
+        _routerHarness(
+          GoRouter(
+            initialLocation: '/activity/swap/swap-unused-zec?from=activity',
+            routes: [_swapRoute(), _swapActivityRoute()],
+          ),
+          seedSwapActivityFixtures: false,
+          swapProvider: provider,
+          sessionStore: _FakeSwapPersistenceStore(initialIntents: [saved]),
+          recentTransactions: _unusedZecWalletTransactions(),
+        ),
+      );
+      await _pumpUntilPresent(
+        tester,
+        find.byKey(const ValueKey('swap_final_details')),
+      );
+      await tester.pumpAndSettle();
+      return provider;
+    }
+
+    Iterable<String> asked(_FakeSwapProvider provider) =>
+        provider.statusRequests.map((r) => r.depositAddress);
+    final card = find.byKey(const ValueKey('swap_unused_zec_card'));
+
+    // Long past the follow-up window, with the refund not reported yet.
+    var provider = await open(
+      _completedSwapWithUnusedZec(refundReported: false),
+    );
+    expect(asked(provider), ['t1unused-zec']);
+    expect(
+      find.descendant(of: card, matching: find.text('0.0199 ZEC')),
+      findsOneWidget,
+    );
+
+    // Asked a minute ago.
+    provider = await open(
+      _completedSwapWithUnusedZec(
+        refundReported: false,
+        lastStatusCheckedAt: DateTime.now().toUtc().subtract(
+          const Duration(minutes: 1),
+        ),
+      ),
+    );
+    expect(asked(provider), isEmpty);
+    expect(card, findsNothing);
+
+    // The wallet already holds the refund.
+    provider = await open(_completedSwapWithUnusedZec());
+    expect(asked(provider), isEmpty);
+    expect(card, findsOneWidget);
+  });
 
   testWidgets('refunded swap keeps the standalone Sent deposit row visible', (
     tester,
@@ -7082,7 +7622,7 @@ void main() {
     expect(
       find.descendant(
         of: find.byKey(const ValueKey('swap_review_info_receive')),
-        matching: find.textContaining('To: '),
+        matching: findAddressLineContaining('To: '),
       ),
       findsOneWidget,
     );
@@ -7226,7 +7766,7 @@ void main() {
     expect(find.text('Failed'), findsNothing);
     expect(find.text('Deposit amount'), findsOneWidget);
     expect(find.text('Expected to receive'), findsOneWidget);
-    expect(find.textContaining('Refund to:'), findsOneWidget);
+    expect(findAddressLineContaining('Refund to:'), findsOneWidget);
     expect(find.text('Refund to'), findsNothing);
     expect(find.text('Refunded amount'), findsOneWidget);
     expect(find.text('2.2976 USDC'), findsOneWidget);
@@ -7742,7 +8282,10 @@ void main() {
     expect(find.byKey(const ValueKey('swap_rate_line')), findsOneWidget);
     expect(find.byKey(const ValueKey('swap_address_summary')), findsOneWidget);
     expect(find.text('Ethereum recipient'), findsNothing);
-    expect(find.text('0xde709f...e2fb77'), findsWidgets);
+    expect(
+      find.text(truncatedAddress('0xde709f2102306220921060314715629080e2fb77')),
+      findsWidgets,
+    );
     expect(find.text('Settlement path'), findsNothing);
 
     await tester.tap(find.byKey(const ValueKey('swap_review_button')));
@@ -7920,7 +8463,9 @@ void main() {
       expect(
         find.descendant(
           of: find.byKey(const ValueKey('swap_review_info_receive')),
-          matching: find.text('To: 0x5290840 ... 4169ee7 on Ethereum'),
+          matching: findAddressLine(
+            'To: ${truncatedAddress(_reviewDestination)} on Ethereum',
+          ),
         ),
         findsOneWidget,
       );
@@ -7936,7 +8481,7 @@ void main() {
       expect(
         find.descendant(
           of: reviewDetails,
-          matching: find.text('0x5290840 ... 4169ee7'),
+          matching: find.text(truncatedAddress(_reviewDestination)),
         ),
         findsNothing,
       );
@@ -8217,7 +8762,7 @@ void main() {
       expect(
         find.descendant(
           of: find.byKey(const ValueKey('swap_review_info_receive')),
-          matching: find.textContaining('To: '),
+          matching: findAddressLineContaining('To: '),
         ),
         findsOneWidget,
       );
@@ -8282,7 +8827,7 @@ void main() {
     expect(
       find.descendant(
         of: find.byKey(const ValueKey('swap_review_info_receive')),
-        matching: find.textContaining('To: '),
+        matching: findAddressLineContaining('To: '),
       ),
       findsOneWidget,
     );
@@ -8330,7 +8875,10 @@ void main() {
       findsNothing,
     );
     expect(_fieldText(tester, 'swap_amount_field'), '1.5');
-    expect(_destinationSummaryText(tester), '0x529084...169ee7');
+    expect(
+      _destinationSummaryText(tester),
+      truncatedAddress(_reviewDestination),
+    );
   });
 
   testWidgets('quote loading separates draft estimate from live review', (
@@ -8713,7 +9261,10 @@ void main() {
       findsOneWidget,
     );
     expect(_fieldText(tester, 'swap_amount_field'), '1.5');
-    expect(_destinationSummaryText(tester), '0x529084...169ee7');
+    expect(
+      _destinationSummaryText(tester),
+      truncatedAddress(_reviewDestination),
+    );
   });
 
   for (final direction in SwapDirection.values) {
@@ -10656,7 +11207,10 @@ void main() {
 
     expect(find.text('Ethereum refund'), findsNothing);
     expect(find.byKey(const ValueKey('swap_address_summary')), findsOneWidget);
-    expect(find.text('0x8617e3...38070d'), findsWidgets);
+    expect(
+      find.text(truncatedAddress('0x8617e340b3d01fa5f11f306f4090fd50e238070d')),
+      findsWidgets,
+    );
     expect(find.text('ZEC delivery'), findsNothing);
     expect(find.text('u1wallet-refund-placeholder'), findsNothing);
     expect(find.text('USDC source deposit'), findsNothing);
@@ -10666,7 +11220,7 @@ void main() {
       findsNothing,
     );
     expect(_fieldText(tester, 'swap_receive_amount_field'), '2.0000');
-    expect(find.text('1 USDC = 0.0143 ZEC'), findsOneWidget);
+    expect(find.text('1 ZEC = 70.17 USDC'), findsOneWidget);
     expect(find.text('USDC -> ZEC'), findsNothing);
 
     await tester.tap(find.byKey(const ValueKey('swap_review_button')));
@@ -11311,7 +11865,7 @@ void main() {
     expect(find.text('USDC recipient'), findsOneWidget);
     expect(find.text('Second'), findsOneWidget);
     expect(find.text('First'), findsNothing);
-    expect(find.text('0x52908…69ee7'), findsOneWidget);
+    expect(find.text(truncatedAddress(_reviewDestination)), findsOneWidget);
     expect(find.text('t1live-deposit'), findsWidgets);
     expect(find.text('ZEC deposit tx hash'), findsNothing);
     expect(find.text('Submit ZEC deposit'), findsNothing);
@@ -11663,6 +12217,20 @@ void main() {
     await tester.pumpAndSettle();
     await tester.ensureVisible(find.byKey(const ValueKey('swap_start_button')));
     await tester.pumpAndSettle();
+    // The submit only speeds detection up, so its failure shows no error,
+    // not even until the next status refresh clears it.
+    final shownErrors = <SwapMessage>[];
+    final errors =
+        ProviderScope.containerOf(
+          tester.element(find.byType(Scaffold).first),
+          listen: false,
+        ).listen(swapStateProvider.select((state) => state.statusError), (
+          _,
+          next,
+        ) {
+          if (next != null) shownErrors.add(next);
+        });
+    addTearDown(errors.close);
     await tester.tap(find.byKey(const ValueKey('swap_start_button')));
     await tester.pumpAndSettle();
 
@@ -11671,10 +12239,155 @@ void main() {
     expect(sessionStore.savedIntents, hasLength(1));
     expect(sessionStore.savedIntents.single.depositTxHash, 'zec-auto-txid');
     expect(sessionStore.savedIntents.single.accountUuid, 'account-1');
+    expect(shownErrors, isEmpty);
     await _openSwapStatusDetails(tester, expand: true);
     expect(find.text('zec-auto-txid'), findsWidgets);
     expect(find.textContaining('Could not send ZEC deposit'), findsNothing);
   });
+
+  testWidgets('a deposit broadcast after an account switch saves no submit '
+      'error', (tester) async {
+    await _setDesktopViewport(tester);
+    final swapProvider = _FakeSwapProvider(
+      submitDepositError: Exception('submit temporarily unavailable'),
+    );
+    final depositSender = _DelayedSwapDepositSender();
+    final sessionStore = _FakeSwapPersistenceStore();
+    await tester.pumpWidget(
+      _routerHarness(
+        GoRouter(
+          initialLocation: '/swap',
+          routes: [_swapRoute(), _swapActivityRoute()],
+        ),
+        bootstrap: _twoAccountBootstrap,
+        accountNotifier: () =>
+            _FakeSwapAccountNotifier(_twoAccountBootstrap.initialAccountState),
+        swapProvider: swapProvider,
+        depositSender: depositSender,
+        sessionStore: sessionStore,
+        seedSwapActivityFixtures: false,
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.byKey(const ValueKey('swap_amount_field')),
+      '1.5',
+    );
+    await _enterDestinationText(
+      tester,
+      '0x52908400098527886e0f7030069857d2e4169ee7',
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('swap_review_button')));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.byKey(const ValueKey('swap_start_button')));
+    await tester.pumpAndSettle();
+    final container = ProviderScope.containerOf(
+      tester.element(find.byType(MaterialApp)),
+      listen: false,
+    );
+    await tester.tap(find.byKey(const ValueKey('swap_start_button')));
+    await tester.pump();
+    expect(depositSender.requests, hasLength(1));
+
+    // The broadcast lands after the user moved to account-2.
+    await container.read(accountProvider.notifier).switchAccount('account-2');
+    await tester.pump();
+    depositSender.completeSend();
+    await tester.pumpAndSettle();
+
+    expect(swapProvider.submittedDeposits, hasLength(1));
+    final saved = sessionStore.intentsFor('account-1').single;
+    expect(saved.depositTxHash, 'zec-auto-txid');
+    expect(saved.statusError, isNull);
+  });
+
+  testWidgets(
+    'only a transaction hash the user enters reports a failed submit',
+    (tester) async {
+      await _setDesktopViewport(tester);
+      final swapProvider = _FakeSwapProvider(
+        submitDepositError: Exception('submit temporarily unavailable'),
+      );
+
+      await tester.pumpWidget(
+        _routerHarness(
+          GoRouter(
+            initialLocation: '/swap',
+            routes: [_swapRoute(), _swapActivityRoute()],
+          ),
+          swapProvider: swapProvider,
+          depositSender: _FakeSwapDepositSender(),
+          sessionStore: _FakeSwapPersistenceStore(),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.enterText(
+        find.byKey(const ValueKey('swap_amount_field')),
+        '1.5',
+      );
+      await _enterDestinationText(
+        tester,
+        '0x52908400098527886e0f7030069857d2e4169ee7',
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('swap_review_button')));
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(
+        find.byKey(const ValueKey('swap_start_button')),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('swap_start_button')));
+      await tester.pumpAndSettle();
+
+      final container = ProviderScope.containerOf(
+        tester.element(find.byType(Scaffold).first),
+        listen: false,
+      );
+      final notifier = container.read(swapStateProvider.notifier);
+      final shownErrors = <SwapMessage>[];
+      final errors = container.listen(
+        swapStateProvider.select((state) => state.statusError),
+        (_, next) {
+          if (next != null) shownErrors.add(next);
+        },
+      );
+      addTearDown(errors.close);
+      final intent = container
+          .read(swapStateProvider)
+          .intents
+          .firstWhere((intent) => intent.depositTxHash == 'zec-auto-txid');
+
+      // Hardware deposits the wallet broadcast itself, for a known intent and
+      // for one the state does not hold yet.
+      await notifier.submitDepositTransactionForIntent(
+        intentId: intent.id,
+        accountUuid: 'account-1',
+        txHash: 'hardware-txid',
+        broadcastStatus: SwapDepositBroadcastStatus.broadcasted,
+      );
+      await notifier.recordHardwareDepositBroadcast(
+        intent: intent.copyWith(id: 'hardware-intent'),
+        broadcast: const SwapDepositBroadcastResult(
+          txHash: 'hardware-new-txid',
+          status: SwapDepositBroadcastStatus.broadcasted,
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(swapProvider.submittedDeposits, hasLength(3));
+      expect(shownErrors, isEmpty);
+
+      notifier.updateDepositTxHash('typed-txid');
+      await notifier.submitSelectedDepositTransaction();
+      await tester.pumpAndSettle();
+      expect(shownErrors, [
+        const SwapFailureMessage(
+          SwapFailureOperation.submitDeposit,
+          SwapFailureCategory.serviceUnavailable,
+        ),
+      ]);
+    },
+  );
 
   testWidgets('a ZEC deposit held for the network upgrade opens no swap', (
     tester,
@@ -12395,7 +13108,7 @@ void main() {
         'hardware-broadcast-txid',
       );
       await _openSwapStatusDetails(tester, expand: true);
-      expect(find.text('hardware- ... st-txid'), findsWidgets);
+      expect(find.text(truncatedTxid('hardware-broadcast-txid')), findsWidgets);
       expect(find.text('Sign ZEC deposit on Keystone'), findsNothing);
     },
   );
@@ -12559,7 +13272,7 @@ void main() {
         const SwapLiteralMessage('broadcast timed out before confirmation'),
       );
       await _openSwapStatusDetails(tester, expand: true);
-      expect(find.text('hardware- ... st-txid'), findsWidgets);
+      expect(find.text(truncatedTxid('hardware-broadcast-txid')), findsWidgets);
       expect(
         find.text('broadcast timed out before confirmation'),
         findsWidgets,
@@ -13123,6 +13836,70 @@ void main() {
     },
   );
 
+  testWidgets(
+    'a deposit submitted for a stored swap keeps a save made while it waited',
+    (tester) async {
+      final sessionStore = _FakeSwapPersistenceStore(
+        initialIntents: [
+          ...savedSwapPerAccount(),
+          _persistedIntent(
+            id: 'account-two-other-swap',
+            txHash: 'account-two-other-txid',
+            accountUuid: 'account-2',
+          ),
+        ],
+      );
+      final swapProvider = _HeldSubmitDepositSwapProvider();
+      final container = await pumpTwoAccountSwap(
+        tester,
+        sessionStore,
+        swapProvider: swapProvider,
+      );
+
+      // Account 1 is on screen, so account 2's swap goes through the stored
+      // path: load its swaps, call the provider, save.
+      final submit = container
+          .read(swapStateProvider.notifier)
+          .submitDepositTransactionForIntent(
+            intentId: 'account-two-swap',
+            accountUuid: 'account-2',
+            txHash: 'submitted-deposit-txid',
+            broadcastStatus: SwapDepositBroadcastStatus.broadcasted,
+          );
+      await swapProvider.submitReached;
+
+      // A status refresh of another of account 2's swaps saves while the
+      // provider has not answered yet.
+      await container
+          .read(swapActivityTrackerProvider)
+          .updateIntents(
+            accountUuid: 'account-2',
+            transform: (saved) => [
+              for (final intent in saved)
+                if (intent.id == 'account-two-other-swap')
+                  intent.copyWith(depositTxHash: 'refreshed-txid')
+                else
+                  intent,
+            ],
+          );
+
+      swapProvider.releaseSubmit();
+      await submit;
+      await tester.pumpAndSettle();
+
+      String? txHash(String id) => sessionStore
+          .intentsFor('account-2')
+          .firstWhere((intent) => intent.id == id)
+          .depositTxHash;
+      expect(txHash('account-two-swap'), 'submitted-deposit-txid');
+      expect(
+        txHash('account-two-other-swap'),
+        'refreshed-txid',
+        reason: 'the older list the deposit loaded must not overwrite it',
+      );
+    },
+  );
+
   testWidgets('a failed swap load does not erase saved swaps', (tester) async {
     final sessionStore = _FailingLoadSwapPersistenceStore(
       initialIntents: savedSwapPerAccount(),
@@ -13466,6 +14243,80 @@ GoRoute _swapActivityRoute() {
     ],
   );
 }
+
+const _unusedZecDepositDisplayOrder =
+    '0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef';
+const _unusedZecRefundDisplayOrder =
+    'fedcba9876543210fedcba9876543210fedcba9876543210fedcba9876543210';
+
+/// A completed ZEC→USDC swap whose 0.0199 unused ZEC came back in the
+/// transaction [_unusedZecRefundDisplayOrder] names.
+SwapIntent _completedSwapWithUnusedZec({
+  bool refundReported = true,
+  DateTime? lastStatusCheckedAt,
+}) => SwapIntent(
+  id: 'swap-unused-zec',
+  pair: 'ZEC -> USDC',
+  sellAmount: '1.00 ZEC',
+  receiveEstimate: '70 USDC',
+  provider: 'NEAR Intents',
+  status: SwapIntentStatus.complete,
+  nextAction: 'Swap complete',
+  direction: SwapDirection.zecToExternal,
+  externalAsset: SwapAsset.usdc,
+  depositAddress: 't1unused-zec',
+  depositTxHash: _unusedZecDepositDisplayOrder,
+  originChainTxHash: _unusedZecDepositDisplayOrder,
+  originChainTxHashes: const [_unusedZecDepositDisplayOrder],
+  // 1Click gives the hashes no role; the refund is listed second.
+  destinationChainTxHashes: refundReported
+      ? const ['0xdelivery', _unusedZecRefundDisplayOrder]
+      : const ['0xdelivery'],
+  destinationChainTxHash: '0xdelivery',
+  providerSwapType: 'EXACT_OUTPUT',
+  providerRefundInfo: refundReported ? _unusedZecRefundInfo : null,
+  lastStatusCheckedAt: lastStatusCheckedAt,
+  accountUuid: 'account-1',
+  createdAt: DateTime.utc(2026, 5, 7, 10),
+  completedAt: DateTime.utc(2026, 5, 7, 10, 5),
+);
+
+const _unusedZecRefundInfo = SwapProviderRefundInfo(
+  depositedAmountText: '1.02 ZEC',
+  refundedAmountText: '0.0199 ZEC',
+);
+
+/// What 1Click reports for [_completedSwapWithUnusedZec] once the refund is
+/// sent.
+SwapIntentSnapshot _unusedZecRefundSnapshot() => SwapIntentSnapshot(
+  id: 't1unused-zec',
+  providerLabel: 'NEAR Intents',
+  pairText: '',
+  sellAmountText: '',
+  receiveEstimateText: '',
+  status: SwapIntentStatus.complete,
+  nextAction: 'Swap complete',
+  depositInstruction: const SwapDepositInstruction(
+    asset: SwapAsset.zec,
+    address: 't1unused-zec',
+  ),
+  statusOnly: true,
+  providerSwapType: 'EXACT_OUTPUT',
+  originChainTxHashes: const [_unusedZecDepositDisplayOrder],
+  destinationChainTxHashes: const ['0xdelivery', _unusedZecRefundDisplayOrder],
+  providerRefundInfo: _unusedZecRefundInfo,
+);
+
+List<rust_sync.TransactionInfo> _unusedZecWalletTransactions() => [
+  _sentZecTx(
+    txidHex: swapChainTxidToWalletTxidHex(_unusedZecDepositDisplayOrder)!,
+    zatoshi: BigInt.from(102000000),
+  ),
+  _receivedZecTx(
+    txidHex: swapChainTxidToWalletTxidHex(_unusedZecRefundDisplayOrder)!,
+    zatoshi: BigInt.from(1990000),
+  ),
+];
 
 GoRoute _activityTransactionRoute() {
   return GoRoute(

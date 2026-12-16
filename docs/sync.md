@@ -8,7 +8,7 @@ blocks, and the Dart provider that starts it and keeps the wallet current.
 The entire sync loop runs in Rust (`rust/src/wallet/sync_engine/mod.rs`). A single call from Dart (`startFullSync()`) triggers the full pipeline:
 
 1. tonic gRPC → lightwalletd (TLS via `tls-ring`)
-2. Download subtree roots (sapling + orchard, incremental with start_index optimization)
+2. Download subtree roots for Sapling, Orchard, and active Ironwood. Downloads overlap the second-to-last shard row and start earlier when any preceding row lacks a completion height. A first attempt on a fully scanned wallet within 1,000 blocks of the tip can skip this step when every completed shard has its root, including any older shard below the newest root, and each pool's newest root ends at least 100 blocks below the scanned tip. A failed eligibility check or a newly completed shard sends the sync through the download path. The downloaded completion heights are used for note stabilization. When needed, the pool streams run concurrently over the shared HTTP/2 channel while startup transparent UTXO refresh runs. `SubtreeFetch` aborts the background task on drop, including early errors and cancellation.
 3. Download compact blocks into memory (in-memory `MemoryBlockSource`, no file I/O),
    four batches ahead of the scan (`PREFETCH_DEPTH`), each on its own request
    and planned with the same byte budget as the scan, so up to five batches'
@@ -80,7 +80,20 @@ The entire sync loop runs in Rust (`rust/src/wallet/sync_engine/mod.rs`). A sing
    transaction back from later checkpoints for 30 s, then 60 s, 120 s and
    300 s, and a sync that ends with it held completes and leaves it for the
    next sync, as private payload work is. A local database failure while
-   storing a payload still fails the attempt.
+   storing a payload still fails the attempt. A private status lookup that
+   cannot tell whether its transaction is absent (`CoverageIncomplete`) fails
+   the sync without a retry, unless this wallet built the transaction and the
+   tip is within 100 blocks past its expiry: that one is asked again at the
+   next block and the checkpoint continues (`status::coverage_may_arrive`). A
+   ZIP 320 payment round is such a transaction on every TEX send. Imported
+   transactions and those without an expiry keep the failure.
+   Private Ironwood payload recovery drains sorted positions in batches of at
+   most 4,096, keeping each PIR row together. Successful replies are stored as
+   they arrive; uncovered positions stay pending without a public fallback.
+   Between batches, 30-second-old routing is refreshed; if it remains stale,
+   unfinished work waits for the next checkpoint. HTTP 409/410 forces one
+   refresh and retry of unfinished work. Cancellation or request refusal stops
+   the drain.
 6. Progress streamed to Dart via FRB `StreamSink` per batch. Each event has a
    `kind` (`SyncEventKind` in `sync_engine/mod.rs`, which replaced the old
    `is_complete` flag): `Progress`, `Completed`, or `FollowupUpdated`.
@@ -96,13 +109,29 @@ The entire sync loop runs in Rust (`rust/src/wallet/sync_engine/mod.rs`). A sing
    `SYNC_RUNNING` guard end only after the follow-ups (and the deferred
    inactive-account UTXO refresh) finish.
 
+Before reporting completion, Rust refreshes post-quantum keys after NU8 when
+public transparent lookups are allowed. Only provisioned software accounts
+participate. Hardware accounts with keys left over from experimental builds
+continue ordinary sync without attempting post-quantum discovery.
+
 Single DB connection reused across entire sync (opened once, passed to all operations).
 
 Private swap receiver recovery is not part of this pipeline. A separate bounded worker (`sync_engine/swap_private.rs`, see `docs/near-swap-receiving.md`) runs it over receiver PIR without occupying `SYNC_RUNNING`. It never adds scan keys, retains compact blocks or delays block sync.
 
 In debug builds, every minute a session logs where its time went (`SyncTimingSummary`): batches and how many went direct, blocks and megabytes downloaded, time waiting for downloads and for tip checks, scan time and the scan power level. The direct block connection and its reconnects are described below.
 
-Chain tip during a sync: fetched at the start, after every batch within 10,000 blocks of the tip (`HISTORY_TIP_CHECK_DISTANCE`) and at most once a minute after batches below that (`HISTORY_TIP_CHECK_EVERY`), every 10 minutes and before completion (skipped when a tip proved unchanged less than 5 seconds earlier). A restore over Tor otherwise waited on a round trip after every batch. Status lookups run only on batches that check the tip, so a recovered status is completed against the check that follows its lookup; between checks, resubmission and status lookups wait. The post-batch fetch is requested when the batch's scan starts (`TipPrefetch`), so its round trip overlaps the scan; it counts as validated when it was requested, it runs whatever the wallet holds, and resubmission judges expiry against it. It predates the batch's status lookups, so a batch whose lookups released a transaction (with resubmission allowed) fetches the tip again after them, as the completion path does for its own releases. That second request is the only wallet state the tip requests show: that a status was released. After an unchanged tip the rebroadcast shows the same; after an advanced tip the rebroadcast waits for a later check. The mempool observer also writes new tips to the DB during a sync, so a ChainTip range can start past the loop's tip: the loop takes the first pending range at or below its tip (`next_pending_scan_range`), and with nothing else pending refreshes the tip once per range start (`refresh_tip_for_queued_range`) before ending the attempt with a continuity error.
+Chain tip during a sync: fetched at the start, after batches within 10,000 blocks of the tip (`HISTORY_TIP_CHECK_DISTANCE`) at most once every 5 seconds (`FINAL_TIP_REFRESH_MIN_AGE`) and at most once a minute after batches below that (`HISTORY_TIP_CHECK_EVERY`), every 10 minutes and before completion. A rewind-free final batch matching the startup tip height and hash within 5 seconds (`batch_verifies_recent_initial_tip`) can skip the post-batch tip fetch and satisfy completion validation as of the startup observation. With no batch scanned, a startup tip proved unchanged can also satisfy completion validation within that window. Other batches that skip their post-batch check require completion validation. For the final-batch shortcut, a scan that outlasts the original 5-second window refreshes the tip before completing. Status lookups and any released-transaction fresh-tip check for the final-batch shortcut run at the completion checkpoint. A restore over Tor otherwise waited on a round trip after every batch. During scanning, status lookups run only on batches that check the tip, so a recovered status is completed against the check that follows its lookup; between checks, resubmission and status lookups wait. The post-batch fetch is requested when the batch's scan starts (`TipPrefetch`), so its round trip overlaps the scan; it counts as validated when it was requested, it runs whatever the wallet holds, and resubmission judges expiry against it. It predates the batch's status lookups, so a batch whose lookups released a transaction (with resubmission allowed) fetches the tip again after them, as the completion path does for its own releases. That second request is the only wallet state the tip requests show: that a status was released. After an unchanged tip the rebroadcast shows the same; after an advanced tip the rebroadcast waits for a later check. The mempool observer also writes new tips to the DB during a sync, so a ChainTip range can start past the loop's tip: the loop takes the first pending range at or below its tip (`next_pending_scan_range`), and with nothing else pending refreshes the tip once per range start (`refresh_tip_for_queued_range`) before ending the attempt with a continuity error.
+
+When downloading the batch that reaches `current_tip_height`, the engine also prefetches `GetTreeState` for the predicted completion anchor (`current_tip_height - trusted_confirmations`) concurrently over the shared HTTP/2 channel so `repair_anchor_root_mismatch_if_needed` avoids a serial tail round trip. The prefetch is aborted on drop/exit, invalidated on any reorg or rewind, and falls back to a live `GetTreeState` call if the anchor height or block hash differs or the prefetch fails.
+
+Rewinds (`ledger_discovery::truncate`, used after a scan continuity error, a reorg the tip hash proves, a payment-link claim and `rewind_to_height`): the backend truncates to the newest checkpoint at or below the requested height. A checkpoint row can point at a leaf its tree has already merged into a parent, and truncating to it fails (`CheckpointPruned`), so the rewind retries below it in a fresh transaction, first skipping that pool's other checkpoints whose leaves are gone. It can land thousands of blocks below the request and rescans from there; there is no depth limit, and the requested and reached heights are logged. Each rewind deletes the witness check's clean marker in its own transaction, so the next completion runs `check_witnesses` even when the replacement chain reaches the marked height or the run that rewound stops early. A rewind keeps the tree positions of the notes it un-mines. When the check returns repair ranges or a position past the tree, the positions of notes whose transaction is unmined are cleared first, since no rescan can mark a leaf the wallet does not own; a transaction mined again gets its position back on rescan.
+
+Witness checks (`queue_witness_repairs_if_needed`) inspect a read-only wallet
+outside the shared writer lock. After taking the lock, the same independent
+observer connection compares `PRAGMA data_version`; any intervening commit
+causes a serialized recheck, and a replaced wallet file is rejected. The lock
+stays held through orphan-position cleanup, any follow-up check, and the clean
+marker or repair-queue update.
 
 Scan power (`sync_engine/scan_power.rs`): each batch scans at the level `set_sync_scan_power` last set. Full uses rayon's global pool (every core, default priority); Efficient a pool of half the cores at utility QoS (nice 10 on Android), which moves Apple devices to the efficiency cores. Efficient runs a batch's decryption, the decryption of the next batch started ahead and the write (`decrypt_cached_blocks`, `start_next_decryption`, `scan_decrypted_blocks`) on a worker of its pool, so the decryption tasks they spawn land there; the scanning thread blocks on their results while holding one worker, so the pool keeps at least two threads. On iOS and Android `SyncNotifier` listens to `com.zcash.wallet/device_power` (thermal state and Low Power Mode / Battery Saver), logs each state in debug builds (`Device power: thermal …`) and feeds `syncScanSlowdownProvider`, which gives a reason (critical before power saving; nothing through serious) once the sync job has run three minutes, so a catch-up that finishes sooner stays at Full; the job's clock survives retries and stops when a sync completes. `SyncNotifier` sets the level from that reason, Efficient while there is one, and the keep-awake screen shows it under "Vizor is syncing". Android maps its thermal status onto the iOS scale; it does not read the thermal headroom, which has no level past severe. Desktop stays at Full.
 
@@ -129,6 +158,8 @@ All sync log messages include `[Xs]` elapsed time from sync start (set once in `
 - Account count increase triggers `startSync()` + `_startPolling()` (both first account and additional accounts)
 - `_checkAndSync()`: polls `getLatestBlockHeight` every 10s, re-syncs if tip > last synced height or previous sync incomplete (`!isSyncComplete`)
 - The mempool observer's `newBlock` event (the server ended the stream, which lightwalletd does when a block is mined) runs `_checkAndSync()` at once, marked pending (`_newBlockCheckPending`, cleared when a check starts, and by `stopSync()`, the lock and app exit) so a check or sync already running is followed by another, even one that read the tip before the block; at most one such check per 5 s. The 10 s poll stays, since its tick also refreshes the upgrade status, pending-activity evidence and recovery restarts
+- The observer also reads the tip before each subscription and again once the server accepts it, since lightwalletd ends a stream only for blocks it notices after the stream registered. A read above its previous one arrives as `observedTipHeight`. For the current endpoint it starts sync at once for a synced, idle wallet behind that tip, and records the read as the poll's check does (pending-activity evidence; a new tip starts the recovery restart schedule over). A check or sync in progress leaves one pending check instead
+- lightwalletd v0.6.1 and v0.6.3 can withhold mempool stream response headers until the first transaction or a tip change. The observer waits up to three target block spacings (75 s from NU7, 225 s before). A header timeout resets the error backoff and retries after 1 s. RPC failures still use the 1 s / 30 s retry delays. VZR-184 Phase 2 (40 s tip polling) requires this start behavior before it can ship
 - `_checkAndSync()`, `_refreshBalance()`, and `_onSyncProgress()` all bail out while
   locked and discard late async completions via `_sensitiveStateEpoch`
 - Polling stops during `_checkAndSync` execution to prevent concurrent overlap, restarts after
@@ -169,12 +200,29 @@ All sync log messages include `[Xs]` elapsed time from sync start (set once in `
   or account-switch refresh. Intermediate reads preserve spendable, pending, and
   holdings displays. `hasRecentTransactionsData` and `hasRecentTransactionsError`
   own the activity loading state.
+- For transfers between owned pools, Home, the sidebar and the Vault use
+  `SyncState.homeBalances` for display only. If concurrent writes interrupt
+  both read attempts, the affected rows keep their last consistent values and
+  the saved snapshot stays intact. Live spendable balances can still advance
+  and remain the source for funding decisions.
 - Only completed-sync or explicit-release balance reads enqueue display-only
   snapshots through `walletBalanceCacheProvider`; intermediate reads leave the
   saved snapshot intact. Deletion/reset suspend and drain its writes.
   `ext_vizor_balance_cache` is in the wallet DB and removed with its account;
   writes open existing DB files only and do not invalidate the wallet-summary cache.
 - All balance/history queries pass `activeAccountUuid` from `AccountProvider`
+- Post-quantum discovery for a software account checks NU8 at the greater of
+  the chain tip and scanned height. Sync completion supplies the incoming
+  event's heights and account switching uses the current wallet state. The
+  UI watches sync separately. All three use the Rust schedule when available
+  and otherwise use the current endpoint's activation status. If that check,
+  discovery, or the follow-up balance read fails, completion keeps any valid
+  first balance read subject to the usual account and freshness checks.
+- Fee and Max estimates funded exclusively by Ironwood use ordinary spendable
+  balance checks and read shielded notes without refreshing the PQ index. Vault
+  deposit Max can reuse the account's cached receiver. Preparing a missing
+  receiver, spending PQ funds and creating a proposal for a PQ recipient still
+  require discovery.
 
 **Progress of a new sync job:** a new job shows 0% through its preparation phases (preflight, setup, active UTXO, chain prepare). Once scanning reports progress, the percentage is the job's share of scan work shown as 1-99% (`syncDisplayPercentageProvider`): a scanning job shows at least 1%, since the whole-percent label would round about the first minute of a full restore's scan to 0%. Checking keeps its own fraction, and only a completion shows 100%. A resumed job (relaunch, retry, endpoint fallback, unlock) keeps showing its stored percentage through preparation, including a job whose scan finished before the attempt could complete. After a wallet reset the next wallet's first sync is a new job. The status reads "N% Syncing…"; screen readers announce the same words without the ellipsis.
 

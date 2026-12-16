@@ -599,7 +599,7 @@ mod ledger_ironwood_fixture_tests {
                 consensus::NetworkUpgrade::Nu6_1 => 8,
                 consensus::NetworkUpgrade::Nu6_2 => 9,
                 consensus::NetworkUpgrade::Nu6_3 => 10,
-                consensus::NetworkUpgrade::Nu7 => return None,
+                consensus::NetworkUpgrade::Nu7 | consensus::NetworkUpgrade::Nu8 => return None,
             }))
         }
     }
@@ -613,7 +613,7 @@ mod ledger_ironwood_fixture_tests {
         let output_path = env::var("VIZOR_LEDGER_FIXTURE_PATH")
             .map_err(|_| "VIZOR_LEDGER_FIXTURE_PATH must name the temporary PCZT file")?;
 
-        let encoded_ufvk = Zeroizing::new(crate::wallet::ledger::get_ufvk(0, None)?);
+        let encoded_ufvk = Zeroizing::new(crate::wallet::ledger::get_ufvk(0, 133, None)?);
         let ufvk = zcash_keys::keys::UnifiedFullViewingKey::decode(
             &WalletNetwork::Main,
             encoded_ufvk.as_str(),

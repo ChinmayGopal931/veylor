@@ -5,9 +5,11 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../../core/l10n/l10n.dart';
+import '../../../core/layout/app_form_factor.dart';
 import '../../../core/profile_pictures.dart';
 import '../../../core/storage/wallet_paths.dart';
 import '../../../providers/account_provider.dart';
+import '../../../providers/app_security_provider.dart';
 import '../../../providers/block_spacing_provider.dart';
 import '../../../providers/chain_upgrade_provider.dart';
 import '../../../providers/rpc_endpoint_provider.dart';
@@ -21,18 +23,13 @@ export '../models/ironwood_migration_phases.dart';
 /// residual value that no denomination can carry.
 final kIronwoodMigrationResidualValueZatoshi = BigInt.from(1000000);
 
-/// Smallest balance that can actually start a migration, in zatoshi.
-///
-/// The planner subtracts both fees before it looks for a denomination, so the
-/// denomination alone is not enough to clear it. Mirrors
-/// `plan_denominations` with `DENOMINATION_SPLIT_STATUS_FEE_ESTIMATE_ZATOSHI`
-/// and `MIGRATION_STATUS_FEE_ESTIMATE_ZATOSHI` in
-/// rust/src/wallet/sync/migration/policy.rs. Gating on the denomination alone
-/// let a balance in between offer a migration that cannot be planned.
-final kIronwoodMigrationMinimumStartableZatoshi =
-    kIronwoodMigrationResidualValueZatoshi +
-    BigInt.from(80000) + // denomination split fee
-    BigInt.from(15000); // migration fee
+/// Matches the Rust planner's smallest denomination plus a 16-action split
+/// and a 3-action transfer at the target block's marginal fee.
+BigInt ironwoodMigrationMinimumStartableZatoshi({required bool nu7Fees}) {
+  final marginalFee = nu7Fees ? 1000 : 5000;
+  return kIronwoodMigrationResidualValueZatoshi +
+      BigInt.from((16 + 3) * marginalFee);
+}
 
 bool isIronwoodMigrationWaitingForConfirmation(
   rust_sync.MigrationStatus? status,
@@ -45,13 +42,6 @@ bool isIronwoodMigrationWaitingForConfirmation(
   }
   return status.phase == kIronwoodMigrationWaitingDenomConfirmationsPhase ||
       status.phase == kIronwoodMigrationWaitingConfirmationsPhase;
-}
-
-String ironwoodMigrationAnnouncementSeenStorageKey({
-  required String network,
-  required String accountUuid,
-}) {
-  return 'zcash_ironwood_migration_announcement_seen_${network}_$accountUuid';
 }
 
 String ironwoodMigrationCompletionSeenStorageKey({
@@ -166,47 +156,6 @@ String ironwoodMigrationCompletionId(rust_sync.MigrationStatus status) {
   return sha256.convert(utf8.encode(material)).toString();
 }
 
-abstract class IronwoodMigrationAnnouncementStore {
-  Future<bool> isSeen({required String network, required String accountUuid});
-
-  Future<void> markSeen({required String network, required String accountUuid});
-}
-
-class SharedPreferencesIronwoodMigrationAnnouncementStore
-    implements IronwoodMigrationAnnouncementStore {
-  const SharedPreferencesIronwoodMigrationAnnouncementStore();
-
-  @override
-  Future<bool> isSeen({
-    required String network,
-    required String accountUuid,
-  }) async {
-    final prefs = await SharedPreferences.getInstance();
-    return prefs.getBool(
-          ironwoodMigrationAnnouncementSeenStorageKey(
-            network: network,
-            accountUuid: accountUuid,
-          ),
-        ) ??
-        false;
-  }
-
-  @override
-  Future<void> markSeen({
-    required String network,
-    required String accountUuid,
-  }) async {
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.setBool(
-      ironwoodMigrationAnnouncementSeenStorageKey(
-        network: network,
-        accountUuid: accountUuid,
-      ),
-      true,
-    );
-  }
-}
-
 typedef OrchardMigrationStatusGetter =
     Future<rust_sync.MigrationStatus> Function({
       required String dbPath,
@@ -253,6 +202,7 @@ class IronwoodMigrationInputs {
     required this.orchardPendingBalance,
     required this.ironwoodBalance,
     required this.ironwoodPendingBalance,
+    this.nu7Fees = false,
   });
 
   final bool ironwoodActiveAtTip;
@@ -270,6 +220,10 @@ class IronwoodMigrationInputs {
   final BigInt ironwoodBalance;
   final BigInt ironwoodPendingBalance;
 
+  /// Whether the wallet's next transaction targets NU7. False until
+  /// the tip is known, which keeps the higher pre-NU7 gate.
+  final bool nu7Fees;
+
   /// Whether the Orchard balance can still produce a migration output.
   ///
   /// ZIP 318's smallest denomination is 0.01 ZEC, so a balance below that is
@@ -286,7 +240,8 @@ class IronwoodMigrationInputs {
   /// (`PHASE_WAITING_FOR_SPENDABLE_ORCHARD`), so counting it here offered a
   /// migration that cannot be planned until those funds confirm.
   bool get hasOrchardFunds =>
-      orchardBalance >= kIronwoodMigrationMinimumStartableZatoshi;
+      orchardBalance >=
+      ironwoodMigrationMinimumStartableZatoshi(nu7Fees: nu7Fees);
 
   bool get hasIronwoodSpendableFunds => ironwoodBalance > BigInt.zero;
 
@@ -315,7 +270,8 @@ class IronwoodMigrationInputs {
             other.orchardBalance == orchardBalance &&
             other.orchardPendingBalance == orchardPendingBalance &&
             other.ironwoodBalance == ironwoodBalance &&
-            other.ironwoodPendingBalance == ironwoodPendingBalance;
+            other.ironwoodPendingBalance == ironwoodPendingBalance &&
+            other.nu7Fees == nu7Fees;
   }
 
   @override
@@ -334,6 +290,7 @@ class IronwoodMigrationInputs {
     orchardPendingBalance,
     ironwoodBalance,
     ironwoodPendingBalance,
+    nu7Fees,
   );
 }
 
@@ -411,33 +368,6 @@ class _IronwoodMigrationSyncInputs {
     ironwoodBalance,
     ironwoodPendingBalance,
   );
-}
-
-class IronwoodMigrationAnnouncementState {
-  const IronwoodMigrationAnnouncementState._({
-    required this.visible,
-    this.network,
-    this.accountUuid,
-    this.status,
-  });
-
-  const IronwoodMigrationAnnouncementState.hidden() : this._(visible: false);
-
-  const IronwoodMigrationAnnouncementState.visible({
-    required String network,
-    required String accountUuid,
-    required rust_sync.MigrationStatus status,
-  }) : this._(
-         visible: true,
-         network: network,
-         accountUuid: accountUuid,
-         status: status,
-       );
-
-  final bool visible;
-  final String? network;
-  final String? accountUuid;
-  final rust_sync.MigrationStatus? status;
 }
 
 enum IronwoodHomeMigrationCtaMode { hidden, start, resume, stopped }
@@ -591,11 +521,6 @@ class IronwoodPostMigrationState {
   bool get locksNavigation => mode == IronwoodPostMigrationMode.required;
 }
 
-final ironwoodMigrationAnnouncementStoreProvider =
-    Provider<IronwoodMigrationAnnouncementStore>(
-      (_) => const SharedPreferencesIronwoodMigrationAnnouncementStore(),
-    );
-
 final ironwoodMigrationCompletionStoreProvider =
     Provider<IronwoodMigrationCompletionStore>(
       (_) => const SharedPreferencesIronwoodMigrationCompletionStore(),
@@ -609,6 +534,39 @@ final orchardMigrationStatusGetterProvider =
 final walletDbPathGetterProvider = Provider<WalletDbPathGetter>(
   (_) => getWalletDbPath,
 );
+
+/// Only a completed sweep for the current Home inputs can supply a refresh.
+/// A change during a sweep replaces this object, so a late result stays with
+/// the old inputs even if the user has already switched back to that account.
+final desktopHomeMigrationSweepProvider = Provider((ref) {
+  ref.watch(ironwoodMigrationInputsProvider);
+  ref.watch(appSecurityProvider.select((security) => security.requiresUnlock));
+  return DesktopHomeMigrationSweep();
+});
+
+class DesktopHomeMigrationSweep {
+  ({
+    String dbPath,
+    String network,
+    String accountUuid,
+    rust_sync.MigrationStatus status,
+  })?
+  result;
+
+  rust_sync.MigrationStatus? lookup(
+    String dbPath,
+    String network,
+    String accountUuid,
+  ) {
+    final entry = result;
+    return entry != null &&
+            entry.dbPath == dbPath &&
+            entry.network == network &&
+            entry.accountUuid == accountUuid
+        ? entry.status
+        : null;
+  }
+}
 
 final ironwoodMigrationInputsProvider = Provider<IronwoodMigrationInputs>((
   ref,
@@ -663,6 +621,10 @@ final ironwoodMigrationInputsProvider = Provider<IronwoodMigrationInputs>((
   final network = ref.watch(
     rpcEndpointProvider.select((endpoint) => endpoint.networkName),
   );
+  // Display gate only: Rust re-checks against the wallet DB's target height.
+  final nu7Fees = ref.watch(
+    walletFeePolicyEpochProvider.select((epoch) => epoch.nu7),
+  );
 
   return IronwoodMigrationInputs(
     ironwoodActiveAtTip: ironwoodActiveAtTip,
@@ -679,6 +641,7 @@ final ironwoodMigrationInputsProvider = Provider<IronwoodMigrationInputs>((
     orchardPendingBalance: sync.orchardPendingBalance,
     ironwoodBalance: sync.ironwoodBalance,
     ironwoodPendingBalance: sync.ironwoodPendingBalance,
+    nu7Fees: nu7Fees,
   );
 });
 
@@ -779,65 +742,10 @@ final ironwoodMigrationCompletionProvider =
       );
     });
 
-final ironwoodMigrationAnnouncementProvider =
-    FutureProvider<IronwoodMigrationAnnouncementState>((ref) async {
-      // Home announces only the latest upgrade; from NU7 that is NU7's.
-      if (ref.watch(nu7ActiveAtWalletTipProvider)) {
-        return const IronwoodMigrationAnnouncementState.hidden();
-      }
-      final inputs = ref.watch(ironwoodMigrationInputsProvider);
-      if (!inputs.ironwoodActiveAtTip) {
-        return const IronwoodMigrationAnnouncementState.hidden();
-      }
-
-      final accountUuid = inputs.accountUuid;
-      if (accountUuid == null) {
-        return const IronwoodMigrationAnnouncementState.hidden();
-      }
-
-      if (!inputs.hasAccountScopedData ||
-          inputs.isSyncing ||
-          inputs.isBackgroundMode ||
-          inputs.hasSyncFailure) {
-        return const IronwoodMigrationAnnouncementState.hidden();
-      }
-
-      if (!inputs.hasOrchardFunds) {
-        return const IronwoodMigrationAnnouncementState.hidden();
-      }
-
-      final store = ref.watch(ironwoodMigrationAnnouncementStoreProvider);
-      if (await store.isSeen(
-        network: inputs.network,
-        accountUuid: accountUuid,
-      )) {
-        return const IronwoodMigrationAnnouncementState.hidden();
-      }
-
-      final request = inputs.statusRequest;
-      if (request == null) {
-        return const IronwoodMigrationAnnouncementState.hidden();
-      }
-      final status = await ref.watch(
-        ironwoodMigrationStatusProvider(request).future,
-      );
-      if (status.phase != kIronwoodMigrationReadyPhase) {
-        return const IronwoodMigrationAnnouncementState.hidden();
-      }
-
-      return IronwoodMigrationAnnouncementState.visible(
-        network: inputs.network,
-        accountUuid: accountUuid,
-        status: status,
-      );
-    });
-
 final ironwoodHomeMigrationCtaProvider =
     FutureProvider<IronwoodHomeMigrationCtaState>((ref) async {
-      final inputs = ref.watch(ironwoodMigrationInputsProvider);
-      final postMigrationState = await _loadIronwoodPostMigrationState(
-        ref,
-        inputs,
+      final postMigrationState = await ref.watch(
+        ironwoodPostMigrationStateProvider.future,
       );
       return _homeMigrationCtaForPostMigrationState(postMigrationState);
     });
@@ -1137,13 +1045,22 @@ Future<IronwoodPostMigrationState> _loadIronwoodPostMigrationState(
 
   rust_sync.MigrationStatus status;
   try {
-    final dbPath = await ref.watch(walletDbPathGetterProvider)();
     final getStatus = ref.watch(orchardMigrationStatusGetterProvider);
-    status = await getStatus(
-      dbPath: dbPath,
-      network: inputs.network,
-      accountUuid: accountUuid,
-    );
+    final sweep = kAppFormFactor == AppFormFactor.desktop
+        ? ref.watch(desktopHomeMigrationSweepProvider)
+        : null;
+    final useSweep = !ref.isRefresh;
+    final dbPath = await ref.watch(walletDbPathGetterProvider)();
+    final sweptStatus = useSweep
+        ? sweep?.lookup(dbPath, inputs.network, accountUuid)
+        : null;
+    status =
+        sweptStatus ??
+        await getStatus(
+          dbPath: dbPath,
+          network: inputs.network,
+          accountUuid: accountUuid,
+        );
   } catch (_) {
     if (inputs.isSyncing || inputs.isBackgroundMode) {
       return const IronwoodPostMigrationState.unavailable();

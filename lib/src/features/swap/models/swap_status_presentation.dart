@@ -15,6 +15,10 @@ enum SwapStatusStepKind {
 
   /// The provider sends the swapped asset to this wallet.
   walletDelivery,
+
+  /// The provider confirms the deposit. Waits with an hourglass, so a step
+  /// that has not started never shows a check.
+  depositConfirmation,
   other,
 }
 
@@ -91,6 +95,12 @@ enum SwapStatusDetailKind {
   /// Fee rows sort last and get the divider before them.
   bool get isFee => switch (this) {
     swapFee || totalFees || txFee || refundFee => true,
+    _ => false,
+  };
+
+  /// Values that are transaction ids, shortened as ids rather than addresses.
+  bool get namesTransaction => switch (this) {
+    txId || sourceTx || deliveryTx => true,
     _ => false,
   };
 

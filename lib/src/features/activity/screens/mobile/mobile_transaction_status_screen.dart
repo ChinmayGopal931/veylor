@@ -27,8 +27,8 @@ import '../../../../core/widgets/mobile/mobile_address_verify_sheet.dart';
 import '../../../../core/widgets/mobile/mobile_surface_card.dart';
 import '../../../../core/widgets/mobile/mobile_tx_fee_info_sheet.dart';
 import '../../../../core/zcash/spendable_wait.dart';
+import '../../../../providers/sync_provider.dart';
 import '../../../../providers/account_provider.dart';
-import '../../../../providers/enhance_pir_provider.dart';
 import '../../../../providers/privacy_mode_provider.dart';
 import '../../../../providers/zec_price_change_provider.dart';
 import '../../../../providers/rpc_endpoint_provider.dart';
@@ -54,9 +54,11 @@ import '../../activity_row_mapper.dart'
         transactionShowsZeroAmount;
 import '../../gift_card_activity_index.dart';
 import '../../transaction_completeness.dart';
+import '../../vault_activity.dart';
 import '../../widgets/mobile/transaction_type_hero.dart';
 import '../../widgets/transparent_details_section.dart';
 import '../transaction_receipt_loading.dart';
+import '../../private_details_marked_provider.dart';
 
 /// Route arguments for [MobileTransactionStatusScreen]. The row that
 /// was tapped passes its [initialTransaction] so the screen renders
@@ -172,6 +174,15 @@ class _MobileTransactionStatusScreenState
       );
     }
 
+    final vault = VaultActivity.forTransaction(receiptTransaction);
+    if (vault != null) {
+      return vault.title(
+        context.l10n,
+        failed: _phase == _TxPhase.failed,
+        pending: _phase == _TxPhase.pending,
+        receipt: true,
+      );
+    }
     if (_isShielding) {
       return switch (_phase) {
         _TxPhase.pending => context.l10n.commonShielding,
@@ -302,6 +313,9 @@ class _MobileTransactionStatusScreenState
     final colors = context.colors;
     final l10n = context.l10n;
     final privacyModeEnabled = ref.watch(privacyModeProvider);
+    final transparentStop = ref.watch(
+      syncProvider.select((sync) => sync.value?.transparentStop),
+    );
     final tx = receiptTransaction;
     final detail = matchingReceiptDetailFor(tx);
     final activeAccountUuid =
@@ -457,7 +471,7 @@ class _MobileTransactionStatusScreenState
               leadingIconLabel: poolLabel,
               text: namedRecipient != null
                   ? namedRecipient.name
-                  : _truncateAddress(address),
+                  : truncatedAddress(address),
               struckThrough: failed,
               iconName: AppIcons.chevronForward,
               onTap: () => unawaited(_showFullAddressSheet(address)),
@@ -548,12 +562,27 @@ class _MobileTransactionStatusScreenState
                       ),
                     )
                   : null);
+    final vault = giftCard == null ? VaultActivity.forTransaction(tx) : null;
+    Widget vaultRow(String label, VaultBalance balance) => _ListRow(
+      label: label,
+      value: _ValueWithIcon(
+        leadingIconName: balance.icon,
+        leadingIconColor: balance == VaultBalance.transparent
+            ? colors.icon.muted
+            : colors.icon.brandCrimson,
+        leadingIconLabel: balance.pool(l10n),
+        text: balance.nameForReceipt(l10n),
+      ),
+    );
+
     // Self-shield (own transparent -> own shielded) and migration have no
     // external counterparty: the hero line says where the funds came from and
     // the first card row names the balance they went to, like the desktop
     // ShieldedReceiptView. No Figma frame for these states yet.
     final counterpartyRow = giftCard != null
         ? null
+        : vault != null
+        ? vaultRow(l10n.commonTo, vault.to)
         : _isMigration
         ? _ListRow(
             label: l10n.commonTo,
@@ -579,7 +608,9 @@ class _MobileTransactionStatusScreenState
         : toRow;
     // What the hero line used to say, as card rows: a net change names what
     // the amount is, and a shielding or migration says where it came from.
-    final sourceRow = _isShielding
+    final sourceRow = vault != null
+        ? vaultRow(l10n.activityReceiptFrom, vault.from)
+        : _isShielding
         ? _ListRow(
             label: l10n.activityReceiptFrom,
             value: _ValueWithIcon(
@@ -601,7 +632,7 @@ class _MobileTransactionStatusScreenState
         : null;
     final phase = _phaseFor(giftCard);
     // A receipt whose funds cannot be spent yet says when they can.
-    final spendableWait = giftCard != null
+    final spendableWait = giftCard != null || phase != _TxPhase.succeeded
         ? null
         : receivedSpendableWaitFor(
             tx,
@@ -665,7 +696,7 @@ class _MobileTransactionStatusScreenState
               children: [
                 MobileTopNav.back(
                   title: _titleFor(giftCard),
-                  titleMaxLines: giftCard == null ? 1 : 2,
+                  titleMaxLines: giftCard == null && vault == null ? 1 : 2,
                   onBack: () => Navigator.of(context).maybePop(),
                 ),
                 Expanded(
@@ -780,6 +811,15 @@ class _MobileTransactionStatusScreenState
                                     privacyModeEnabled: privacyModeEnabled,
                                   ),
                             detailsIncomplete: _showIncompleteDetails(tx),
+                            detailsAwaitPrivateCheck: receiptAwaitsPrivateCheck(
+                              tx,
+                              recoveryStopped: transparentStop != null,
+                            ),
+                            detailsStop: receiptPrivateCheckStop(
+                              tx,
+                              stop: transparentStop,
+                            ),
+                            detailsEffectsSettled: tx.effectsSettled,
                           ),
                           if (giftCard == null &&
                               detail?.transparentDetailsState != null)
@@ -849,12 +889,12 @@ class _MobileTransactionStatusScreenState
 
   // Temporary integration feedback is scoped to the Private queries setting.
   bool _showUnknownFee(rust_sync.TransactionInfo tx) =>
-      ref.watch(enhancePirProvider) && transactionFeeIsUnknown(tx);
+      ref.watch(privateDetailsMarkedProvider) && transactionFeeIsUnknown(tx);
 
   /// The receipt's own detail, once read, can complete what the activity
   /// entry could not: private transparent details that establish every payee.
   bool _showIncompleteDetails(rust_sync.TransactionInfo tx) =>
-      ref.watch(enhancePirProvider) &&
+      ref.watch(privateDetailsMarkedProvider) &&
       transactionDetailsIncomplete(tx) &&
       !receiptDetailsComplete(receiptDetail);
 
@@ -888,6 +928,7 @@ class _MobileTransactionStatusScreenState
 
   String? _poolLabel(String? pool, {bool ordinary = false}) {
     return switch (pool) {
+      'quantum_safe' => context.l10n.poolQuantumSafe,
       'transparent' => context.l10n.poolTransparent,
       'shielded' => context.l10n.poolShielded,
       'orchard' when ordinary => 'Orchard', // l10n-ignore: product name
@@ -913,6 +954,7 @@ class _MobileTransactionStatusScreenState
   String _poolIconNameFor(String? poolLabel, {String? address}) {
     final isTransparent =
         poolLabel == context.l10n.poolTransparent ||
+        poolLabel == context.l10n.poolQuantumSafe ||
         (address != null &&
             zcashAddressDisplayKind(address) ==
                 ZcashAddressDisplayKind.transparent);
@@ -926,6 +968,7 @@ class _MobileTransactionStatusScreenState
   }) {
     final isTransparent =
         poolLabel == context.l10n.poolTransparent ||
+        poolLabel == context.l10n.poolQuantumSafe ||
         (address != null &&
             zcashAddressDisplayKind(address) ==
                 ZcashAddressDisplayKind.transparent);
@@ -947,12 +990,6 @@ class _MobileTransactionStatusScreenState
     if (lower.startsWith('zs')) return context.l10n.commonShieldedAddress;
     if (lower.startsWith('t')) return context.l10n.commonTransparentAddress;
     return context.l10n.commonZcashAddress;
-  }
-
-  String _truncateAddress(String address) {
-    if (address.length <= 14) return address;
-    return '${address.substring(0, 6)} ... ' // l10n-ignore: address
-        '${address.substring(address.length - 5)}';
   }
 }
 
@@ -1095,6 +1132,9 @@ class _DetailCard extends StatelessWidget {
     this.isCardCreation = false,
     this.showsNetworkFee = false,
     this.detailsIncomplete = false,
+    this.detailsAwaitPrivateCheck = false,
+    this.detailsStop,
+    this.detailsEffectsSettled = false,
   });
 
   /// The From / To row, when the transaction has a counterparty to name.
@@ -1112,6 +1152,17 @@ class _DetailCard extends StatelessWidget {
   final bool isCardCreation;
   final bool showsNetworkFee;
   final bool detailsIncomplete;
+
+  /// Whether the incomplete details wait only on the private check, which
+  /// finishes on its own; see `receiptAwaitsPrivateCheck`.
+  final bool detailsAwaitPrivateCheck;
+
+  /// Why private recovery stopped checking these details; see
+  /// `receiptPrivateCheckStop`.
+  final rust_sync.TransparentStopReason? detailsStop;
+
+  /// Whether nothing still running can fill in the missing details.
+  final bool detailsEffectsSettled;
 
   @override
   Widget build(BuildContext context) {
@@ -1187,15 +1238,23 @@ class _DetailCard extends StatelessWidget {
                   key: const ValueKey('mobile_tx_status_details_incomplete'),
                   label: context.l10n.activityReceiptDetails,
                   value: _ValueWithIcon(
-                    text: context.l10n.activityReceiptIncomplete,
+                    text: detailsAwaitPrivateCheck
+                        ? context.l10n.activityReceiptCheckingPrivately
+                        : context.l10n.activityReceiptIncomplete,
                     iconName: AppIcons.help,
                     iconColor: context.colors.icon.muted,
                     onTap: () => unawaited(
                       showMobileTxFeeInfoSheet(
                         context,
-                        title: context.l10n.activityReceiptDetailsIncomplete,
-                        description:
-                            context.l10n.activityReceiptDetailsIncompleteHelp,
+                        title: detailsAwaitPrivateCheck
+                            ? context.l10n.activityReceiptCheckingPrivately
+                            : context.l10n.activityReceiptDetailsIncomplete,
+                        description: receiptIncompleteDetailsHelp(
+                          context.l10n,
+                          awaitsPrivateCheck: detailsAwaitPrivateCheck,
+                          stop: detailsStop,
+                          effectsSettled: detailsEffectsSettled,
+                        ),
                       ),
                     ),
                   ),

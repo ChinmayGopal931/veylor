@@ -82,6 +82,20 @@ pub enum InputSelectorError<DbErrT, SelectorErrT, ChangeErrT, N> {
     SyncRequired,
 }
 
+impl<DE, SE, CE, N> InputSelectorError<DE, SE, CE, N> {
+    /// Whether a separate funding source can produce a valid payment despite this failure.
+    fn permits_alternate_funding(&self) -> bool {
+        matches!(
+            self,
+            Self::InsufficientFunds { .. }
+                | Self::Proposal(
+                    ProposalError::ShieldedBudget(_)
+                        | ProposalError::SaplingOutputWithExternalInput
+                )
+        )
+    }
+}
+
 impl<DE: fmt::Display, SE: fmt::Display, CE: fmt::Display, N: fmt::Display> fmt::Display
     for InputSelectorError<DE, SE, CE, N>
 {
@@ -356,6 +370,8 @@ pub enum GreedyInputSelectorError {
     Balance(BalanceError),
     /// A unified address did not contain a supported receiver.
     UnsupportedAddress(Box<UnifiedAddress>),
+    /// The selected receiver requires a transparent-only PQ transparent proposal.
+    PqTransparentPaymentRequired,
     /// Support for transparent-source-only (TEX) addresses requires the transparent-inputs feature.
     UnsupportedTexAddress,
 }
@@ -371,6 +387,9 @@ impl fmt::Display for GreedyInputSelectorError {
                 // we can't encode the UA to its string representation because we
                 // don't have network parameters here
                 write!(f, "Unified address contains no supported receivers.")
+            }
+            GreedyInputSelectorError::PqTransparentPaymentRequired => {
+                write!(f, "This receiver requires a PQ transparent payment.")
             }
             GreedyInputSelectorError::UnsupportedTexAddress => {
                 write!(
@@ -1017,6 +1036,11 @@ impl<DbT: InputSource> InputSelector for GreedyInputSelector<DbT> {
                         continue;
                     }
 
+                    if params.is_nu_active(consensus::NetworkUpgrade::Nu8, target_height.into())
+                        && addr.has_pq_transparent()
+                    {
+                        return Err(GreedyInputSelectorError::PqTransparentPaymentRequired.into());
+                    }
                     if let Some(addr) = addr.transparent() {
                         payment_pools.insert(*idx, PoolType::TRANSPARENT);
                         transparent_outputs.push(TxOut::new(payment_amount, addr.script().into()));
@@ -1024,12 +1048,70 @@ impl<DbT: InputSource> InputSelector for GreedyInputSelector<DbT> {
                     }
 
                     return Err(InputSelectorError::Selection(
-                        GreedyInputSelectorError::UnsupportedAddress(Box::new(addr)),
+                        GreedyInputSelectorError::UnsupportedAddress(addr),
                     ));
                 }
             }
         }
 
+        // Every spend from Sapling creates padded Sapling outputs. From NU8,
+        // try funding from Sapling alone or without Sapling, while preserving
+        // the caller's lock, consolidation and transparent address policies.
+        let nu8 = params.is_nu_active(consensus::NetworkUpgrade::Nu8, target_height.into());
+        let mut other_sources;
+        let mut sapling_only;
+        let mut spend_policy = spend_policy;
+        if nu8 && spend_policy.permits_shielded(ShieldedPool::Sapling) {
+            sapling_only = spend_policy.clone();
+            sapling_only
+                .shielded
+                .retain(|p| *p == ShieldedPool::Sapling);
+            #[cfg(feature = "transparent-inputs")]
+            {
+                sapling_only.transparent = None;
+            }
+            if !sapling_outputs.is_empty() {
+                spend_policy = &sapling_only;
+            } else {
+                other_sources = spend_policy.clone();
+                other_sources.shielded.remove(&ShieldedPool::Sapling);
+                let has_other_sources = !other_sources.shielded.is_empty();
+                #[cfg(feature = "transparent-inputs")]
+                let has_other_sources = has_other_sources || other_sources.transparent.is_some();
+                if has_other_sources {
+                    let prefer_other = payment_pools.values().any(|p| *p == PoolType::IRONWOOD);
+                    let (first, second) = if prefer_other {
+                        (&other_sources, &sapling_only)
+                    } else {
+                        (&sapling_only, &other_sources)
+                    };
+                    // The reduced policy cannot enter this two-source choice again.
+                    match self.propose_transaction(
+                        params,
+                        wallet_db,
+                        target_height,
+                        anchor_height,
+                        confirmations_policy,
+                        account,
+                        transaction_request.clone(),
+                        change_strategy,
+                        first,
+                        proposed_version,
+                    ) {
+                        Err(error) if error.permits_alternate_funding() => {
+                            spend_policy = second;
+                        }
+                        result => return result,
+                    }
+                }
+            }
+        }
+        if nu8
+            && !sapling_outputs.is_empty()
+            && !spend_policy.permits_shielded(ShieldedPool::Sapling)
+        {
+            return Err(ProposalError::SaplingOutputWithExternalInput.into());
+        }
         #[cfg(not(feature = "transparent-inputs"))]
         let transparent_inputs = vec![];
         #[cfg(feature = "transparent-inputs")]
@@ -1573,7 +1655,7 @@ impl<DbT: InputSource> InputSelector for GreedyInputSelector<DbT> {
                         ),
                     )
                     .and_then(|proposal| {
-                        proposal.validate_shielded_budget(params)?;
+                        proposal.validate_for_proposed_target(params)?;
                         Ok(proposal)
                     })
                     .map_err(InputSelectorError::Proposal);
@@ -1983,12 +2065,75 @@ where
         )
         .map_err(InputSelectorError::DataSource)?;
 
-    let input_total = spendable_notes
-        .total_value()
-        .map_err(|e| InputSelectorError::Selection(GreedyInputSelectorError::Balance(e)))?;
+    let build = |notes| {
+        send_max_from_notes::<_, InputSourceT, _>(
+            params,
+            fee_rule,
+            target_height,
+            anchor_height,
+            confirmations_policy,
+            recipient.clone(),
+            memo.clone(),
+            notes,
+        )
+    };
+    #[cfg(feature = "orchard")]
+    if matches!(mode, MaxSpendMode::MaxSpendable)
+        && params.is_nu_active(consensus::NetworkUpgrade::Nu8, target_height.into())
+        && !spendable_notes.sapling.is_empty()
+        && !(spendable_notes.orchard.is_empty() && spendable_notes.ironwood.is_empty())
+    {
+        // Compare what each legal payment actually delivers after its fees. Query
+        // the wallet once so both alternatives use the same spendable notes.
+        let sapling = build(ReceivedNotes::new(spendable_notes.sapling, vec![], vec![]));
+        if recipient.can_receive_as(PoolType::SAPLING)
+            && !recipient.can_receive_as(PoolType::ORCHARD)
+        {
+            return sapling;
+        }
+        let other = build(ReceivedNotes::new(
+            vec![],
+            spendable_notes.orchard,
+            spendable_notes.ironwood,
+        ));
+        return match (sapling, other) {
+            (Ok(a), Ok(b)) => {
+                // The last step delivers the sole payment, including for a two-step TEX transfer.
+                let delivered = |p: &Proposal<FeeRuleT, InputSourceT::NoteRef>| {
+                    p.steps().last().transaction_request().payments()[&0].amount()
+                };
+                Ok(if delivered(&a) > delivered(&b) { a } else { b })
+            }
+            (Ok(p), Err(error)) | (Err(error), Ok(p)) if error.permits_alternate_funding() => Ok(p),
+            (Err(e), _) | (_, Err(e)) => Err(e),
+        };
+    }
+    build(spendable_notes)
+}
 
-    let mut payment_pools = BTreeMap::new();
-
+#[allow(clippy::type_complexity, clippy::too_many_arguments)]
+fn send_max_from_notes<
+    ParamsT: consensus::Parameters,
+    InputSourceT: InputSource,
+    FeeRuleT: FeeRule + Clone,
+>(
+    params: &ParamsT,
+    fee_rule: &FeeRuleT,
+    target_height: TargetHeight,
+    anchor_height: BlockHeight,
+    confirmations_policy: ConfirmationsPolicy,
+    recipient: ZcashAddress,
+    memo: Option<MemoBytes>,
+    spendable_notes: ReceivedNotes<InputSourceT::NoteRef>,
+) -> Result<
+    Proposal<FeeRuleT, InputSourceT::NoteRef>,
+    InputSelectorError<
+        InputSourceT::Error,
+        GreedyInputSelectorError,
+        FeeRuleT::Error,
+        InputSourceT::NoteRef,
+    >,
+> {
     // An Orchard receiver takes delivery precedence over a Sapling receiver only when
     // this build is able to produce Orchard-family outputs; without the `orchard`
     // feature, a payment to a recipient having both receivers is delivered via the
@@ -1998,16 +2143,22 @@ where
     #[cfg(not(feature = "orchard"))]
     let orchard_receiver_payable = false;
 
+    let pays_sapling = recipient.can_receive_as(PoolType::SAPLING) && !orchard_receiver_payable;
+    let input_total = spendable_notes
+        .total_value()
+        .map_err(|e| InputSelectorError::Selection(GreedyInputSelectorError::Balance(e)))?;
+
+    let mut payment_pools = BTreeMap::new();
+
     let sapling_output_count = {
         // we require a sapling output if the recipient has a Sapling receiver and its
         // payment is not deliverable via an Orchard receiver.
-        let requested_sapling_outputs: usize =
-            if recipient.can_receive_as(PoolType::SAPLING) && !orchard_receiver_payable {
-                payment_pools.insert(0, PoolType::SAPLING);
-                1
-            } else {
-                0
-            };
+        let requested_sapling_outputs: usize = if pays_sapling {
+            payment_pools.insert(0, PoolType::SAPLING);
+            1
+        } else {
+            0
+        };
 
         ::sapling::builder::BundleType::DEFAULT
             .num_outputs(spendable_notes.sapling.len(), requested_sapling_outputs)
@@ -2084,7 +2235,13 @@ where
     let pays_transparent_directly = match &recipient_address {
         Address::Transparent(_) => true,
         Address::Unified(addr) => {
-            addr.has_transparent() && !(addr.has_sapling() || addr.has_orchard())
+            if params.is_nu_active(consensus::NetworkUpgrade::Nu8, target_height.into())
+                && addr.has_pq_transparent()
+                && !crate::pq_transparent::has_payable_shielded_receiver(addr)
+            {
+                return Err(GreedyInputSelectorError::PqTransparentPaymentRequired.into());
+            }
+            addr.has_transparent() && !crate::pq_transparent::has_payable_shielded_receiver(addr)
         }
         _ => false,
     };
@@ -2101,7 +2258,7 @@ where
         && let Address::Unified(addr) = &recipient_address
     {
         return Err(InputSelectorError::Selection(
-            GreedyInputSelectorError::UnsupportedAddress(Box::new(addr.clone())),
+            GreedyInputSelectorError::UnsupportedAddress(addr.clone()),
         ));
     }
 
@@ -2171,7 +2328,7 @@ where
                 let tr1_fee = fee_rule.fee_required(
                     params,
                     BlockHeight::from(target_height),
-                    [InputSize::Known(P2PKH_STANDARD_INPUT_SIZE)],
+                    [InputSize::STANDARD_P2PKH.for_legacy_spend_at(params, target_height.into())],
                     [P2PKH_STANDARD_OUTPUT_SIZE],
                     0,
                     0,
@@ -2279,7 +2436,7 @@ where
             }),
     )
     .and_then(|proposal| {
-        proposal.validate_shielded_budget(params)?;
+        proposal.validate_for_proposed_target(params)?;
         Ok(proposal)
     })
     .map_err(InputSelectorError::Proposal)
@@ -2471,7 +2628,7 @@ impl<DbT: InputSource> ShieldingSelector for GreedyInputSelector<DbT> {
                 ironwood_active_at(params, target_height),
             )
             .and_then(|proposal| {
-                proposal.validate_shielded_budget(params)?;
+                proposal.validate_for_proposed_target(params)?;
                 Ok(proposal)
             })
             .map_err(InputSelectorError::Proposal)
@@ -2582,7 +2739,8 @@ impl<DbT: InputSource> ShieldingSelector for GreedyInputSelector<DbT> {
                 BlockHeight::from(target_height),
                 transparent_inputs
                     .iter()
-                    .map(transparent_fees::InputView::serialized_size),
+                    .map(transparent_fees::InputView::serialized_size)
+                    .map(|size| size.for_legacy_spend_at(params, target_height.into())),
                 std::iter::empty::<usize>(),
                 0,
                 sapling_output_count,
@@ -2653,7 +2811,7 @@ impl<DbT: InputSource> ShieldingSelector for GreedyInputSelector<DbT> {
             ironwood_active_at(params, target_height),
         )
         .and_then(|proposal| {
-            proposal.validate_shielded_budget(params)?;
+            proposal.validate_for_proposed_target(params)?;
             Ok(proposal)
         })
         .map_err(InputSelectorError::Proposal)
@@ -2795,7 +2953,7 @@ where
         }
         Address::Unified(ua) if ua.has_sapling() => Ok(PoolType::SAPLING),
         Address::Unified(ua) => Err(InputSelectorError::Selection(
-            GreedyInputSelectorError::UnsupportedAddress(Box::new(ua)),
+            GreedyInputSelectorError::UnsupportedAddress(ua),
         )),
         Address::Transparent(_) | Address::Tex(_) => Err(InputSelectorError::Proposal(
             ProposalError::ShieldingRequiresShieldedRecipient,
@@ -2954,6 +3112,21 @@ mod spend_policy_tests {
     #[cfg(feature = "transparent-inputs")]
     use crate::data_api::CoinbaseFilter;
     use crate::wallet::LockOwner;
+
+    #[test]
+    fn nu8_alternate_funding_handles_source_specific_failures() {
+        type Error = InputSelectorError<(), (), (), ()>;
+        assert!(
+            Error::Proposal(ProposalError::ShieldedBudget("too many shielded actions"))
+                .permits_alternate_funding()
+        );
+        assert!(
+            Error::Proposal(ProposalError::SaplingOutputWithExternalInput)
+                .permits_alternate_funding()
+        );
+        assert!(!Error::DataSource(()).permits_alternate_funding());
+        assert!(!Error::SyncRequired.permits_alternate_funding());
+    }
 
     // The default spend policy preserves the historical `ShieldedOnly` behavior: notes may be
     // selected from every shielded pool present in the build, and no transparent UTXOs are

@@ -5,6 +5,8 @@ import 'dart:async';
 import 'package:flutter/material.dart' show Scaffold;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../../send/models/send_funding.dart';
+import '../../../send/widgets/spendable_wait_breakdown.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../swap/widgets/near_intents_service_notice_host.dart';
@@ -294,10 +296,18 @@ class _MobilePayScreenState extends ConsumerState<MobilePayScreen> {
       previous,
       next,
     ) {
-      if (previous != false || !next) return;
-      unawaited(AppHaptics.privacyToggle());
-      final changed = _confidentialReveal.turnedOn(
-        settingsOpen: _payModal.value == _PayModalSurface.slippage,
+      if (previous == null || previous == next) return;
+      final settingsOpen = _payModal.value == _PayModalSurface.slippage;
+      // Only the settings turn the route off on purpose. Leaving the
+      // surface, switching accounts or Swap/Pay sessions, or retrying a
+      // standard swap turns it off quietly.
+      if (!next && !settingsOpen) return;
+      // The settings row ticked as it flipped; turning on adds the heavier
+      // tick when it applies, turning off adds none.
+      if (next) unawaited(AppHaptics.privacyToggle());
+      final changed = _confidentialReveal.changed(
+        confidential: next,
+        settingsOpen: settingsOpen,
       );
       if (changed) setState(() {});
     });
@@ -370,12 +380,25 @@ class _MobilePayScreenState extends ConsumerState<MobilePayScreen> {
     };
     // A payment sends ZEC, so a one-time refund address may wait for sync.
     final addressWait = ref.watch(swapAddressWaitProvider(true));
+    final oneTimeRefund = ref.watch(swapUsesOneTimeAddressProvider);
     final funding = ref.watch(
       swapFundingBalanceProvider((
         accountUuid: activeAccountUuid,
-        oneTimeRefund: ref.watch(swapUsesOneTimeAddressProvider),
+        oneTimeRefund: oneTimeRefund,
       )),
     );
+    final wait = FundingWait.watch(
+      ref,
+      activeAccountUuid,
+      funding.spendable,
+      funding: oneTimeRefund ? SendFunding.ironwood : SendFunding.shielded,
+    );
+    final waitLabel =
+        payAmountCanContinue(swapState) &&
+            swapState.quoteError == null &&
+            payAmountExceedsAvailableZec(swapState, funding.spendable)
+        ? wait?.label(context, paySpendZatoshi(swapState))
+        : null;
 
     return MobileSidebarExitScope(
       onExit: () async {
@@ -403,6 +426,8 @@ class _MobilePayScreenState extends ConsumerState<MobilePayScreen> {
                     bottomPadding: kMobileFooterGap,
                     child: switch (_step) {
                       _MobilePayStep.amount => MobilePayAmountStep(
+                        waitDetails: wait?.details,
+                        waitLabel: waitLabel,
                         state: swapState,
                         controller: _amountController,
                         focusNode: _amountFocusNode,

@@ -958,15 +958,17 @@ rounds use `scripts/private-usd/ios/run_device_round.sh` (the M3 round so
 far), per `docs/private-usd-ios-device-checklist.md`.
 
 **Pinned zecSwap and a local stand-in.** `zecswap-core` comes from
-`ChinmayGopal931/zecSwap`'s `veylor/zakura-v5` branch, its build on Zakura
-Common 5.4 (E1; `veylor/zakura-v4` was the Common v4 build), and
+`ChinmayGopal931/zecSwap`'s `veylor/zakura-v7` branch, its build on Zakura
+Common 7.0 and zakura-pczt 0.2.0-rc.3, which schedule NU8 (E1;
+`veylor/zakura-v5` and `veylor/zakura-v4` were the Common 5.4 and v4
+builds), and
 `zecswap-railgun` from its `main` (PR #18), which uses no Zcash crate. Veylor hands zecswap-core PCZT bytes (`sign_pczt_bytes`), so it
 must sit on the wallet's exact libraries: a wallet move to new Zcash crates
 needs a matching build on that branch first, and two Common versions side by
 side are not acceptable even when they compile. `rust/Cargo.toml` also carries
 one stand-in for a release that does not exist yet:
 
-- `rust/vendor/zakura-client-backend`, the published 0.1.0-rc9.8 as `cargo
+- `rust/vendor/zakura-client-backend`, the published 0.2.0-rc.3 as `cargo
   vendor` writes it (the extracted `.crate`), with the `connect_stream` patch
   the Railgun bridge needs (`rust/vendor/zakura-client-backend.patch`, E4).
   The `[patch.crates-io]` entry keeps one backend in the graph: the SQLite,

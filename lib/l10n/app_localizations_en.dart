@@ -263,7 +263,13 @@ class AppLocalizationsEn extends AppLocalizations {
   String get activityBalanceFromOrchard => 'From Orchard balance';
 
   @override
+  String get activityBalanceFromShielded => 'From shielded balance';
+
+  @override
   String get activityBalanceFromTransparent => 'From transparent balance';
+
+  @override
+  String get activityBalanceFromVault => 'From post-quantum vault';
 
   @override
   String get activityBalanceIronwood => 'Ironwood balance';
@@ -273,6 +279,9 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get activityBalanceTransparent => 'Transparent balance';
+
+  @override
+  String get activityDetailsGaveUp => 'Couldn\'t be looked up privately';
 
   @override
   String get activityDetailsLoadFailed => 'Failed — try again';
@@ -404,20 +413,7 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
-  String get activityOmissionOtherSenders => 'other sending addresses';
-
-  @override
   String get activityOmissionOutputAddress => 'an output address';
-
-  @override
-  String get activityOmissionSender => 'the sending address';
-
-  @override
-  String get activityOmissionSharedFunding => 'inputs from other wallets';
-
-  @override
-  String get activityOmissionShieldedFunding =>
-      'the shielded part of the funding';
 
   @override
   String get activityPayFromShielded => 'from shielded ZEC';
@@ -440,6 +436,22 @@ class AppLocalizationsEn extends AppLocalizations {
   String get activityPoolMixed => 'Mixed';
 
   @override
+  String get activityPrivateCheckNotice =>
+      'Checking details privately. Amounts may still change.';
+
+  @override
+  String get activityPrivateCheckStopLegacyDiscrepancy =>
+      'Earlier public records don\'t match private recovery.';
+
+  @override
+  String get activityPrivateCheckStopOptOutUnfinished =>
+      'Turning off Private queries didn\'t finish.';
+
+  @override
+  String get activityPrivateCheckStopQuarantined =>
+      'Private recovery found conflicting records for this account.';
+
+  @override
   String get activityPublicLookupBody =>
       'Veylor will ask the server for this one transaction to show what private lookups leave out.';
 
@@ -455,6 +467,17 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get activityReceiptCardFee => 'Card fee';
+
+  @override
+  String get activityReceiptCheckStoppedHelp =>
+      'Veylor stopped checking this transaction privately before it finished. The amount shown may change.';
+
+  @override
+  String get activityReceiptCheckingPrivately => 'Checking privately';
+
+  @override
+  String get activityReceiptCheckingPrivatelyHelp =>
+      'A transaction can also involve your transparent funds. Veylor is still checking this one privately, and the check finishes on its own. The amount shown may change.';
 
   @override
   String get activityReceiptConfirmations => 'Confirmations';
@@ -473,6 +496,10 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get activityReceiptDetailsIncompleteHelp =>
       'Some details of this transaction, such as its recipients, memos, or fee, are not known yet. The amount shown may change.';
+
+  @override
+  String get activityReceiptDetailsSettledHelp =>
+      'Private queries can\'t work out every detail of this transaction, so some stay unknown. The amount shown is how much this account\'s balance changed.';
 
   @override
   String get activityReceiptEstimatedNetworkFee => 'Estimated network fee';
@@ -508,6 +535,9 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get activityReceiptUnattributedFeeHelp =>
       'Total fee for this transaction. Your account\'s share of this fee is unknown.';
+
+  @override
+  String get activityRowCheckingPrivately => 'Checking privately';
 
   @override
   String activityRowToday(String time) {
@@ -546,8 +576,8 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
-  String activitySwapDepositedAsset(String symbol) {
-    return 'Deposited $symbol';
+  String activitySwapDeliveredAsset(String symbol) {
+    return 'Delivered $symbol';
   }
 
   @override
@@ -645,6 +675,31 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get activityToastHashCopiedMobile => 'Transaction Hash Copied';
+
+  @override
+  String get activityVaultDepositFailed => 'Deposit failed';
+
+  @override
+  String get activityVaultDepositReceipt => 'Deposited to post-quantum vault';
+
+  @override
+  String get activityVaultDeposited => 'Deposited to vault';
+
+  @override
+  String get activityVaultDepositing => 'Depositing to vault...';
+
+  @override
+  String get activityVaultWithdrawalFailed => 'Withdrawal failed';
+
+  @override
+  String get activityVaultWithdrawalReceipt =>
+      'Withdrawn from post-quantum vault';
+
+  @override
+  String get activityVaultWithdrawing => 'Withdrawing from vault...';
+
+  @override
+  String get activityVaultWithdrawn => 'Withdrawn from vault';
 
   @override
   String get addressBookAddContact => 'Add contact';
@@ -2226,31 +2281,16 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
-  String get homeNu7FasterBody =>
-      'Average wait for first confirmation drops from ~75s to ~25s.';
-
-  @override
-  String get homeNu7FasterTitle => '~3× faster blocks';
-
-  @override
-  String get homeNu7GotIt => 'Got it';
-
-  @override
-  String get homeNu7ThroughputBody =>
-      'Network can handle 2.3x more shielded transactions per block.';
-
-  @override
-  String get homeNu7ThroughputTitle => 'Higher shielded throughput';
-
-  @override
-  String get homeNu7Title => 'NU7 Update is live.\nWhat does this mean?';
-
-  @override
   String get homePasswordChangeUnverified =>
       'We couldn\'t verify the previous password change. Try again or restart Veylor.';
 
   @override
   String get homePayInUsdc => 'Pay in USDC';
+
+  @override
+  String homeQuantumSafeAvailable(String amount) {
+    return 'Available: $amount';
+  }
 
   @override
   String get homeReceive => 'Receive';
@@ -2277,8 +2317,14 @@ class AppLocalizationsEn extends AppLocalizations {
   String get homeSend => 'Send';
 
   @override
+  String get homeSetupBackupCaption => 'You need it to restore this wallet';
+
+  @override
   String get homeSetupBackupMessage =>
       'Back up your wallet. Keep your secret passphrase safe.';
+
+  @override
+  String get homeSetupBackupTitle => 'Back up your secret passphrase';
 
   @override
   String get homeSetupCarouselLabel => 'Wallet setup';
@@ -2287,8 +2333,14 @@ class AppLocalizationsEn extends AppLocalizations {
   String get homeSetupCarouselName => 'wallet setup banner';
 
   @override
+  String get homeSetupEducationCaption => 'How it keeps your payments private';
+
+  @override
   String get homeSetupEducationMessage =>
       'Learn how Zcash protects your privacy and which address to use.';
+
+  @override
+  String get homeSetupEducationTitle => 'Get to know Zcash';
 
   @override
   String get homeShield => 'Shield';
@@ -2576,6 +2628,47 @@ class AppLocalizationsEn extends AppLocalizations {
       'It helps us import your wallet faster.';
 
   @override
+  String get keystoneBonsaiAddressBody =>
+      'Veylor needs a public key from your Keystone to show your vault address.';
+
+  @override
+  String get keystoneBonsaiAddressTitle => 'Set up your address';
+
+  @override
+  String get keystoneBonsaiKeysBody =>
+      'Scan this QR with your Keystone. Then scan the keys it shows.';
+
+  @override
+  String get keystoneBonsaiKeysFailed =>
+      'Keystone\'s keys couldn\'t be saved. Scan the QR again.';
+
+  @override
+  String get keystoneBonsaiKeysScan => 'Scan keys';
+
+  @override
+  String get keystoneBonsaiKeysTitle => 'Share Post-quantum keys';
+
+  @override
+  String get keystoneBonsaiOpenCamera => 'Open camera';
+
+  @override
+  String get keystoneBonsaiRequestTitle => 'Share a public key';
+
+  @override
+  String get keystoneBonsaiScanRequest =>
+      'Point your Keystone camera at this QR code.';
+
+  @override
+  String get keystoneBonsaiScanResponse =>
+      'Open this computer’s camera and scan the QR code on your Keystone.';
+
+  @override
+  String get keystoneBonsaiScanWithVizor => 'Scan with Veylor';
+
+  @override
+  String get keystoneBonsaiShare => 'Share public key';
+
+  @override
   String get keystoneCameraDeniedTitle => 'You\'ve denied the Camera access';
 
   @override
@@ -2619,6 +2712,9 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get keystoneConfirmSelection => 'Confirm selection';
+
+  @override
+  String get keystoneEnlargeQr => 'Enlarge QR';
 
   @override
   String get keystoneFirmwareBody =>
@@ -2770,6 +2866,15 @@ class AppLocalizationsEn extends AppLocalizations {
   String get ledgerAppUpdateRequiredTitle => 'Ledger app update required';
 
   @override
+  String get ledgerApproveShareAccountKeys =>
+      'Approve sharing your viewing key and Bonsai public key with Veylor.';
+
+  @override
+  String ledgerApproveShareAccountKeysForAccount(String number) {
+    return 'Approve sharing the viewing key and Bonsai public key for Account #$number.';
+  }
+
+  @override
   String get ledgerApproveShareViewingKey =>
       'Approve sharing your viewing key with Veylor.';
 
@@ -2807,6 +2912,10 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get ledgerBluetoothPermissionRequired =>
       'Bluetooth permission is required to find your Ledger. Allow it in Settings, then try again.';
+
+  @override
+  String get ledgerBonsaiUpdateRequired =>
+      'Update the Zcash app on your Ledger to use post-quantum addresses. Then reconnect and try again.';
 
   @override
   String get ledgerBtAccessAllowed =>
@@ -3180,6 +3289,10 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get ledgerFailureMsgReopenZcash => 'Close and reopen the Zcash app.';
+
+  @override
+  String get ledgerFailureMsgReviewRefused =>
+      'The transaction was declined or your Ledger could not verify it. Check the message on your Ledger before trying again.';
 
   @override
   String get ledgerFailureMsgSaplingRecipient =>
@@ -3798,6 +3911,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get ledgerStatusStillSearching => 'Still searching nearby…';
 
   @override
+  String get ledgerStepApproveAccountKeys => 'Approve key sharing';
+
+  @override
   String get ledgerStepApproveViewingKey => 'Approve viewing key';
 
   @override
@@ -3993,16 +4109,6 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get migrationAnalyzingSemanticsLabel =>
       'Preparing private migration plan';
-
-  @override
-  String get migrationAnnouncementBody =>
-      'Ironwood is the latest Zcash shielded pool.\nIt\'s the first formally verified pool with\ncutting edge cryptography.';
-
-  @override
-  String get migrationAnnouncementReleaseNote => 'Official Release Note';
-
-  @override
-  String get migrationAnnouncementStart => 'Start Migration';
 
   @override
   String get migrationBackAbout => 'About Migration';
@@ -4736,16 +4842,6 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get migrationMobileActionSubmittingScheduled =>
       'Submitting scheduled transaction...';
-
-  @override
-  String get migrationMobileAnnouncementBody =>
-      'Zcash’s latest shielded pool, bringing cutting-edge cryptography and formal verification.\n\nYour shielded balance needs a one-time migration to Ironwood.';
-
-  @override
-  String get migrationMobileAnnouncementOfficial => 'Official announcement';
-
-  @override
-  String get migrationMobileAnnouncementUpgrade => 'Upgrade to Ironwood';
 
   @override
   String get migrationMobileAttentionContinueTitle => 'Continue your migration';
@@ -7258,6 +7354,11 @@ class AppLocalizationsEn extends AppLocalizations {
       'Your Gift Card\nis almost ready!';
 
   @override
+  String paymentLinkAlreadyClaimedToAccount(String accountName) {
+    return 'This gift card was already claimed to $accountName.';
+  }
+
+  @override
   String paymentLinkAmountCurrencyDisabledSemantic(
     String currency,
     String reason,
@@ -8585,6 +8686,9 @@ class AppLocalizationsEn extends AppLocalizations {
       'This request link uses a feature Veylor doesn\'t support yet.';
 
   @override
+  String get poolQuantumSafe => 'Post-quantum';
+
+  @override
   String get poolShielded => 'Shielded';
 
   @override
@@ -8683,6 +8787,105 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get portfolioChartTotalShielded => 'Total shielded';
+
+  @override
+  String get postQuantumAvailable => 'Available';
+
+  @override
+  String get postQuantumCheckingFee => 'Checking the fee…';
+
+  @override
+  String get postQuantumConfirm => 'Confirm';
+
+  @override
+  String get postQuantumDepositFailed => 'Deposit failed';
+
+  @override
+  String get postQuantumDepositFrom => 'Deposit from';
+
+  @override
+  String get postQuantumDeposited => 'Deposited to\npost-quantum vault';
+
+  @override
+  String get postQuantumEntireBalance => 'Entire balance';
+
+  @override
+  String get postQuantumFeeShortfall =>
+      'Not enough ZEC to cover the amount and fee.';
+
+  @override
+  String get postQuantumFeeUnavailable =>
+      'Couldn’t estimate the fee. Check your connection and try again.';
+
+  @override
+  String get postQuantumFinishingSync => 'Finishing sync…';
+
+  @override
+  String postQuantumFromPool(String pool) {
+    return 'From $pool';
+  }
+
+  @override
+  String get postQuantumGetStarted => 'Get Started';
+
+  @override
+  String get postQuantumLive => 'Post-quantum vault is live';
+
+  @override
+  String get postQuantumLiveBody => 'Your Zcash, quantum-resistant';
+
+  @override
+  String get postQuantumNav => 'Post-quantum';
+
+  @override
+  String get postQuantumOpen => 'Open vault';
+
+  @override
+  String get postQuantumOpenShort => 'Open';
+
+  @override
+  String get postQuantumProtected => 'Protected by Bonsai keys';
+
+  @override
+  String get postQuantumProtectedTitle => 'Protected against quantum computers';
+
+  @override
+  String postQuantumSignerLimit(String device, String amount) {
+    return '$device can’t sign the full amount at once. Move up to $amount now and the rest in a separate transaction.';
+  }
+
+  @override
+  String postQuantumToPool(String pool) {
+    return 'To $pool';
+  }
+
+  @override
+  String get postQuantumTransactionTooLarge =>
+      'This transaction is too large. Try a smaller amount.';
+
+  @override
+  String get postQuantumUpgrade => 'Zcash Bonsai Update';
+
+  @override
+  String postQuantumUseAmount(String amount) {
+    return 'Use $amount';
+  }
+
+  @override
+  String get postQuantumVisible =>
+      'Assets in the post-quantum vault are not shielded, and are visible onchain';
+
+  @override
+  String get postQuantumWithdrawFailed => 'Withdrawal failed';
+
+  @override
+  String get postQuantumWithdrawMobileTitle => 'Withdraw from post-quantum';
+
+  @override
+  String get postQuantumWithdrawTitle => 'Withdraw from post-quantum vault';
+
+  @override
+  String get postQuantumWithdrawn => 'Withdrawn from\npost-quantum vault';
 
   @override
   String get privacyBalanceHiddenSaveFailed =>
@@ -10631,7 +10834,138 @@ class AppLocalizationsEn extends AppLocalizations {
   String get profilePictureUpdateFailed => 'Couldn\'t update profile picture.';
 
   @override
+  String get quantumSafeBeforeFeeBody =>
+      'Sending from the post-quantum vault later costs more, especially when combining multiple deposits.';
+
+  @override
+  String get quantumSafeBeforeFeeTitle =>
+      'Higher fees due to bigger transactions';
+
+  @override
+  String get quantumSafeBeforePublicBody =>
+      'Amounts and payments on a post-quantum address are visible to anyone, forever.';
+
+  @override
+  String get quantumSafeBeforePublicTitle => 'Your funds become public';
+
+  @override
+  String get quantumSafeBeforeTitle => 'Before you deposit';
+
+  @override
+  String get quantumSafeBeforeUnderstand =>
+      'I understand that my funds will be visible to everyone, and that withdrawing assets from a post-quantum vault will be more costly.';
+
+  @override
+  String get quantumSafeMoveInFailed =>
+      'Couldn\'t prepare the move. Try again later.';
+
+  @override
+  String get quantumSafeMoveInSyncing =>
+      'Finishing sync… You can move funds when it\'s done.';
+
+  @override
+  String get quantumSafeMoveInTitle => 'Deposit to post-quantum vault';
+
+  @override
+  String get quantumSafeStorageHowItWorks => 'How it works?';
+
+  @override
+  String get quantumSafeStorageMoveIn => 'Deposit';
+
+  @override
+  String get quantumSafeStorageMoveOut => 'Withdraw';
+
+  @override
+  String get quantumSafeStorageTitle => 'Post-quantum vault';
+
+  @override
+  String get quantumSafeStorageUnavailable =>
+      'The post-quantum vault isn\'t available for this account.';
+
+  @override
+  String get quantumVaultBeforeWalletsBody =>
+      'Some wallets and exchanges may not support post-quantum addresses.';
+
+  @override
+  String get quantumVaultBeforeWalletsTitle =>
+      'Some wallets may not support it yet';
+
+  @override
+  String get quantumVaultCoins => 'Coins';
+
+  @override
+  String get quantumVaultConfirmMove => 'Confirm & deposit';
+
+  @override
+  String get quantumVaultConfirmMoveOut => 'Confirm & withdraw';
+
+  @override
+  String get quantumVaultDoneNotice => 'Spendable after about 1 confirmation.';
+
+  @override
+  String get quantumVaultDoneTitle => 'Moved to your post-quantum vault';
+
+  @override
+  String get quantumVaultEmptyBody =>
+      'Holds your ZEC under hash-based keys designed to resist future quantum attacks.';
+
+  @override
+  String get quantumVaultEmptyProtected =>
+      'Built as secure, temporary storage so you can move your ZEC into a full post-quantum pool once it’s live.';
+
+  @override
+  String get quantumVaultEmptyPublic => 'Funds here are public.';
+
+  @override
+  String get quantumVaultEmptyTitle => 'What’s a post-quantum vault?';
+
+  @override
+  String get quantumVaultFromShielded => 'From shielded';
+
+  @override
+  String get quantumVaultFromTransparent => 'From transparent';
+
+  @override
+  String quantumVaultInThisAccount(String address) {
+    return 'In this account · $address';
+  }
+
+  @override
+  String get quantumVaultMoveFrom => 'Move from';
+
+  @override
+  String get quantumVaultMoveOutTitle => 'Review withdraw';
+
+  @override
+  String get quantumVaultProgressTitle => 'Moving your funds';
+
+  @override
+  String get quantumVaultReceiveNote =>
+      'ZEC sent to this address lands in your post-quantum vault, not your shielded balance.';
+
+  @override
+  String get quantumVaultReviewNote =>
+      'This can\'t be undone. Moving back to shielded later costs a higher fee.';
+
+  @override
+  String get quantumVaultReviewTitle => 'Review deposit';
+
+  @override
+  String get quantumVaultTransactions => 'Transactions';
+
+  @override
+  String get quantumVaultYouReceive => 'You\'ll receive';
+
+  @override
   String get receiveAboutAddressType => 'About this address type';
+
+  @override
+  String receiveAboutPoolAddresses(String pool) {
+    return 'About $pool addresses';
+  }
+
+  @override
+  String get receiveAboutPostQuantumVault => 'About post-quantum vault';
 
   @override
   String get receiveAddressCouldNotLoad =>
@@ -10640,6 +10974,12 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get receiveAddressLoadFailed =>
       'We couldn\'t load your address. Try again in a moment.';
+
+  @override
+  String get receiveBonsaiTransparent => 'Post-quantum';
+
+  @override
+  String get receiveCopyPostQuantumAddress => 'Copy post-quantum address';
 
   @override
   String get receiveCopyTransparentAddress => 'Copy transparent address';
@@ -10696,6 +11036,16 @@ class AppLocalizationsEn extends AppLocalizations {
   String get receiveInfoTransparentSubtitle => 'Publicly visible';
 
   @override
+  String get receiveLegacy => 'Legacy';
+
+  @override
+  String get receivePrepareAddress => 'Prepare address';
+
+  @override
+  String get receivePrepareLedgerBody =>
+      'Update the Zcash app if needed, then connect your Ledger and approve sharing your public key.';
+
+  @override
   String get receiveQrSaveFailed =>
       'We couldn\'t save the QR image. Try another folder, or copy the request link instead.';
 
@@ -10706,6 +11056,10 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get receiveQrUnavailable => 'QR unavailable';
+
+  @override
+  String get receiveQuantumSafeLanding =>
+      'ZEC sent to this address lands in your post-quantum vault.';
 
   @override
   String get receiveRenewAddressError =>
@@ -10753,6 +11107,11 @@ class AppLocalizationsEn extends AppLocalizations {
       'Anyone you send the link to can read this';
 
   @override
+  String receiveRequestPoolZec(String pool, String ticker) {
+    return 'Request $pool $ticker';
+  }
+
+  @override
   String get receiveRequestSaveQr => 'Save QR image';
 
   @override
@@ -10773,6 +11132,9 @@ class AppLocalizationsEn extends AppLocalizations {
       'Couldn\'t share this address. Copy it instead.';
 
   @override
+  String get receiveSharePostQuantumAddress => 'Share post-quantum address';
+
+  @override
   String get receiveShareShieldedAddress => 'Share shielded address';
 
   @override
@@ -10781,6 +11143,14 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get receiveShieldedAddressLoadFailed =>
       'Couldn’t load your shielded address. Try again in a moment.';
+
+  @override
+  String receiveShowPoolAddress(String pool) {
+    return 'Show $pool address';
+  }
+
+  @override
+  String get receiveSyncingAddress => 'Syncing your address…';
 
   @override
   String receiveTitle(String ticker) {
@@ -10882,6 +11252,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get sendCalculatingMax => 'Calculating max amount';
 
   @override
+  String get sendChangeRecipient => 'Change recipient';
+
+  @override
   String get sendContactPickerEmpty => 'No Zcash contacts';
 
   @override
@@ -10924,12 +11297,26 @@ class AppLocalizationsEn extends AppLocalizations {
       'Some parts of this transaction were sent. Open Activity to see what went through before you try again.';
 
   @override
+  String sendErrorQuantumSafeSignerLimit(
+    String device,
+    String coins,
+    String needed,
+    String amount,
+  ) {
+    return 'Your $device can sign up to $coins coins in one payment. This one needs $needed. You can send up to $amount now.';
+  }
+
+  @override
   String get sendErrorRejectedTryAgain =>
       'The network rejected this transaction. Try again.';
 
   @override
   String get sendErrorRejectedTryLater =>
       'The network rejected this transaction. Try again later.';
+
+  @override
+  String get sendErrorSaplingRecipientClosed =>
+      'Sapling addresses can’t receive new funds after the network upgrade. Ask the recipient for a unified address.';
 
   @override
   String get sendErrorSendFailed => 'Send failed. Try again.';
@@ -10950,6 +11337,9 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get sendFinishingSync => 'Finishing wallet sync.';
+
+  @override
+  String get sendFundingSource => 'From';
 
   @override
   String get sendInsufficientBalanceIncludingFeeShielded =>
@@ -11019,6 +11409,17 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get sendKeystoneScanHoldSteady =>
       'Hold the QR code steady in front of your camera';
+
+  @override
+  String sendKeystoneScanLongReply(int minutes, String coins) {
+    String _temp0 = intl.Intl.pluralLogic(
+      minutes,
+      locale: localeName,
+      other: '$minutes minutes',
+      one: '1 minute',
+    );
+    return 'Scanning takes about $_temp0 for $coins coins. Hold your Keystone steady in front of the camera.';
+  }
 
   @override
   String get sendKeystoneScanNow =>
@@ -11321,8 +11722,31 @@ class AppLocalizationsEn extends AppLocalizations {
   String get sendPaymentRequestYourAccount => 'Your account';
 
   @override
+  String get sendPostQuantumUnavailable =>
+      'Post-quantum transfers are unavailable.';
+
+  @override
   String get sendQrScannerOpenFailed =>
       'Couldn\'t open the QR scanner. Try again.';
+
+  @override
+  String get sendQuantumSafeInsufficient => 'Insufficient post-quantum balance';
+
+  @override
+  String get sendQuantumSafeIronwoodRequired =>
+      'Choose a unified address with an Ironwood receiver to send Quantum-Safe funds.';
+
+  @override
+  String get sendQuantumSafeLedgerInsufficient =>
+      'Not enough spendable Quantum-Safe funds.';
+
+  @override
+  String get sendQuantumSafeLedgerUpdate =>
+      'Update the Zcash Test app on your Ledger to a build that supports Ironwood shielding.';
+
+  @override
+  String get sendQuantumSafeMemoUnsupported =>
+      'Messages aren’t supported for this post-quantum transfer.';
 
   @override
   String get sendRecentsSection => 'Recents';
@@ -11415,6 +11839,25 @@ class AppLocalizationsEn extends AppLocalizations {
   String get sendReviewRequestedBy => 'Requested by';
 
   @override
+  String get sendReviewSigningTime => 'Signing time';
+
+  @override
+  String sendReviewSigningTimeMinutes(int minutes) {
+    String _temp0 = intl.Intl.pluralLogic(
+      minutes,
+      locale: localeName,
+      other: 'About $minutes min',
+      one: 'About 1 min',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String sendReviewSigningTimeSeconds(String seconds) {
+    return 'About $seconds s';
+  }
+
+  @override
   String get sendReviewTitle => 'Review send';
 
   @override
@@ -11433,10 +11876,6 @@ class AppLocalizationsEn extends AppLocalizations {
       'Pasted the address only — the payment request couldn\'t be read';
 
   @override
-  String get sendScanDowngradePastedMultipleRecipients =>
-      'Pasted the first recipient only — this request asks for more than one';
-
-  @override
   String get sendScanDowngradePastedUnsupportedMemo =>
       'Pasted the address only — the request\'s message couldn\'t be read';
 
@@ -11445,12 +11884,12 @@ class AppLocalizationsEn extends AppLocalizations {
       'Scanned the address only — the payment request couldn\'t be read';
 
   @override
-  String get sendScanDowngradeScannedMultipleRecipients =>
-      'Scanned the first recipient only — this request asks for more than one';
-
-  @override
   String get sendScanDowngradeScannedUnsupportedMemo =>
       'Scanned the address only — the request\'s message couldn\'t be read';
+
+  @override
+  String get sendScanMultipleRecipientsUnsupported =>
+      'Veylor doesn’t support payment requests with multiple recipients.';
 
   @override
   String get sendScanNotZcashAddress => 'This QR code isn\'t a Zcash address.';
@@ -11484,6 +11923,10 @@ class AppLocalizationsEn extends AppLocalizations {
       'Your spendable balance may be lower than your total balance.';
 
   @override
+  String get sendSpendableVaultTooltipBody =>
+      'Post-quantum funds need 6 confirmations before you can spend them, including change from your own payments.';
+
+  @override
   String get sendStatusDonationFailed => 'Donation failed';
 
   @override
@@ -11493,6 +11936,31 @@ class AppLocalizationsEn extends AppLocalizations {
   String sendStatusFailureSummary(String amount, String recipient) {
     return '$amount to $recipient';
   }
+
+  @override
+  String get sendStatusLedgerAlmostDone => 'Almost done';
+
+  @override
+  String get sendStatusLedgerKeepConnected => 'Keep your Ledger connected';
+
+  @override
+  String get sendStatusLedgerReviewAndHold =>
+      'Review the payment on your Ledger, then hold to sign';
+
+  @override
+  String get sendStatusLedgerSigning => 'Signing';
+
+  @override
+  String get sendStatusLedgerSigningDetail =>
+      'Generating post-quantum signatures';
+
+  @override
+  String sendStatusLedgerTimeLeft(String seconds) {
+    return 'About $seconds seconds left';
+  }
+
+  @override
+  String get sendStatusLedgerTitle => 'Send in progress';
 
   @override
   String get sendStatusMobileConfirmSoon =>
@@ -11566,6 +12034,13 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
+  String get sendTransparentInputsHint =>
+      'Sending to an exchange? Enable this if its deposit instructions require funds from a transparent address.';
+
+  @override
+  String get sendTransparentInputsRequired => 'Unshield and send';
+
+  @override
   String get sendUseMax => 'Use Max';
 
   @override
@@ -11575,6 +12050,13 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get sendUseMaxSemanticsShort => 'Use maximum spendable balance';
+
+  @override
+  String get sendVaultTexUnsupported => 'For TEX, withdraw to Shielded first.';
+
+  @override
+  String get sendVaultUnsupported =>
+      'This address can’t receive funds from the vault.';
 
   @override
   String sendVerifyAddressPreviousTransactions(int count) {
@@ -12613,6 +13095,22 @@ class AppLocalizationsEn extends AppLocalizations {
       'Software updates unavailable';
 
   @override
+  String get sharedPaymentImageNoCode =>
+      'The shared image doesn\'t contain a QR code.';
+
+  @override
+  String get sharedPaymentImageSeveralCodes =>
+      'The shared image contains more than one QR code.';
+
+  @override
+  String get sharedPaymentImageUnreadable =>
+      'Veylor couldn\'t read the shared image.';
+
+  @override
+  String get sharedPaymentNoPayment =>
+      'Shared content doesn\'t include a Zcash address or payment link.';
+
+  @override
   String get sidebarAccountNameFallback => 'Username';
 
   @override
@@ -12957,6 +13455,10 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
+  String get swapActivityStepSentAwaitingDetection =>
+      'Waiting for NEAR Intents to detect your deposit.';
+
+  @override
   String get swapActivityStepSourceDescription =>
       'Confirm waiting for the source chain and provider to recognise the deposit';
 
@@ -13015,6 +13517,11 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get swapActivityTooltipStatusDetail =>
       'Details are based on the latest swap record and provider status.';
+
+  @override
+  String swapActivityUnusedAsset(String symbol) {
+    return 'Unused $symbol';
+  }
 
   @override
   String get swapActivityYouPaid => 'You paid';
@@ -13081,12 +13588,20 @@ class AppLocalizationsEn extends AppLocalizations {
   String get swapConfidentialLabel => 'Confidential';
 
   @override
+  String get swapConfidentialNoExplorerPay =>
+      'Confidential payments hide the link between deposit and payout, so NEAR Intents explorer links aren\'t available.';
+
+  @override
+  String get swapConfidentialNoExplorerSwap =>
+      'Confidential swaps hide the link between deposit and payout, so NEAR Intents explorer links aren\'t available.';
+
+  @override
   String get swapConfidentialRouteTooltip =>
       'Your deposit and payout can\'t be matched on NEAR Intents or found in its explorer. Both still show on their own chains.';
 
   @override
   String get swapConfidentialSettingDescription =>
-      'Your deposit and payout can\'t be tracked to each other.';
+      'Hides the link between your deposit and payout on NEAR Intents.';
 
   @override
   String get swapContactAlreadyInAddressBook => 'Already in your address book';
@@ -13152,6 +13667,10 @@ class AppLocalizationsEn extends AppLocalizations {
       'This deposit address is no longer valid.\nPlease, start another swap transaction.';
 
   @override
+  String get swapDepositTimeoutClaimedBody =>
+      'Your deposit wasn’t detected in time.\nIf it arrives late, NEAR may try to refund it to your refund address.';
+
+  @override
   String get swapDepositTitle => 'Deposit tokens';
 
   @override
@@ -13182,7 +13701,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get swapFailureDepositRejected =>
-      'Deposit transaction was rejected.\nCheck the address, memo, and tx hash.';
+      'Couldn’t submit this transaction hash.\nCheck it and try again.';
 
   @override
   String get swapFailureDepositSubmitFailed =>
@@ -13692,8 +14211,18 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
+  String get swapSupportDetailsCopied => 'Deposit details copied';
+
+  @override
   String get swapSupportDirectHelp =>
       'If you still need help, copy the deposit details and paste them into an email to the address below.';
+
+  @override
+  String get swapSupportEmailCopied => 'Support email copied';
+
+  @override
+  String get swapSupportEmailCopyFailed =>
+      'Couldn’t copy the email address. Try again.';
 
   @override
   String get swapSupportExpiredBody =>
@@ -13725,6 +14254,17 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get swapTimeoutBody => 'Please, start another swap transaction.';
+
+  @override
+  String get swapTimeoutClaimedBody =>
+      'If it arrives late, NEAR may try to refund it to your refund address.';
+
+  @override
+  String get swapTimeoutClaimedHeadline =>
+      'Your deposit wasn’t detected in time';
+
+  @override
+  String get swapTimeoutGetHelp => 'Get help';
 
   @override
   String get swapTimeoutHeadline => 'This deposit address is no longer valid';
@@ -13876,6 +14416,9 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get txFeeInfoTitle => 'Tx fee';
+
+  @override
+  String get unknownQuantumSafeAddress => 'Unknown post-quantum address';
 
   @override
   String get updateFailedMessage => 'Couldn\'t complete the update. Try again.';
@@ -14145,6 +14688,9 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
+  String get votingEnlargeQr => 'Enlarge QR';
+
+  @override
   String get votingErrorChainCancelled => 'Chain submission was cancelled.';
 
   @override
@@ -14350,6 +14896,13 @@ class AppLocalizationsEn extends AppLocalizations {
   String get votingKeepVoting => 'Keep voting';
 
   @override
+  String get votingKeystoneAfterApproval =>
+      'After approval, scan the signed QR displayed on Keystone.';
+
+  @override
+  String get votingKeystoneApproveTitle => 'Approve with Keystone';
+
+  @override
   String votingKeystoneMemoLabel(int number, int total) {
     return 'Bundle $number of $total memo';
   }
@@ -14417,6 +14970,10 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get votingLedgerReconnect => 'Reconnect your Ledger and try again.';
+
+  @override
+  String get votingLedgerRequestRebuilt =>
+      'Your vote request was rebuilt for compatibility with the live vote. Review it again on your Ledger.';
 
   @override
   String get votingLoadFailedRetry => 'Try again in a moment.';
@@ -14843,6 +15400,9 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get votingTokenHolderTitle => 'Token holder voting';
+
+  @override
+  String get votingUseSignedBundles => 'Skip and use signed bundles only';
 
   @override
   String get votingViewLess => 'View less';

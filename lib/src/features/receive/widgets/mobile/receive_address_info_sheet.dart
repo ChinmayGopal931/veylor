@@ -21,29 +21,65 @@ const _headCaptionMaxWidth = 220.0;
 /// `Transparent Address` modals (4562:97619 / 4562:100793).
 Future<void> showReceiveAddressInfoSheet(
   BuildContext context,
-  ReceiveAddressType type,
-) {
+  ReceiveAddressType type, {
+  bool quantumSafe = false,
+}) {
   return showAppMobileSheet<void>(
     context: context,
-    builder: (_) => ReceiveAddressInfoSheet(type: type),
+    builder: (_) =>
+        ReceiveAddressInfoSheet(type: type, quantumSafe: quantumSafe),
   );
 }
 
 class ReceiveAddressInfoSheet extends StatelessWidget {
-  const ReceiveAddressInfoSheet({required this.type, super.key});
+  const ReceiveAddressInfoSheet({
+    required this.type,
+    this.quantumSafe = false,
+    super.key,
+  });
 
   final ReceiveAddressType type;
+  final bool quantumSafe;
 
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
     final glow = colors.neon.glow;
-    final items = receiveAddressInfoItems(context.l10n, type, touchUi: true);
-    final isShielded = type == ReceiveAddressType.shielded;
-    // Figma sizes these for Geist (3/3/3 and 2/4/5/4 lines). Gotham is 9%
-    // wider, so each explainer may need one more line; the sheet grows to
-    // fit instead of ellipsizing the copy.
-    final itemMaxLines = isShielded ? const [4, 4, 4] : const [3, 5, 6, 5];
+    final String caption;
+    final String? heading;
+    final Widget body;
+    if (quantumSafe) {
+      // The vault's address: a note in place of the pool's explainers.
+      caption = context.l10n.receiveBonsaiTransparent;
+      heading = null;
+      body = Text(
+        context.l10n.quantumVaultReceiveNote,
+        style: AppTypography.bodyMedium.copyWith(color: colors.text.secondary),
+      );
+    } else {
+      final items = receiveAddressInfoItems(context.l10n, type, touchUi: true);
+      final isShielded = type == ReceiveAddressType.shielded;
+      // Figma sizes these for Geist (3/3/3 and 2/4/5/4 lines). Gotham is 9%
+      // wider, so each explainer may need one more line; the sheet grows to
+      // fit instead of ellipsizing the copy.
+      final itemMaxLines = isShielded ? const [4, 4, 4] : const [3, 5, 6, 5];
+      caption = receiveAddressInfoTitle(context.l10n, type);
+      heading = receiveAddressInfoSubtitle(context.l10n, type);
+      body = Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          for (var i = 0; i < items.length; i++) ...[
+            _ReceiveAddressInfoSheetItem(
+              key: ValueKey('receive_address_info_item_$i'),
+              iconName: items[i].iconName,
+              text: items[i].text,
+              maxLines: itemMaxLines[i],
+            ),
+            if (i != items.length - 1) const SizedBox(height: AppSpacing.xs),
+          ],
+        ],
+      );
+    }
 
     return Stack(
       children: [
@@ -73,10 +109,7 @@ class ReceiveAddressInfoSheet extends StatelessWidget {
                             maxWidth: _headCaptionMaxWidth,
                           ),
                           child: Text(
-                            receiveAddressInfoTitle(
-                              context.l10n,
-                              type,
-                            ).toUpperCase(),
+                            caption.toUpperCase(),
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             style: kNeonHudCaptionStyle.copyWith(
@@ -96,35 +129,23 @@ class ReceiveAddressInfoSheet extends StatelessWidget {
                         ),
                       ],
                     ),
-                    const SizedBox(height: AppSpacing.xxs),
-                    Text(
-                      receiveAddressInfoSubtitle(context.l10n, type),
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      style: AppTypography.bodyLarge.copyWith(
-                        color: colors.text.accent,
-                        fontWeight: AppFontWeight.heading,
+                    if (heading != null) ...[
+                      const SizedBox(height: AppSpacing.xxs),
+                      Text(
+                        heading,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: AppTypography.bodyLarge.copyWith(
+                          color: colors.text.accent,
+                          fontWeight: AppFontWeight.heading,
+                        ),
                       ),
-                    ),
+                    ],
                   ],
                 ),
               ),
               const SizedBox(height: AppSpacing.md),
-              Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  for (var i = 0; i < items.length; i++) ...[
-                    _ReceiveAddressInfoSheetItem(
-                      key: ValueKey('receive_address_info_item_$i'),
-                      iconName: items[i].iconName,
-                      text: items[i].text,
-                      maxLines: itemMaxLines[i],
-                    ),
-                    if (i != items.length - 1)
-                      const SizedBox(height: AppSpacing.xs),
-                  ],
-                ],
-              ),
+              body,
               const SizedBox(height: AppSpacing.md),
               SizedBox(
                 height: _closeButtonHeight,

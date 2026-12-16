@@ -61,8 +61,6 @@ import 'package:zcash_wallet/src/rust/third_party/zcash_voting/delegate.dart'
     as rust_delegate;
 import 'package:zcash_wallet/src/rust/third_party/zcash_voting/share_policy.dart'
     as rust_share_policy;
-import 'package:zcash_wallet/src/rust/third_party/zcash_voting/vote.dart'
-    as rust_vote;
 import 'package:zcash_wallet/src/rust/third_party/zcash_voting/wire.dart'
     as rust_frb_types;
 import 'fake_rust_wire_shapes.dart' as rust_wire;
@@ -3896,10 +3894,7 @@ void main() {
     expect(reviewTitle.style?.fontFamily, 'Gotham');
     // The review's title is the neon page title.
     expect(reviewTitle.style?.fontSize, kNeonPageTitleStyle.fontSize);
-    expect(
-      reviewTitle.style?.letterSpacing,
-      kNeonPageTitleStyle.letterSpacing,
-    );
+    expect(reviewTitle.style?.letterSpacing, kNeonPageTitleStyle.letterSpacing);
     expect(find.text(longRoundDescription), findsNothing);
     expect(find.text('View more'), findsNothing);
   });
@@ -4489,16 +4484,28 @@ void main() {
     expect(find.text('Sign 1 voting bundle'), findsOneWidget);
     expect(find.text('One Keystone approval'), findsOneWidget);
     expect(_RustApiFake.lastEncodedBatchMessageCount, 1);
+    expect(_RustApiFake.lastMaxFragmentLength, BigInt.from(140));
     expect(find.text('Bundle 1 of 1 memo'), findsOneWidget);
     expect(find.textContaining('Amount: 0.00000100 ZEC'), findsOneWidget);
     expect(find.text('Scan signature'), findsOneWidget);
     await tester.pump();
     expect(find.text('Scanning issues?'), findsOneWidget);
     expect(find.text('SOFTWARE ACCOUNT REQUIRED'), findsNothing);
-    await tester.tap(find.text('Scan signature'));
+    final router = GoRouter.of(tester.element(find.byType(VotingStatusView)));
+    final routesBefore =
+        router.routerDelegate.currentConfiguration.matches.length;
+    final scan = tester
+        .widget<AppButton>(find.byKey(const ValueKey('voting_scan_signature')))
+        .onPressed!;
+    scan();
+    scan();
     await tester.pumpAndSettle();
 
     expect(find.text('keystone scan route'), findsOneWidget);
+    expect(
+      router.routerDelegate.currentConfiguration.matches.length,
+      routesBefore + 1,
+    );
     await tester.tap(find.text('Return Signature'));
     await _pumpUntilFound(tester, find.text('submission confirmed route'));
 
@@ -4506,6 +4513,185 @@ void main() {
     expect(rust.chainDelegationAdvanceCalls, 1);
     expect(rust.sessionBallotIntents.toSet(), {'1:false:0', '2:true:null'});
   });
+
+  testWidgets(
+    'Ledger rebuilds the rejected bundle and surfaces a second device refusal',
+    (tester) async {
+      await tester.binding.setSurfaceSize(const Size(1512, 982));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      final recovery = _MutableVotingRecoveryApi()
+        ..state = _recoveryState(bundleCount: 1);
+      final rust = _VotingStatusRustApi(recovery);
+      final second = Completer<List<LedgerVotingSignature>>();
+      final sent = <List<int>>[];
+      var repairs = 0;
+      final container = _statusContainer(
+        accountOverride: _LedgerAccountNotifier.new,
+        activeAccountUuid: () async => 'ledger-1',
+        accountIsHardware: true,
+        hardwareAccountUuids: const {'ledger-1'},
+        recoveryApi: recovery,
+        rust: rust,
+        hotkeyStore: const _FakeVotingHotkeyStore([9, 9, 9]),
+        overrides: [
+          ledgerVotingPcztSignerProvider.overrideWithValue((
+            account,
+            pczt,
+          ) async {
+            expect(account, 'ledger-1');
+            sent.add(List.of(pczt));
+            if (sent.length == 1) {
+              throw const LedgerIronwoodDataRejected(
+                'ledger_status_6a80: rejected',
+              );
+            }
+            return second.future;
+          }),
+          recoverRejectedLedgerDelegationProvider.overrideWithValue(({
+            required ctx,
+            required storedHotkeySecret,
+            required bundleIndex,
+            required rejectedSighash,
+          }) async {
+            repairs++;
+            expect(bundleIndex, 0);
+            expect(rejectedSighash, [3]);
+            final original = await rust._buildKeystoneDelegationRequest(
+              ctx: ctx,
+              storedHotkeySecret: storedHotkeySecret,
+              bundleIndex: bundleIndex,
+            );
+            return rust_delegate.KeystoneSigningRequest(
+              pcztBytes: Uint8List.fromList([4]),
+              redactedPcztBytes: Uint8List.fromList([7]),
+              pcztSighash: Uint8List.fromList([8]),
+              rk: original.rk,
+              actionIndex: original.actionIndex,
+              displayMemo: original.displayMemo,
+              eligibleWeightZatoshi: original.eligibleWeightZatoshi,
+              delegatedWeightZatoshi: original.delegatedWeightZatoshi,
+              bundleCount: original.bundleCount,
+              bundleIndex: original.bundleIndex,
+            );
+          }),
+        ],
+      );
+      addTearDown(container.dispose);
+      const key = VotingSessionKey(roundId: _roundId, accountUuid: 'ledger-1');
+      container.read(votingDraftProvider(key).notifier).setChoice(1, 0);
+      await tester.pumpWidget(
+        UncontrolledProviderScope(
+          container: container,
+          child: _statusHarness(withPlatformProgressBuilder: true),
+        ),
+      );
+      await _pumpUntilFound(
+        tester,
+        find.text(
+          'Your vote request was rebuilt for compatibility with the live vote. Review it again on your Ledger.',
+        ),
+        attempts: 100,
+      );
+      expect(sent, [
+        [2, 0],
+        [7],
+      ]);
+      second.completeError(
+        const LedgerIronwoodDataRejected('ledger_status_6a80: rejected'),
+      );
+      await tester.pumpAndSettle();
+      expect(repairs, 1);
+      expect(sent, hasLength(2));
+      expect(rust.storedKeystoneSignatures, isEmpty);
+    },
+  );
+
+  for (final (repairError, retryable) in [
+    (TimeoutException('Snapshot request timed out'), true),
+    (
+      const rust_wire.VotingErrorView(
+        kind: rust_wire.VotingErrorKindView.internal,
+        retryable: true,
+        message: 'Snapshot request timed out',
+      ),
+      true,
+    ),
+    (
+      const rust_wire.VotingErrorView(
+        kind: rust_wire.VotingErrorKindView.invalidInput,
+        retryable: false,
+        message: 'Request already repaired',
+      ),
+      false,
+    ),
+  ]) {
+    testWidgets(
+      'Ledger repair error ${repairError.runtimeType} offers Retry: $retryable',
+      (tester) async {
+        final recovery = _MutableVotingRecoveryApi()
+          ..state = _recoveryState(bundleCount: 1);
+        final rust = _VotingStatusRustApi(recovery);
+        var repairs = 0;
+        final container = _statusContainer(
+          accountOverride: _LedgerAccountNotifier.new,
+          activeAccountUuid: () async => 'ledger-1',
+          accountIsHardware: true,
+          hardwareAccountUuids: const {'ledger-1'},
+          recoveryApi: recovery,
+          rust: rust,
+          hotkeyStore: const _FakeVotingHotkeyStore([9, 9, 9]),
+          overrides: [
+            ledgerVotingPcztSignerProvider.overrideWithValue(
+              (_, _) async => throw const LedgerIronwoodDataRejected(
+                'ledger_status_6a80: rejected',
+              ),
+            ),
+            recoverRejectedLedgerDelegationProvider.overrideWithValue(({
+              required ctx,
+              required storedHotkeySecret,
+              required bundleIndex,
+              required rejectedSighash,
+            }) async {
+              expect(bundleIndex, 0);
+              expect(rejectedSighash, [3]);
+              repairs++;
+              throw repairError;
+            }),
+          ],
+        );
+        addTearDown(container.dispose);
+        const key = VotingSessionKey(
+          roundId: _roundId,
+          accountUuid: 'ledger-1',
+        );
+        container.read(votingDraftProvider(key).notifier).setChoice(1, 0);
+        await tester.pumpWidget(
+          UncontrolledProviderScope(
+            container: container,
+            child: _statusHarness(withPlatformProgressBuilder: true),
+          ),
+        );
+        final message = find.textContaining(
+          retryable ? 'Snapshot request timed out' : 'Request already repaired',
+        );
+        final details = find.text(testL10n.commonShowDetails);
+        await _pumpUntilFound(tester, details, attempts: 100);
+        expect(repairs, 1);
+        expect(find.text('Retry'), retryable ? findsOneWidget : findsNothing);
+        if (retryable) {
+          await tester.tap(find.text('Retry'));
+          await _pumpUntilCondition(tester, () => repairs == 2, attempts: 100);
+          await tester.pumpAndSettle();
+          expect(find.text('Retry'), findsOneWidget);
+        }
+        // On mobile the details open in a sheet that covers the Retry button.
+        await tester.tap(details);
+        await tester.pumpAndSettle();
+        expect(message, findsOneWidget);
+        expect(rust.storedKeystoneSignatures, isEmpty);
+      },
+    );
+  }
 
   testWidgets(
     'Ledger voting persists sequential bundles and ignores a late cancelled result',
@@ -4798,16 +4984,19 @@ void main() {
     await tester.tap(find.text('Scan signature'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Return Signature'));
-    await _pumpUntilFound(tester, find.text('Skip'));
+    await _pumpUntilFound(
+      tester,
+      find.text('Skip and use signed bundles only'),
+    );
 
     expect(find.text('Sign 1 voting bundle'), findsWidgets);
     expect(find.text('One Keystone approval'), findsOneWidget);
     expect(find.text('Bundle 1 of 2 memo'), findsNothing);
     expect(find.text('Bundle 2 of 2 memo'), findsOneWidget);
     expect(find.text('2 / 2'), findsNothing);
-    expect(find.text('Skip'), findsOneWidget);
+    expect(find.text('Skip and use signed bundles only'), findsOneWidget);
 
-    await tester.tap(find.text('Skip'));
+    await tester.tap(find.text('Skip and use signed bundles only'));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 100));
     expect(find.text('Use signed bundles only?'), findsOneWidget);
@@ -4878,6 +5067,7 @@ void main() {
     );
     expect(find.text('One Keystone approval'), findsNothing);
     expect(_RustApiFake.lastEncodedBatchMessageCount, 40);
+    expect(_RustApiFake.lastMaxFragmentLength, BigInt.from(140));
     expect(find.text('Bundle 1 of 50 memo'), findsOneWidget);
     expect(find.text('Bundle 2 of 50 memo'), findsNothing);
     expect(find.textContaining('Amount: 0.00000100 ZEC'), findsOneWidget);
@@ -6067,7 +6257,7 @@ class _IneligibleVotingRustApi extends _VotingStatusRustApi {
     required String roundId,
     required int bundleIndex,
     required List<int> storedHotkeySecret,
-    required rust_vote.VanWitness vanWitness,
+    required rust_api.VanWitness vanWitness,
     required List<VotingDraftVote> draftVotes,
     required bool singleShare,
     required int maxProofConcurrency,
@@ -6758,14 +6948,14 @@ class _VotingStatusRustApi extends _NoopVotingRustApi
   }
 
   @override
-  Future<rust_vote.VanWitness> generateVanWitness({
+  Future<rust_api.VanWitness> generateVanWitness({
     required String dbPath,
     required String accountUuid,
     required String roundId,
     required int bundleIndex,
     required int anchorHeight,
   }) async {
-    return rust_vote.VanWitness(
+    return rust_api.VanWitness(
       authPath: const [],
       position: bundleIndex,
       anchorHeight: anchorHeight,
@@ -6780,7 +6970,7 @@ class _VotingStatusRustApi extends _NoopVotingRustApi
     required String roundId,
     required int bundleIndex,
     required List<int> storedHotkeySecret,
-    required rust_vote.VanWitness vanWitness,
+    required rust_api.VanWitness vanWitness,
     required List<VotingDraftVote> draftVotes,
     required bool singleShare,
     required int maxProofConcurrency,
@@ -7310,6 +7500,7 @@ class _RustApiFake implements RustLibApi {
   static bool failBatchEncoding = false;
   static int maxBatchMessages = 40;
   static int lastEncodedBatchMessageCount = 0;
+  static BigInt? lastMaxFragmentLength;
 
   @override
   Future<List<String>> crateApiKeystoneEncodePcztUrParts({
@@ -7349,6 +7540,7 @@ class _RustApiFake implements RustLibApi {
       throw StateError('forced batch encoding failure');
     }
     lastEncodedBatchMessageCount = messages.length;
+    lastMaxFragmentLength = maxFragmentLen;
     return const ['ur:zcash-sign-batch/test'];
   }
 

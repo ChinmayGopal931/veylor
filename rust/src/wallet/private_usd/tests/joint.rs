@@ -67,7 +67,7 @@ impl BlockSource for Blocks {
         mut f: F,
     ) -> Result<(), ChainError<E, Self::Error>>
     where
-        F: FnMut(CompactBlock) -> Result<(), ChainError<E, Self::Error>>,
+        F: FnMut(&CompactBlock) -> Result<(), ChainError<E, Self::Error>>,
     {
         for block in self
             .0
@@ -75,7 +75,7 @@ impl BlockSource for Blocks {
             .filter(|block| from.is_none_or(|from| block.height >= u64::from(u32::from(from))))
             .take(limit.unwrap_or(usize::MAX))
         {
-            f(block.clone())?;
+            f(block)?;
         }
         Ok(())
     }
@@ -265,9 +265,12 @@ fn change_address() -> orchard::Address {
 
 /// An Orchard-only unified address, the shape of a home address.
 fn home_ua() -> String {
-    unified::Address::try_from_items(vec![unified::Receiver::Orchard(
-        main_address().to_raw_address_bytes(),
-    )])
+    unified::Address::try_from_items(
+        unified::Revision::R0,
+        vec![unified::Uitem::Data(unified::Receiver::Orchard(
+            main_address().to_raw_address_bytes(),
+        ))],
+    )
     .unwrap()
     .encode(&NETWORK.network_type())
 }

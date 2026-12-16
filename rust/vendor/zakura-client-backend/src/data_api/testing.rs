@@ -1852,7 +1852,7 @@ impl<Cache, DbT: WalletRead + Reset> TestState<Cache, DbT, LocalNetwork> {
     //    pub fn reset_latest_cached_block(&mut self) {
     //        self.cache
     //            .block_source()
-    //            .with_blocks::<_, Infallible>(None, None, |block: CompactBlock| {
+    //            .with_blocks::<_, Infallible>(None, None, |block: &CompactBlock| {
     //                let chain_metadata = block.chain_metadata.unwrap();
     //                self.latest_cached_block = Some(CachedBlock::at(
     //                    BlockHash::from_slice(block.hash.as_slice()),
@@ -1968,6 +1968,7 @@ impl TestBuilder<(), ()> {
         nu6_2: Some(BlockHeight::from_u32(100_000)),
         nu6_3: Some(BlockHeight::from_u32(100_000)),
         nu7: None,
+        nu8: None,
     };
 
     /// Constructs a new test environment builder.
@@ -3086,7 +3087,7 @@ fn fake_compact_block_spending<P: consensus::Parameters, Fvk: TestFvk>(
             compact_sapling_output(
                 params,
                 height,
-                recipient,
+                *recipient,
                 value,
                 Some(::sapling::keys::OutgoingViewingKey(ovk_bytes)),
                 &mut rng,

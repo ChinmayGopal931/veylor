@@ -10,6 +10,7 @@ import 'package:intl/intl.dart' show DateFormat;
 
 import '../../../../main.dart' show log;
 import '../../../core/config/swap_feature_config.dart';
+import '../../../core/config/rpc_endpoint_config.dart';
 import '../../../core/feedback/app_haptics.dart';
 import '../../../core/formatting/zec_amount.dart';
 import '../../../core/l10n/l10n.dart';
@@ -35,6 +36,7 @@ import '../../../providers/rpc_endpoint_provider.dart';
 import '../../../providers/sync_provider.dart';
 import '../../../providers/zec_price_change_provider.dart';
 import '../../send/services/send_amount_conversion.dart';
+import '../../send/widgets/spendable_wait_breakdown.dart';
 import '../../swap/models/swap_fiat_value_formatting.dart';
 import '../models/gift_card_usage.dart';
 import '../models/vizor_payment_link.dart';
@@ -78,6 +80,18 @@ import 'payment_links_mobile_body.dart';
 import '../../../providers/network_upgrade_window_provider.dart';
 
 part 'payment_links_batch_creation.dart';
+
+// Each card needs a claim reserve in addition to the funding transaction.
+// Use the network's minimum until an exact quote is available.
+BigInt _giftFeeReserve(WidgetRef ref, int count) {
+  final nu7 = ref.read(walletFeePolicyEpochProvider).nu7;
+  return BigInt.from(
+    (count + 1) *
+        (nu7
+            ? kPaymentLinkNu7ClaimFeeReserveZatoshi
+            : kPaymentLinkClaimFeeReserveZatoshi),
+  );
+}
 
 /// Desktop Payment Link lifecycle.
 ///
@@ -159,6 +173,9 @@ class _PaymentLinksScreenState extends ConsumerState<PaymentLinksScreen>
   VizorPaymentLink? _outcomeLink;
   PaymentLinkAvailability _outcomeAvailability =
       PaymentLinkAvailability.noBalance;
+
+  /// Set when [_outcomeLink] is a Card this wallet already received.
+  PaymentLinkAlreadyReceivedException? _alreadyReceivedOutcome;
   bool _showArchivedCards = false;
 
   int _mobileNavigationEpoch = 0;
@@ -185,6 +202,7 @@ class _PaymentLinksScreenState extends ConsumerState<PaymentLinksScreen>
   bool _preparingShareQr = false;
   ModalRoute<void>? _mobileShareSheetRoute;
   PaymentLinkFundingQuote? _maxFundingQuote;
+  BigInt? _maxQuotedBalance;
   PaymentLinkFundingQuote? _fundingQuote;
   String? _fundingQuoteRequestedAccountUuid;
   PaymentLinkClaimSession? _receivedClaimSession;
@@ -209,6 +227,29 @@ class _PaymentLinksScreenState extends ConsumerState<PaymentLinksScreen>
   bool _fundingQuoteInProgress = false;
   String? _amountSupportingText;
   bool _amountSupportingTextIsError = false;
+  ({BigInt required, BigInt available})? _shortfall;
+
+  FundingWait? _watchCardWait() {
+    final account = ref.watch(
+      accountProvider.select((s) => s.value?.activeAccountUuid),
+    );
+    final available = ref.watch(
+      syncProvider.select(
+        (s) =>
+            s.value?.accountUuid == account ? s.value?.spendableBalance : null,
+      ),
+    );
+    return FundingWait.watch(ref, account, available);
+  }
+
+  String? _cardWaitLabel(FundingWait? wait) {
+    final needed = _shortfall;
+    if (needed == null || _fundingQuoteRequestedAccountUuid != wait?.account) {
+      return null;
+    }
+    return wait?.label(context, needed.required, includesFee: true);
+  }
+
   @override
   int _fundingQuoteGeneration = 0;
   int _maxFundingQuoteGeneration = 0;
@@ -406,6 +447,14 @@ class _PaymentLinksScreenState extends ConsumerState<PaymentLinksScreen>
       if (page == PaymentLinksLocalPage.review &&
           _page != PaymentLinksLocalPage.review) {
         _reviewShowsBack = false;
+        // Custom retains its on-demand single-server read at actual creation.
+        if (!isCustomRpcEndpointConfig(ref.read(rpcEndpointProvider))) {
+          unawaited(
+            ref
+                .read(giftCardFundingBirthdayGetterProvider)()
+                .then<void>((_) {}, onError: (Object _, StackTrace _) {}),
+          );
+        }
       }
       if (_outcomeLink != null) {
         _outcomeLink = null;
@@ -457,6 +506,7 @@ class _PaymentLinksScreenState extends ConsumerState<PaymentLinksScreen>
       _maxFundingQuoteInProgress = false;
       _fundingQuote = null;
       _fundingQuoteInProgress = false;
+      _shortfall = null;
       _amountSupportingText = null;
       _amountSupportingTextIsError = false;
       _readyLink = null;
@@ -873,8 +923,11 @@ class _PaymentLinksScreenState extends ConsumerState<PaymentLinksScreen>
 
   void _applyReceivedCards(List<PaymentLinkReceivedRecord> records) {
     _receivedCards = records;
+    // Leaves an in-flight claim's outcome once it lands; a Card that was
+    // already received when opened stays on its outcome.
     if (_page == PaymentLinksLocalPage.redeem &&
         _outcomeLink != null &&
+        _alreadyReceivedOutcome == null &&
         records.any(
           (record) =>
               record.address == _outcomeLink!.address &&
@@ -927,6 +980,7 @@ class _PaymentLinksScreenState extends ConsumerState<PaymentLinksScreen>
     if (!mounted || !_isCurrentNavigation(epoch)) return;
     _outcomeLink = session.link;
     _outcomeAvailability = availability;
+    _alreadyReceivedOutcome = null;
   }
 
   void _rememberReceivedLink(VizorPaymentLink link) {
@@ -972,6 +1026,7 @@ class _PaymentLinksScreenState extends ConsumerState<PaymentLinksScreen>
       setState(() {
         _outcomeLink = link;
         _outcomeAvailability = record.availability;
+        _alreadyReceivedOutcome = null;
         _page = PaymentLinksLocalPage.redeem;
       });
     } else {
@@ -985,50 +1040,76 @@ class _PaymentLinksScreenState extends ConsumerState<PaymentLinksScreen>
     final record = _receivedCards
         .where((r) => r.address == link.address)
         .firstOrNull;
+    final alreadyReceived = _alreadyReceivedOutcome;
+    // A removed account is no longer this wallet's, as any other claimer.
+    final receivedAccountName = alreadyReceived == null
+        ? null
+        : ref
+              .watch(accountProvider)
+              .value
+              ?.accounts
+              .where(
+                (account) =>
+                    account.uuid == alreadyReceived.destinationAccountUuid,
+              )
+              .firstOrNull
+              ?.name;
     return PaymentLinkClaimOutcomeView(
       embedded: embedded,
-      availability: record?.availability ?? _outcomeAvailability,
+      // A received record keeps its claim-time availability; the check that
+      // opened this outcome is the only current answer for it.
+      availability: alreadyReceived != null
+          ? PaymentLinkAvailability.claimedElsewhere
+          : record == null ||
+                record.status == PaymentLinkReceivedStatus.received
+          ? _outcomeAvailability
+          : record.availability,
+      receivedAccountName: receivedAccountName,
       busy: _operationInProgress,
       archived: record?.archived ?? false,
       onBack: () => _showPage(PaymentLinksLocalPage.home),
-      onCheck: () async {
-        final epoch = _mobileNavigationEpoch;
-        if (record?.isClaimInFlight ?? false) {
-          setState(() => _operationInProgress = true);
-          try {
-            var records = _receivedCards;
-            await ref.read(paymentLinkClaimCoordinatorProvider).trackRetention(
-              () async {
-                records = await _paymentLinkOperations
-                    .inspectReceivedLinkClaims(
-                      _receivedCards,
-                      allowResubmit: false,
-                    );
-              },
-            );
-            if (!mounted || !_isCurrentNavigation(epoch)) return;
-            setState(() {
-              _applyReceivedCards(records);
-              final current = records
-                  .where((r) => r.address == link.address)
-                  .firstOrNull;
-              _outcomeAvailability =
-                  current?.availability ?? PaymentLinkAvailability.checking;
-              if (current?.status == PaymentLinkReceivedStatus.received) {
-                _page = PaymentLinksLocalPage.home;
+      // Nothing a later check finds can change an already received Card.
+      onCheck: alreadyReceived != null
+          ? null
+          : () async {
+              final epoch = _mobileNavigationEpoch;
+              if (record?.isClaimInFlight ?? false) {
+                setState(() => _operationInProgress = true);
+                try {
+                  var records = _receivedCards;
+                  await ref
+                      .read(paymentLinkClaimCoordinatorProvider)
+                      .trackRetention(() async {
+                        records = await _paymentLinkOperations
+                            .inspectReceivedLinkClaims(
+                              _receivedCards,
+                              allowResubmit: false,
+                            );
+                      });
+                  if (!mounted || !_isCurrentNavigation(epoch)) return;
+                  setState(() {
+                    _applyReceivedCards(records);
+                    final current = records
+                        .where((r) => r.address == link.address)
+                        .firstOrNull;
+                    _outcomeAvailability =
+                        current?.availability ??
+                        PaymentLinkAvailability.checking;
+                    if (current?.status == PaymentLinkReceivedStatus.received) {
+                      _page = PaymentLinksLocalPage.home;
+                    }
+                  });
+                } catch (_) {
+                  if (mounted && _isCurrentNavigation(epoch)) {
+                    _showError(context.l10n.paymentLinkCardStatusCheckFailed);
+                  }
+                } finally {
+                  if (mounted) setState(() => _operationInProgress = false);
+                }
+              } else {
+                await _checkPaymentLink(link);
               }
-            });
-          } catch (_) {
-            if (mounted && _isCurrentNavigation(epoch)) {
-              _showError(context.l10n.paymentLinkCardStatusCheckFailed);
-            }
-          } finally {
-            if (mounted) setState(() => _operationInProgress = false);
-          }
-        } else {
-          await _checkPaymentLink(link);
-        }
-      },
+            },
       onRemove: record != null && record.canRemove
           ? () => _requestRemoveReceivedCard(record)
           : null,
@@ -1333,7 +1414,7 @@ class _PaymentLinksScreenState extends ConsumerState<PaymentLinksScreen>
       _requoteBatchAfterSync();
       return;
     }
-    if (_page != PaymentLinksLocalPage.amount) {
+    if (_page != PaymentLinksLocalPage.amount || _shortfall != null) {
       return;
     }
     final shouldLoadMax =
@@ -1373,6 +1454,7 @@ class _PaymentLinksScreenState extends ConsumerState<PaymentLinksScreen>
     }
 
     final generation = ++_maxFundingQuoteGeneration;
+    _maxQuotedBalance = sync!.spendableBalance;
     setState(() => _maxFundingQuoteInProgress = true);
     try {
       final quote = await ref
@@ -1417,6 +1499,7 @@ class _PaymentLinksScreenState extends ConsumerState<PaymentLinksScreen>
       _fundingQuote = null;
       _fundingQuoteRequestedAccountUuid = null;
       _fundingQuoteInProgress = false;
+      _shortfall = null;
       _amountSupportingText = null;
       _amountSupportingTextIsError = false;
     });
@@ -1435,18 +1518,19 @@ class _PaymentLinksScreenState extends ConsumerState<PaymentLinksScreen>
     }
     final readySync = sync!;
     final maxQuote = _maxFundingQuote;
-    if (maxQuote?.sourceAccountUuid == accountUuid &&
-        amount > maxQuote!.recipientAmountZatoshi) {
+    final currentMax =
+        maxQuote?.sourceAccountUuid == accountUuid &&
+            _maxQuotedBalance == readySync.spendableBalance
+        ? maxQuote
+        : null;
+    if ((currentMax != null && amount > currentMax.recipientAmountZatoshi) ||
+        readySync.spendableBalance <= amount) {
       setState(() {
-        _amountSupportingText = context.l10n.paymentLinkAboveMaximumZec;
-        _amountSupportingTextIsError = true;
-      });
-      return;
-    }
-    final minimumFunding = amount;
-    if (readySync.hasBalanceData &&
-        readySync.spendableBalance <= minimumFunding) {
-      setState(() {
+        _shortfall = (
+          required:
+              amount + (currentMax?.cardFeeZatoshi ?? _giftFeeReserve(ref, 1)),
+          available: readySync.spendableBalance,
+        );
         _amountSupportingText = context.l10n.paymentLinkAboveMaximumZec;
         _amountSupportingTextIsError = true;
       });
@@ -1507,6 +1591,7 @@ class _PaymentLinksScreenState extends ConsumerState<PaymentLinksScreen>
         _hardwareFundingRequest = null;
         _operationInProgress = false;
       }
+      _shortfall = null;
       _amountSupportingText = null;
       _amountSupportingTextIsError = false;
       _page = PaymentLinksLocalPage.amount;
@@ -1586,6 +1671,12 @@ class _PaymentLinksScreenState extends ConsumerState<PaymentLinksScreen>
       setState(() {
         _fundingQuoteInProgress = false;
         _fundingQuote = insufficient ? null : quote;
+        _shortfall = insufficient
+            ? (
+                required: quote.totalDeductedZatoshi,
+                available: sync.spendableBalance,
+              )
+            : null;
         _amountSupportingText = insufficient
             ? context.l10n.paymentLinkAboveMaximumZec
             : null;
@@ -1835,6 +1926,7 @@ class _PaymentLinksScreenState extends ConsumerState<PaymentLinksScreen>
           _pendingFundingMetadata = funding;
           _fundingQuote = quote;
           _fundingQuoteInProgress = false;
+          _shortfall = null;
           _amountSupportingText = null;
           _amountSupportingTextIsError = false;
           _reviewShowsBack = false;
@@ -2008,6 +2100,7 @@ class _PaymentLinksScreenState extends ConsumerState<PaymentLinksScreen>
       // Preserve the card for inspection even if a fresh fee is unavailable,
       // but require returning to Amount before this old quote can be used.
       if (quote != null) _fundingQuote = quote;
+      _shortfall = null;
       _amountSupportingText = quote == null
           ? context.l10n.paymentLinkFeeUpdateFailed
           : null;
@@ -2352,6 +2445,38 @@ class _PaymentLinksScreenState extends ConsumerState<PaymentLinksScreen>
         _page = PaymentLinksLocalPage.home;
       });
       _showError(context.l10n.paymentLinkClaimInFlightError);
+    } on PaymentLinkAlreadyReceivedException catch (error) {
+      log('PaymentLinkClaim: link was already received in this wallet');
+      if (!mounted || !_isCurrentNavigation(epoch)) return;
+      final accountState = ref.read(accountProvider).value;
+      final account = accountState?.accounts
+          .where((account) => account.uuid == error.destinationAccountUuid)
+          .firstOrNull;
+      final receivedHere =
+          account != null && account.uuid == accountState?.activeAccountUuid;
+      // The active account's list shows the Card itself. Another account hides
+      // it, so the redeem area keeps the outcome where the paste landed.
+      setState(() {
+        _receivedLink = null;
+        _claimStageActive = false;
+        _longSyncLink = null;
+        _retryLink = null;
+        _redeemState = PaymentLinkRedeemVisualState.paste;
+        if (receivedHere) {
+          _activeCardsTab = PaymentLinkCardsTab.received;
+          _page = PaymentLinksLocalPage.home;
+        } else {
+          _outcomeLink = link.withResolvedMetadata(address: error.address);
+          _alreadyReceivedOutcome = error;
+          _page = PaymentLinksLocalPage.redeem;
+        }
+      });
+      if (receivedHere) {
+        showAppToast(
+          context,
+          context.l10n.paymentLinkAlreadyClaimedToAccount(account.name),
+        );
+      }
     } on PaymentLinkNetworkMismatchException catch (error) {
       log(
         'PaymentLinkClaim: rejected link for another network '
@@ -2866,6 +2991,28 @@ class _PaymentLinksScreenState extends ConsumerState<PaymentLinksScreen>
       }),
       _handleFeeQuoteSyncGateChanged,
     );
+    if (_page == PaymentLinksLocalPage.amount) {
+      // A maximum quoted before a receipt matured must not keep blocking it.
+      ref.listen(
+        syncProvider.select((s) {
+          final account = ref.read(accountProvider).value?.activeAccountUuid;
+          return account != null && _canEstimateCardFee(s.value, account)
+              ? s.value!.spendableBalance
+              : null;
+        }),
+        (_, balance) {
+          final blocked = _shortfall;
+          final staleMax =
+              (_maxFundingQuote != null || _maxFundingQuoteInProgress) &&
+              balance != _maxQuotedBalance;
+          if (balance != null &&
+              (staleMax || (blocked != null && balance != blocked.available))) {
+            _feeQuoteRefreshPending = true;
+            _schedulePendingFeeQuoteRefresh();
+          }
+        },
+      );
+    }
     final pendingLink = ref.watch(
       paymentLinkIntakeProvider.select((state) => state.pendingLink),
     );
@@ -2914,6 +3061,10 @@ class _PaymentLinksScreenState extends ConsumerState<PaymentLinksScreen>
         (marketData?.isLoading ?? false);
     if (kAppFormFactor == AppFormFactor.mobile) {
       final mobileHardwareRequest = _hardwareFundingRequest;
+      final wait = _page == PaymentLinksLocalPage.amount
+          ? _watchCardWait()
+          : null;
+      final waitLabel = _cardWaitLabel(wait);
       return PaymentLinksMobileBody(
         page: _page,
         navigationLocked: _mobileNavigationLocked,
@@ -2961,7 +3112,9 @@ class _PaymentLinksScreenState extends ConsumerState<PaymentLinksScreen>
         amountFiatLoading: amountFiatLoading,
         maxAmountText: _maxAmountText,
         canContinueAmount: _canContinueAmount,
-        amountSupportingText: _amountSupportingText,
+        waitDetails: wait?.details,
+        waitLabel: waitLabel,
+        amountSupportingText: waitLabel == null ? _amountSupportingText : null,
         amountSupportingTextIsError: _amountSupportingTextIsError,
         messageController: _messageController,
         messageFocusNode: _messageFocusNode,
@@ -3923,7 +4076,10 @@ class _PaymentLinksScreenState extends ConsumerState<PaymentLinksScreen>
 
   Widget _buildAmount({required String? fiatText, required bool fiatLoading}) {
     final maxAmountText = _maxAmountText;
+    final wait = _watchCardWait();
+    final waitLabel = _cardWaitLabel(wait);
     return PaymentLinkAmountDesktopView(
+      waitDetails: wait?.details,
       state: _amountVisualState,
       card: PaymentLinkAmountCard(
         artwork: _selectedArtwork,
@@ -3948,11 +4104,13 @@ class _PaymentLinksScreenState extends ConsumerState<PaymentLinksScreen>
       onCreate: _canContinueAmount
           ? () => _showPage(PaymentLinksLocalPage.message)
           : null,
-      supportingText: _amountSupportingText,
+      supportingText: waitLabel == null ? _amountSupportingText : null,
       supportingTextIsError: _amountSupportingTextIsError,
-      emptyActionLabel: _amountSupportingTextIsError
-          ? context.l10n.commonEnterAmount
-          : context.l10n.commonContinue,
+      emptyActionLabel:
+          waitLabel ??
+          (_amountSupportingTextIsError
+              ? context.l10n.commonEnterAmount
+              : context.l10n.commonContinue),
     );
   }
 

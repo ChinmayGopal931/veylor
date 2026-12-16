@@ -56,19 +56,19 @@ pub(crate) fn orchard_only(
     address: &str,
     network: NetworkType,
 ) -> std::result::Result<(), &'static str> {
-    let (actual_network, address) =
+    let (actual_network, _, address) =
         unified::Address::decode(address).map_err(|_| "must be a unified address")?;
     if actual_network != network {
         return Err("is on another network");
     }
     // Metadata, or a receiver of a kind this build does not know, would
     // parse as one more item: either is refused, never ignored.
-    let receivers = address.items();
-    if receivers.len() != 1 {
+    let items = address.items_as_parsed();
+    if items.len() != 1 {
         return Err("must have an Orchard receiver and no other");
     }
-    match receivers.first() {
-        Some(unified::Receiver::Orchard(bytes))
+    match items.first() {
+        Some(unified::Uitem::Data(unified::Receiver::Orchard(bytes)))
             if orchard::Address::from_raw_address_bytes(bytes)
                 .into_option()
                 .is_some() =>
@@ -116,10 +116,12 @@ pub(crate) fn check_open_fee(fee: &OpenFee, network: NetworkType, max: u64) -> R
     Ok(())
 }
 
-/// Whether `address` reads back as written: lowercase, as encoded.
+/// Whether `address` reads back as written: lowercase, as encoded, in the
+/// revision 0 encoding wallets write.
 fn canonical(address: &str) -> bool {
-    unified::Address::decode(address)
-        .is_ok_and(|(network, decoded)| decoded.encode(&network) == address)
+    unified::Address::decode(address).is_ok_and(|(network, revision, decoded)| {
+        revision == unified::Revision::R0 && decoded.encode(&network) == address
+    })
 }
 
 /// Until when the review offers a quote that asks an open fee (unix
@@ -311,10 +313,10 @@ mod tests {
 
     /// `address`'s receivers with `extra` beside them, encoded again.
     fn with_receiver(address: &str, extra: Receiver) -> String {
-        let (network, ua) = unified::Address::decode(address).unwrap();
-        let mut receivers = ua.items();
-        receivers.push(extra);
-        unified::Address::try_from_items(receivers)
+        let (network, revision, ua) = unified::Address::decode(address).unwrap();
+        let mut items = ua.items_as_parsed().to_vec();
+        items.push(unified::Uitem::Data(extra));
+        unified::Address::try_from_items(revision, items)
             .unwrap()
             .encode(&network)
     }
@@ -345,9 +347,12 @@ mod tests {
             orchard_only(&beside_unknown, NetworkType::Test),
             Err("must have an Orchard receiver and no other")
         );
-        let sapling = unified::Address::try_from_items(vec![Receiver::Sapling([9; 43])])
-            .unwrap()
-            .encode(&NetworkType::Test);
+        let sapling = unified::Address::try_from_items(
+            unified::Revision::R0,
+            vec![unified::Uitem::Data(Receiver::Sapling([9; 43]))],
+        )
+        .unwrap()
+        .encode(&NetworkType::Test);
         assert_eq!(
             orchard_only(&sapling, NetworkType::Test),
             Err("needs an Orchard receiver")

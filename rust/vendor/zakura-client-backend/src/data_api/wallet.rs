@@ -56,7 +56,7 @@ use crate::{
     fees::{
         ChangeStrategy, DustOutputPolicy, StandardFeeRule, standard::SingleOutputChangeStrategy,
     },
-    proposal::{Proposal, ProposalError, Step, StepOutputIndex},
+    proposal::{Proposal, ProposalError, Step, StepOutputIndex, validate_payment_recipient},
     wallet::{Note, OvkPolicy, Recipient},
 };
 use sapling::{
@@ -769,7 +769,7 @@ where
         spend_policy,
         proposed_version,
     )?;
-    proposal.validate_shielded_budget(params)?;
+    proposal.validate_for_proposed_target(params)?;
     if let Some(request) = lock_inputs {
         let lock_expiry_height = target_height + request.for_blocks();
         lock_proposal_inputs(wallet_db, &proposal, request.owner(), lock_expiry_height)?;
@@ -981,7 +981,9 @@ where
 ///   [`MaxSpendMode::MaxSpendable`] skips such notes and proposes a transaction spending
 ///   the rest; [`MaxSpendMode::Everything`] returns an error instead, so that a caller who
 ///   needs the pools genuinely emptied cannot be handed a partial result that looks like a
-///   complete one.
+///   complete one. At NU8, Sapling notes cannot be combined with other funding sources
+///   because spending them creates padded Sapling outputs. For a send-max payment the
+///   wallet chooses the eligible source group that delivers the most after fees.
 /// * `confirmations_policy`: The minimum number of confirmations that a previously
 ///   received note must have in the blockchain in order to be considered for being
 ///   spent. A value of 10 confirmations is recommended and 0-conf transactions are
@@ -1042,7 +1044,7 @@ where
         locked_input_policy,
     )?;
 
-    proposal.validate_shielded_budget(params)?;
+    proposal.validate_for_proposed_target(params)?;
     if let Some(request) = lock_inputs {
         let lock_expiry_height = target_height + request.for_blocks();
         lock_proposal_inputs(wallet_db, &proposal, request.owner(), lock_expiry_height)?;
@@ -1105,7 +1107,7 @@ where
         )
         .map_err(Error::from)?;
 
-    proposal.validate_shielded_budget(params)?;
+    proposal.validate_for_proposed_target(params)?;
     if let Some(request) = lock_inputs {
         let lock_expiry_height = target_height + request.for_blocks();
         lock_proposal_inputs(wallet_db, &proposal, request.owner(), lock_expiry_height)?;
@@ -1203,7 +1205,7 @@ where
         )
         .map_err(Error::from)?;
 
-    proposal.validate_shielded_budget(params)?;
+    proposal.validate_for_proposed_target(params)?;
     if let Some(request) = lock_inputs {
         let lock_expiry_height = target_height + request.for_blocks();
         lock_proposal_inputs(wallet_db, &proposal, request.owner(), lock_expiry_height)?;
@@ -1951,7 +1953,7 @@ where
                         address_index,
                     } => {
                         let pubkey = ufvk
-                            .transparent()
+                            .p2pkh()
                             .ok_or(Error::KeyNotAvailable(PoolType::Transparent))?
                             .derive_address_pubkey(*scope, *address_index)
                             .expect("spending key derivation should not fail");
@@ -2152,10 +2154,11 @@ where
                 Ok(())
             };
 
-        match recipient_address
+        let address = recipient_address
             .clone()
-            .convert_if_network(params.network_type())?
-        {
+            .convert_if_network(params.network_type())?;
+        validate_payment_recipient(payment_index, &address, *output_pool)?;
+        match address {
             Address::Unified(ua) => match output_pool {
                 #[cfg(not(feature = "orchard"))]
                 PoolType::Shielded(ShieldedPool::Orchard) => {
@@ -2166,22 +2169,24 @@ where
                     // Legacy Orchard payment (pre-NU6.3). Once Ironwood is active, input
                     // selection assigns Orchard-receiver payments the Ironwood output pool
                     // instead, so this arm always builds a plain Orchard output.
-                    let to = *ua.orchard().expect("The mapping between payment pool and receiver is checked in step construction");
+                    let to = *ua.orchard().ok_or(ProposalError::PaymentPoolsMismatch)?;
                     add_orchard_output(&mut builder, &mut orchard_output_meta, to)?;
                 }
                 PoolType::Shielded(ShieldedPool::Sapling) => {
-                    let to = *ua.sapling().expect("The mapping between payment pool and receiver is checked in step construction");
+                    let to = *ua.sapling().ok_or(ProposalError::PaymentPoolsMismatch)?;
                     add_sapling_output(&mut builder, &mut sapling_output_meta, to)?;
                 }
                 PoolType::Transparent => {
-                    let to = *ua.transparent().expect("The mapping between payment pool and receiver is checked in step construction");
+                    let to = *ua
+                        .transparent()
+                        .ok_or(ProposalError::PaymentPoolsMismatch)?;
                     add_transparent_output(&mut builder, &mut transparent_output_meta, to)?;
                 }
                 #[cfg(feature = "orchard")]
                 PoolType::Shielded(ShieldedPool::Ironwood) => {
                     // Ironwood payment (post-NU6.3): delivered to the recipient's Orchard
                     // receiver, but through the Ironwood bundle, a pool distinct from Orchard.
-                    let to = *ua.orchard().expect("The mapping between payment pool and receiver is checked in step construction");
+                    let to = *ua.orchard().ok_or(ProposalError::PaymentPoolsMismatch)?;
                     add_ironwood_output(&mut builder, &mut ironwood_output_meta, to)?;
                 }
                 #[cfg(not(feature = "orchard"))]
@@ -2190,7 +2195,7 @@ where
                 }
             },
             Address::Sapling(to) => {
-                add_sapling_output(&mut builder, &mut sapling_output_meta, to)?;
+                add_sapling_output(&mut builder, &mut sapling_output_meta, *to)?;
             }
             Address::Transparent(to) => {
                 add_transparent_output(&mut builder, &mut transparent_output_meta, to)?;
@@ -2803,9 +2808,12 @@ where
     let proposal_step = proposal.steps().first();
 
     let unused_transparent_outputs = &mut HashMap::new();
-    // Build at the version the proposal requested, falling back to the version implied by the
-    // target height (version 6 from NU6.3 onward). Both the version 6 format and its Ironwood
-    // bundle are fully representable as a PCZT.
+    // Build at the version the proposal requested, falling back to the version the builder picks
+    // for the target height: version 6 from NU6.3 onward, except that at NU8 a transaction with
+    // no Ironwood actions is version 5. Versions 5 and 6, including the Ironwood bundle, are fully
+    // representable as a PCZT; a requested version 7 is refused below by
+    // `Creator::build_from_parts`, since PQ transparent payments build their v7 PCZTs through
+    // `pq_transparent::payment`.
     let current_target = wallet_db
         .chain_height()
         .map_err(Error::DataSource)?
@@ -3126,7 +3134,7 @@ where
                 for (index, scope, address_index) in inputs_to_update {
                     updater.update_input_with(index, |mut input_updater| {
                         let pubkey = ufvk
-                            .transparent()
+                            .p2pkh()
                             .expect("we derived this successfully in build_proposed_transaction")
                             .derive_address_pubkey(scope, address_index)
                             .expect("spending key derivation should not fail");
